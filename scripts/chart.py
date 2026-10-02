@@ -22,6 +22,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402
+from lib.report import (  # noqa: E402  —— 中文字典与宽度对齐统一在 lib/report.py
+    ASPECT_CN, HOUSE_CN, HOUSE_LABEL_CN, MOVEMENT_CN, POINT_CN, SIGN_CN, pad, w,
+)
 
 from kerykeion import (
     AstrologicalSubjectFactory,
@@ -31,59 +34,12 @@ from kerykeion import (
     to_context,
 )
 
-SIGN_CN = {
-    "Ari": "白羊", "Tau": "金牛", "Gem": "双子", "Can": "巨蟹",
-    "Leo": "狮子", "Vir": "处女", "Lib": "天秤", "Sco": "天蝎",
-    "Sag": "射手", "Cap": "摩羯", "Aqu": "水瓶", "Pis": "双鱼",
-}
-
-POINT_CN = {
-    "Sun": "太阳", "Moon": "月亮", "Mercury": "水星", "Venus": "金星",
-    "Mars": "火星", "Jupiter": "木星", "Saturn": "土星", "Uranus": "天王星",
-    "Neptune": "海王星", "Pluto": "冥王星", "Chiron": "凯龙星",
-    "True_North_Lunar_Node": "北交点", "True_South_Lunar_Node": "南交点",
-    "Ascendant": "上升", "Medium_Coeli": "天顶",
-    "Descendant": "下降", "Imum_Coeli": "天底",
-}
-
-HOUSE_LABEL_CN = {
-    "First_House": "第一宫", "Second_House": "第二宫", "Third_House": "第三宫",
-    "Fourth_House": "第四宫", "Fifth_House": "第五宫", "Sixth_House": "第六宫",
-    "Seventh_House": "第七宫", "Eighth_House": "第八宫",
-    "Ninth_House": "第九宫", "Tenth_House": "第十宫",
-    "Eleventh_House": "第十一宫", "Twelfth_House": "第十二宫",
-}
-
 MAIN_POINTS = ["sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn",
                "uranus", "neptune", "pluto", "chiron", "true_north_lunar_node"]
 
 HOUSE_KEYS = ["first_house", "second_house", "third_house", "fourth_house",
               "fifth_house", "sixth_house", "seventh_house", "eighth_house",
               "ninth_house", "tenth_house", "eleventh_house", "twelfth_house"]
-
-HOUSE_CN = ["一", "二", "三", "四", "五", "六",
-            "七", "八", "九", "十", "十一", "十二"]
-
-ASPECT_CN = {
-    "conjunction": "合", "opposition": "冲", "square": "刑",
-    "trine": "三合", "sextile": "六合", "quincunx": "梅花",
-    "semi-sextile": "半合", "semi-square": "半刑",
-    "sesquiquadrate": "补八分", "quintile": "五分", "biquintile": "双五分",
-}
-
-MOVEMENT_CN = {"Applying": "入相", "Separating": "出相"}
-
-
-def w(s: str) -> int:
-    """显示宽度：中日韩字符占 2 列"""
-    return sum(2 if ord(c) > 0x2E80 else 1 for c in s)
-
-
-def pad(s: str, width: int, align: str = "<") -> str:
-    gap = max(0, width - w(s))
-    if align == ">":
-        return " " * gap + s
-    return s + " " * gap
 
 
 def extract(subject, raw: dict) -> dict:

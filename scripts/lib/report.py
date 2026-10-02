@@ -38,6 +38,14 @@ ASPECT_CN = {
 HOUSE_CN = ["一", "二", "三", "四", "五", "六",
             "七", "八", "九", "十", "十一", "十二"]
 
+HOUSE_LABEL_CN = {
+    "First_House": "第一宫", "Second_House": "第二宫", "Third_House": "第三宫",
+    "Fourth_House": "第四宫", "Fifth_House": "第五宫", "Sixth_House": "第六宫",
+    "Seventh_House": "第七宫", "Eighth_House": "第八宫",
+    "Ninth_House": "第九宫", "Tenth_House": "第十宫",
+    "Eleventh_House": "第十一宫", "Twelfth_House": "第十二宫",
+}
+
 MOVEMENT_CN = {"Applying": "入相", "Separating": "出相"}
 
 HOUSE_NAME_TO_NUM = {
