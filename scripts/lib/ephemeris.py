@@ -8,8 +8,12 @@
 """
 from __future__ import annotations
 
+import hashlib
 import logging
+import sys
+import urllib.request
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 # 单块采样上限。与 EphemerisDataFactory 的默认 730 不同：3 年 = 1096 天，
@@ -19,6 +23,9 @@ BLOCK_DAYS = 1200
 BLOCK_YEARS = 3
 
 _log_state: dict[str, Any] = {"quiet": False, "verbose": False}
+# 星历状态只探测一次（verify_ephemeris 要读文件系统 + 算一次凯龙）
+_state: dict[str, Any] = {"ephe_checked": False, "ephe_ok": False,
+                          "ephe_msg": ""}
 
 
 def quiet(verbose: bool = False) -> None:
@@ -120,3 +127,142 @@ def dedup_events(events: Iterable) -> list:
         seen.add(k)
         out.append(e)
     return out
+
+
+# ───────────────────────────  瑞士星历表（se1）  ───────────────────────────
+#
+# 为什么需要它：kerykeion 6.x 底层是 libephemeris，随包只带 base_core.leb2，
+# 里面没有 body 15（凯龙）。于是每次算凯龙都退化成 Keplerian 多历元近似，
+# 实测与 se1 星历差 0.56~3.59 角分 —— 是主行星偏差（0.0065 角分）的约 550 倍。
+# 主行星和宫位不换引擎（它们本来就一致），只把凯龙补上。
+
+EPHE_BASE = "https://raw.githubusercontent.com/aloistr/swisseph/master/ephe/"
+EPHE_FILES = {"seas_18.se1": 223004,      # 小行星（含凯龙）
+              "sepl_18.se1": 484061,      # 主行星
+              "semo_18.se1": 1304771}     # 月球
+CHIRON = 15
+FLG_SWIEPH = 2
+FLG_SPEED = 256
+
+
+def pkg_dir() -> Path:
+    return Path(sys.prefix) / ("Lib/site-packages" if sys.platform == "win32"
+                               else "lib/python%d.%d/site-packages"
+                               % sys.version_info[:2])
+
+
+def ephe_dir() -> Path:
+    """se1 落盘位置。pyswisseph 是单个 .pyd，没有自带 ephe 目录，
+    所以必须显式 set_ephe_path —— 它不会自己去 site-packages/swisseph/ 找。"""
+    return pkg_dir() / "swisseph" / "ephe"
+
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def missing_ephemeris() -> dict:
+    """返回 {文件名: 实际状况}，只含「缺失或大小异常」的。"""
+    d = ephe_dir()
+    bad: dict[str, str] = {}
+    for name, want in EPHE_FILES.items():
+        f = d / name
+        if not f.exists():
+            bad[name] = "缺失"
+        elif want and f.stat().st_size != want:
+            bad[name] = f"大小异常 {f.stat().st_size} != {want}"
+    return bad
+
+
+def ensure_ephemeris(force: bool = False, timeout: int = 30) -> dict:
+    """缺失才下载（幂等）。不写死 sha256 —— 官方 se1 会随版本更新，
+    写死会让「能用」的安装被判成坏的；改用功能校验（verify_ephemeris）。
+    """
+    d = ephe_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    result: dict[str, Any] = {"dir": str(d), "downloaded": [], "errors": []}
+    for name, want in EPHE_FILES.items():
+        f = d / name
+        if f.exists() and not force and (not want or f.stat().st_size == want):
+            continue
+        url = EPHE_BASE + name
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as resp, \
+                    open(f, "wb") as out:
+                out.write(resp.read())
+            size = f.stat().st_size
+            if want and size != want:
+                result["errors"].append(f"{name}: 大小 {size} != 预期 {want}")
+            else:
+                result["downloaded"].append(name)
+        except Exception as exc:                       # 网络/权限都归到这里
+            result["errors"].append(f"{name}: {exc}")
+    return result
+
+
+def verify_ephemeris() -> tuple[bool, str]:
+    """功能校验：真的用 se1 算一次凯龙。成功才算星历可用。"""
+    bad = missing_ephemeris()
+    if bad:
+        return False, "星历文件不完整: " + "; ".join(f"{k}({v})"
+                                                 for k, v in bad.items())
+    try:
+        import swisseph as swe
+    except ImportError as exc:
+        return False, f"pyswisseph 未安装: {exc}"
+    swe.set_ephe_path(str(ephe_dir()))
+    jd = swe.julday(1998, 1, 29, 4 + 7 / 60.0, swe.GREG_CAL)
+    try:
+        xx, _ = swe.calc_ut(jd, swe.CHIRON, swe.FLG_SWIEPH | swe.FLG_SPEED)
+    except Exception as exc:
+        return False, f"swe.calc_ut(CHIRON) 失败: {exc}"
+    return True, f"凯龙 {xx[0]:.6f}°（seas_18.se1 生效）"
+
+
+def chiron_deg(jd: float) -> tuple[float, float]:
+    """某儒略日的凯龙黄经/黄纬（se1）。用前必须先 verify_ephemeris()。"""
+    import swisseph as swe
+    swe.set_ephe_path(str(ephe_dir()))
+    xx, _ = swe.calc_ut(jd, swe.CHIRON, swe.FLG_SWIEPH | swe.FLG_SPEED)
+    return float(xx[0]), float(xx[1])
+
+
+def patch_chiron(subject) -> float:
+    """把一张星盘的凯龙黄经换成 se1 的值。
+
+    只改黄经/黄纬/星座内度数，**不动 speed**：speed 留着 libephemeris 的值
+    （同源、连续），避免自造混合值。
+    返回改动量（度），便于调用方记录。
+    """
+    jd = float(subject.julian_day)
+    lon, lat = chiron_deg(jd)
+    delta = lon - float(subject.chiron.abs_pos)
+    subject.chiron.abs_pos = lon
+    subject.chiron.position = lon % 30
+    subject.chiron.ecliptic_latitude = lat
+    return delta
+
+
+def ephemeris_status(use_cache: bool = True) -> tuple[bool, str]:
+    """星历可用性（结果缓存一次；force 探测用 use_cache=False）。"""
+    if not use_cache or not _state["ephe_checked"]:
+        ok, msg = verify_ephemeris()
+        _state.update(ephe_checked=True, ephe_ok=ok, ephe_msg=msg)
+    return bool(_state["ephe_ok"]), str(_state["ephe_msg"])
+
+
+def apply_chiron(subject) -> dict | None:
+    """给一张星盘的凯龙换成 se1；星历不可用时返回降级标记而不动手。
+
+    降级标记会一路带到 `_params.json` 顶层和报告抬头（D5：不允许静默降级）。
+    """
+    ok, msg = ephemeris_status()
+    if not ok:
+        return {"reason": msg, "affected_points": ["Chiron"],
+                "source": "libephemeris-keplerian-fallback"}
+    patch_chiron(subject)
+    return None

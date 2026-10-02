@@ -139,18 +139,21 @@ CUSP_KEYS = ["first_house", "second_house", "third_house", "fourth_house",
              "ninth_house", "tenth_house", "eleventh_house", "twelfth_house"]
 
 
-def natal_section(birth: dict, label: str) -> str:
+def natal_section(birth: dict, label: str, degraded: dict | None = None) -> str:
     n = NATAL.model_dump()
     L = ["=" * 72, "                    本 命 盘", "=" * 72,
          f"  出生: {birth['date']} {birth['time']}   {label}",
          f"  地点: {birth['city'] or ''} {birth['lat']}°N, {birth['lng']}°E",
          f"  儒略日: {round(n['julian_day'], 5)}    "
          f"昼夜: {'日盘' if NATAL.is_diurnal else '夜盘'}",
-         f"  黄道: {n['zodiac_type']}   宫位制: {n['houses_system_name']}",
-         "",
-         "-" * 72, "  【行星与虚点】", "-" * 72,
-         "  " + pad("天体", 10) + pad("星座", 6) + pad("度数", 9, ">")
-         + "  " + pad("宫位", 10) + pad("逆行", 6) + pad("速度", 10, ">")]
+         f"  黄道: {n['zodiac_type']}   宫位制: {n['houses_system_name']}"]
+    if degraded:
+        L.append(f"  ⚠ 数据降级: {', '.join(degraded['affected_points'])}"
+                 f"（{degraded['reason']}）")
+    L += ["",
+          "-" * 72, "  【行星与虚点】", "-" * 72,
+          "  " + pad("天体", 10) + pad("星座", 6) + pad("度数", 9, ">")
+          + "  " + pad("宫位", 10) + pad("逆行", 6) + pad("速度", 10, ">")]
 
     for key in NATAL_MAIN:
         p = n[key]
@@ -459,6 +462,8 @@ def main() -> None:
         online=False,
         houses_system_identifier=args.house_system,
     )
+    # 凯龙换 se1（详见 lib/ephemeris.py 顶部说明）；不可用则留降级标记
+    degraded = eph_mod.apply_chiron(NATAL)
     NATAL_CUSPS = [getattr(NATAL, k).abs_pos for k in CUSP_KEYS]
 
     outdir = Path(args.outdir) if args.outdir else \
@@ -479,11 +484,17 @@ def main() -> None:
     label = args.gender or ""
 
     report = "\n".join([
-        natal_section(birth_info, label),
+        natal_section(birth_info, label, degraded),
         monthly_section(events, args.start_year, args.end_year, ecl),
         progression_section(args.start_year, args.end_year, y),
     ])
     (outdir / "完整报告.txt").write_text(report, encoding="utf-8")
+
+    if degraded:
+        # 与 chart.py 一致：降级标记落在 _params.json 顶层
+        (outdir / "_params.json").write_text(
+            json.dumps({"degraded": degraded}, ensure_ascii=False, indent=2),
+            encoding="utf-8")
 
     export_events(events, outdir)
 

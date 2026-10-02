@@ -17,7 +17,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lib import ephemeris as eph_mod  # noqa: E402
 
 from kerykeion import (
     AstrologicalSubjectFactory,
@@ -143,15 +147,19 @@ def extract(subject, raw: dict) -> dict:
     }
 
 
-def render_text(params: dict, aspects: list[dict]) -> str:
+def render_text(params: dict, aspects: list[dict],
+                degraded: dict | None = None) -> str:
     b, cfg = params["birth"], params["config"]
     L = ["=" * 66, f"  {b['name']} — 本命盘参数", "=" * 66,
          f"  出生: {b['local_datetime']}  (UTC {b['utc_datetime']})",
          f"  经纬: {b['latitude']}, {b['longitude']}   时区: {b['timezone']}",
          f"  儒略日: {b['julian_day']}   "
          f"{'日盘' if params['diurnal'] else '夜盘'}",
-         f"  黄道: {cfg['zodiac_type']}  宫位制: {cfg['house_system']}",
-         "", "-" * 66, "  行星 / 虚点", "-" * 66,
+         f"  黄道: {cfg['zodiac_type']}  宫位制: {cfg['house_system']}"]
+    if degraded:
+        L.append(f"  ⚠ 数据降级: {', '.join(degraded['affected_points'])}"
+                 f"（{degraded['reason']}）")
+    L += ["", "-" * 66, "  行星 / 虚点", "-" * 66,
          "  " + pad("天体", 10) + pad("星座", 6) + pad("度数", 9, ">")
          + "  " + pad("宫位", 14) + pad("逆行", 6)]
 
@@ -194,6 +202,8 @@ def main() -> None:
     ap.add_argument("--outdir", default=".")
     args = ap.parse_args()
 
+    eph_mod.quiet()
+
     y, mo, d = (int(x) for x in args.date.split("-"))
     h, mi = (int(x) for x in args.time.split(":"))
 
@@ -204,6 +214,10 @@ def main() -> None:
         online=False,
         houses_system_identifier=args.house_system,
     )
+
+    # 凯龙：libephemeris 缺 body 15，退化成 Keplerian 近似（实测差 0.56~3.59 角分）。
+    # 主行星/宫位不换引擎（它们与星历一致到 0.0065 角分），只把凯龙换成 se1。
+    degraded = eph_mod.apply_chiron(subject)
 
     raw = subject.model_dump()
     params = extract(subject, raw)
@@ -222,11 +236,15 @@ def main() -> None:
     outdir.mkdir(parents=True, exist_ok=True)
     stem = args.name.replace(" ", "_")
 
-    (outdir / f"{stem}_params.json").write_text(
-        json.dumps({"params": params, "aspects": aspects},
-                   ensure_ascii=False, indent=2), encoding="utf-8")
+    wrapped: dict = {"params": params, "aspects": aspects}
+    if degraded:
+        # D5：降级必须留痕，且不掩盖原字段
+        wrapped["degraded"] = degraded
 
-    text = render_text(params, aspects)
+    (outdir / f"{stem}_params.json").write_text(
+        json.dumps(wrapped, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    text = render_text(params, aspects, degraded)
     (outdir / f"{stem}_report.txt").write_text(text, encoding="utf-8")
     print(text)
 
