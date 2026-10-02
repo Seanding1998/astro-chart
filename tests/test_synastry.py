@@ -84,8 +84,26 @@ def test_overlay_uses_source_longitude(pair):
     assert abs(ab["太阳"][1] - 23.19) < 0.05          # 309.04 - 叶4宫头 285.86
 
     # 叶自己的太阳确实在叶第 5 宫 —— 证明两者不是同一个数
-    assert b.house_of("sun")[0] == 5
+    assert b.own_house_of_key("sun") == 5
     assert b.house_of_lon(a.points["sun"])[0] == 4
+
+
+def test_overlay_guard_fires_on_the_old_bug(pair):
+    """运行时防线必须真的会响：喂进「目标盘自己的星」那份数据要报不一致。
+
+    早先的错法等价于把 src 换成 dst 来算。这里构造那种错数据，
+    确认 overlay_is_self_consistent() 返回 False（而不是静默通过）。
+    """
+    a, b = pair
+    wrong = [{"点": b.cn(k), "落宫": b.house_of_lon(b.points[k])[0],
+              "宫内偏移": round(b.house_of_lon(b.points[k])[1], 2)}
+             for k in a.points]
+    # 把「点」的名字改成源盘的名字，模拟「名字用源盘、黄经用目标盘」这个错法
+    wrong = [dict(r, 点=a.cn(k)) for r, k in zip(wrong, a.points)]
+    assert contexts.overlay_is_self_consistent(a, b, wrong) is False
+    # 正确数据则通过
+    assert contexts.overlay_is_self_consistent(
+        a, b, contexts.house_overlay(a, b)) is True
 
 
 def test_cli_outputs_and_counts(tmp_path):

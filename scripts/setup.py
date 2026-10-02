@@ -72,20 +72,57 @@ def main() -> int:
     def pip_install(pkgs: list[str], use_mirror: bool) -> bool:
         return run(pip_base + pkgs + (MIRROR_ARGS if use_mirror else []))
 
+    # requirements.txt 里钉死的版本必须真的对上 —— 只检查「模块能不能 import」
+    # 会漏掉版本漂移：已装 6.0.4 时 import 照样成功，但数值结果就不保证与基线
+    # 一致了（冷装实测过一次：装成 6.0.4）。
+    def pinned_versions() -> dict[str, str]:
+        out: dict[str, str] = {}
+        for line in REQ_FILE.read_text(encoding="utf-8").splitlines():
+            line = line.split("#")[0].strip()
+            if "==" in line:
+                name, _, ver = line.partition("==")
+                out[name.strip()] = ver.strip()
+        return out
+
+    def installed_version(dist: str) -> str | None:
+        """必须问 **venv 的解释器** —— setup.py 跑在系统 Python 下，
+        在本地查 importlib.metadata 会查不到 venv 里装的包（假报警）。"""
+        if not PY.exists():
+            return None
+        r = subprocess.run(
+            [str(PY), "-c",
+             f"from importlib.metadata import version; print(version({dist!r}))"],
+            capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else None
+
+    def version_mismatch() -> dict[str, tuple]:
+        bad = {}
+        for name, want in pinned_versions().items():
+            got = installed_version(name)
+            if got != want:
+                bad[name] = (got, want)
+        return bad
+
     missing = [m for m in CORE_MODULES if not has_module(m)]
+    mismatch = version_mismatch()
 
     print("2/4 安装依赖")
-    if missing:
+    if missing or mismatch:
+        for name, (got, want) in mismatch.items():
+            print(f"  版本不符: {name} 已装 {got}，requirements 钉的是 {want} → 重装")
         subprocess.run([str(PY), "-m", "pip", "install", "--quiet",
                         "--upgrade", "pip"])
-        if not pip_install(["-r", str(REQ_FILE)], args.mirror):
+        # 直接把钉死的包指到目标版本，pip 会自动降级/升级
+        targets = (["-r", str(REQ_FILE)] if missing
+                   else [f"{n}=={w}" for n, (_g, w) in mismatch.items()])
+        if not pip_install(targets, args.mirror):
             if args.mirror:
                 sys.exit("安装失败。手工排查见 references/troubleshooting.md")
             print("\n直连失败，改用清华镜像重试...")
-            if not pip_install(["-r", str(REQ_FILE)], True):
+            if not pip_install(targets, True):
                 sys.exit("安装失败。手工排查见 references/troubleshooting.md")
     else:
-        print("  依赖已齐（kerykeion / pyswisseph / sxtwl / pytest）")
+        print("  依赖已齐且版本符合 requirements")
 
     # 逐个复查：requirements.txt 装完仍可能缺（例如 sxtwl 没有对应 wheel）
     still = [m for m in ("kerykeion", "swisseph") if not has_module(m)]

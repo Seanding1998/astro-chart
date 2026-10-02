@@ -62,9 +62,14 @@ class Chart:
         span = (b - a) % 360
         return h, off, span
 
-    def house_of(self, key: str) -> tuple[int, float, float]:
-        """本盘自己某个点位落在本盘第几宫。"""
-        return self.house_of_lon(self.points[key])
+    def own_house_of_key(self, key: str) -> int:
+        """**本盘自己的**某个点位落在本盘第几宫。
+
+        命名刻意写全「own…key」，因为跨盘叠宫绝不能用它（那会静默算成
+        「目标盘自己的星落自己的宫」）。跨盘请用 house_of_lon(src.points[k])。
+        返回 int（与 house_of 原语一致），要偏移/宫宽用 house_of_lon。
+        """
+        return house_of(self.points[key], self.cusps)
 
 
 def load_chart(path, label: str) -> Chart:
@@ -147,13 +152,44 @@ def house_overlay(src: Chart, dst: Chart) -> list[dict]:
     必须用 `dst.house_of_lon(src.points[k])` —— 取源盘的黄经、用目标盘的宫头。
     （早期写成 `dst.house_of(k)` 是个静默错误：那等于把目标盘自己的星
     算进目标盘自己的宫，结果全错但不报错。）
+
+    出口带自检：`assert` 那步会独立复算一遍（见 overlay_is_self_consistent）。
     """
     out = []
     for k in src.points:
         h, off, span = dst.house_of_lon(src.points[k])
         out.append({"点": src.cn(k), "落宫": h, "落宫中文": f"第{HOUSE_CN[h - 1]}宫",
                     "宫内偏移": round(off, 2), "宫宽": round(span, 2)})
+    assert overlay_is_self_consistent(src, dst, out), \
+        "叠宫自检失败：疑似用错源盘黄经（跨盘叠宫不能用目标盘自己的点位）"
     return out
+
+
+def overlay_is_self_consistent(src: Chart, dst: Chart,
+                               rows: list[dict] | None = None) -> bool:
+    """叠宫自检：每一行都必须由「**源盘**这点位的黄经」落在目标盘宫界内复现。
+
+    这是针对那个静默 bug 的运行时防线。反例（写错时的表现）：
+      本人太阳 309.042 → 应落叶第 4 宫；
+      而叶自己的太阳是 345.458（落叶第 5 宫）。
+    写错时两行会一起变成 5，这里就会因为「源盘黄经没落在报出的宫界内」而报错。
+    """
+    if rows is None:
+        return True
+    by_cn = {src.cn(k): k for k in src.points}
+    for row in rows:
+        key = by_cn.get(row["点"])
+        if key is None:
+            return False
+        lon = src.points[key] % 360
+        h = row["落宫"]
+        a = dst.cusps[h - 1] % 360
+        span = (dst.cusps[h % 12] % 360 - a) % 360
+        if (lon - a) % 360 >= span:          # 源盘黄经其实不在这一宫
+            return False
+        if abs(((lon - a) % 360) - row["宫内偏移"]) > 0.06:
+            return False
+    return True
 
 
 def render_report(a: Chart, b: Chart, fwd: list[dict], ov_ab: list[dict],

@@ -16,6 +16,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
+from lib import SKILL_ROOT as _SKILL_ROOT
+
 # 单块采样上限。与 EphemerisDataFactory 的默认 730 不同：3 年 = 1096 天，
 # 所以要抬到 1200；再往上抬只会让内存峰值变大，年限增长仍会撞墙，
 # 所以超过 3 年的区间一律分块（见 sample_daily）。
@@ -146,15 +148,35 @@ FLG_SPEED = 256
 
 
 def pkg_dir() -> Path:
+    """当前解释器的 site-packages 目录。"""
     return Path(sys.prefix) / ("Lib/site-packages" if sys.platform == "win32"
                                else "lib/python%d.%d/site-packages"
                                % sys.version_info[:2])
 
 
+def venv_dir() -> Path:
+    return _SKILL_ROOT / "venv"
+
+
+def venv_python() -> Path:
+    """本 skill 的 venv 解释器（不存在也算出来，交给调用方判断）。"""
+    return venv_dir() / ("Scripts/python.exe" if sys.platform == "win32"
+                         else "bin/python")
+
+
 def ephe_dir() -> Path:
-    """se1 落盘位置。pyswisseph 是单个 .pyd，没有自带 ephe 目录，
-    所以必须显式 set_ephe_path —— 它不会自己去 site-packages/swisseph/ 找。"""
-    return pkg_dir() / "swisseph" / "ephe"
+    """se1 落盘位置：**始终指向本 skill 的 venv**，与当前解释器无关。
+
+    为什么不能直接用 `pkg_dir()`（踩过）：`scripts/setup.py` 是用**系统 Python**
+    启动的（它要先建 venv，所以不能依赖 venv 存在），此时 `sys.prefix` 是系统
+    Python —— 星历会被下到系统的 site-packages 里，而真正跑排盘的是 venv，
+    于是首检报「星历缺失」、`setup.py` 以 exit 1 结束。冷装实测就是这个结果。
+
+    pyswisseph 是单个 .pyd，没有自带 ephe 目录，所以必须显式
+    `swe.set_ephe_path()` —— 它不会自己去 site-packages/swisseph/ 找。
+    """
+    sub = "Lib/site-packages" if sys.platform == "win32" else "lib/site-packages"
+    return venv_dir() / sub / "swisseph" / "ephe"
 
 
 def sha256_file(p: Path) -> str:

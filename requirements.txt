@@ -1,6 +1,7 @@
-# 核心依赖（kerykeion 会带出 libephemeris 等传递依赖，
-# 显式列出是为了让版本可复现）
-kerykeion>=6.0.2
+# 核心依赖。**版本锁死**，因为数值结果必须可复现：
+# 计划与基线都是在 kerykeion 6.0.2 下固化的（6.0.4 实测与 6.0.2 输出一致，
+# 但把引擎版本交给 resolver 决定，等于把「结果是否变化」交给运气）。
+kerykeion==6.0.2
 pyswisseph>=2.10          # 凯龙星历 + verify.py 的两引擎交叉校验
 
 # 四柱复核（scripts/verify.py 的检查 2 用）
