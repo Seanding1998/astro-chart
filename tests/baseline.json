@@ -1,0 +1,283 @@
+{
+  "captured_with": {
+    "python": "3.14.4",
+    "platform": "Windows-11-10.0.26220-SP0",
+    "kerykeion": "6.0.2",
+    "libephemeris": "3.2.1",
+    "pyswisseph": "2.10.3.2",
+    "sxtwl": "2.0.7"
+  },
+  "chiron_source": "libephemeris-keplerian-fallback",
+  "forecast_range": [
+    2026,
+    2028
+  ],
+  "charts": {
+    "本人": {
+      "exit": 0,
+      "cmd": [
+        "--name",
+        "本人",
+        "--date",
+        "1990-01-20",
+        "--time",
+        "12:07",
+        "--lat",
+        "34.7466",
+        "--lng",
+        "113.6254",
+        "--tz",
+        "Asia/Shanghai",
+        "--city",
+        "彭泽",
+        "--nation",
+        "CN"
+      ],
+      "files": {
+        "本人_context.xml": {
+          "size": 7489,
+          "sha256": "453aeb97f0ca6daab554088e0214e731c4146a85f812f2f0398e4175e2e84c0f"
+        },
+        "本人_llm_report.txt": {
+          "size": 7838,
+          "sha256": "57a18338e5aaccc7efe5a08957fff524920e5f403a1dcc8e51deeab3aa7f5024"
+        },
+        "本人_natal.svg": {
+          "size": 161633,
+          "sha256": "3c3c685a5d75ae9d9a27c953a7cb8a1a2b50bc21ccd8b75a85a92c1fcaa72e28"
+        },
+        "本人_params.json": {
+          "size": 10611,
+          "sha256": "ae8ba24c3cde6f5a696aa6ed153890c513c449946e286b5a8d8321fbc69f75fe"
+        },
+        "本人_report.txt": {
+          "size": 3286,
+          "sha256": "5f8377a07affe5d581c05e870d221623f03f9e49733d0eace49d054009ae43f0"
+        }
+      }
+    },
+    "叶": {
+      "exit": 0,
+      "cmd": [
+        "--name",
+        "叶",
+        "--date",
+        "1985-11-03",
+        "--time",
+        "20:15",
+        "--lat",
+        "30.6598",
+        "--lng",
+        "104.0633",
+        "--tz",
+        "Asia/Shanghai",
+        "--city",
+        "桐庐",
+        "--nation",
+        "CN"
+      ],
+      "files": {
+        "叶_context.xml": {
+          "size": 7909,
+          "sha256": "730981a80e82c7cd50c978edf850c4f8020ac4e03394083b7623aa3fe999d66c"
+        },
+        "叶_llm_report.txt": {
+          "size": 7807,
+          "sha256": "c15962cbad82b108af0ff534e9239b045e6f568dc3a7d27095ce1215899d7e1e"
+        },
+        "叶_natal.svg": {
+          "size": 165863,
+          "sha256": "fc42b7cf241581702234be142dd9b6c1e85030b4f8d3e1fd5d2db6031943de18"
+        },
+        "叶_params.json": {
+          "size": 11317,
+          "sha256": "11aa5ec575139ce4eed9903ac6216f3c1876a98c60b79964ad5e98e8d8018e8d"
+        },
+        "叶_report.txt": {
+          "size": 3532,
+          "sha256": "189d9364fbab1222f65313bfddf397942af093ee47b861a88e84d20b9a6c20b0"
+        }
+      }
+    },
+    "张": {
+      "exit": 0,
+      "cmd": [
+        "--name",
+        "张",
+        "--date",
+        "2000-04-22",
+        "--time",
+        "21:18",
+        "--lat",
+        "23.1291",
+        "--lng",
+        "113.2644",
+        "--tz",
+        "Asia/Shanghai",
+        "--city",
+        "鄱阳",
+        "--nation",
+        "CN"
+      ],
+      "files": {
+        "张_context.xml": {
+          "size": 7646,
+          "sha256": "c34ffe8865bb7abf20705a73ed622473285362ee9cd8a2cebad7eea95f17fb85"
+        },
+        "张_llm_report.txt": {
+          "size": 7559,
+          "sha256": "088b34d75d1087eafbab06b196a1f1569243912c776aaddbe4e51f1dd9f3d457"
+        },
+        "张_natal.svg": {
+          "size": 162016,
+          "sha256": "56dacb772417acd172b4bc1b4e1e598c1194d11c1c2921bc9db0d88fc1d97b05"
+        },
+        "张_params.json": {
+          "size": 10934,
+          "sha256": "4953cf93e3f80f4a9ba2eaba58ebf329237704bc75bdfe35395f5a38be3921be"
+        },
+        "张_report.txt": {
+          "size": 3406,
+          "sha256": "54255e5148636eb43754bb2aea88ecbb161b2859323763fc7a9a920c49078628"
+        }
+      }
+    }
+  },
+  "forecast": {
+    "本人": {
+      "exit": 0,
+      "cmd": [
+        "--name",
+        "本人",
+        "--date",
+        "1990-01-20",
+        "--time",
+        "12:07",
+        "--lat",
+        "34.7466",
+        "--lng",
+        "113.6254",
+        "--tz",
+        "Asia/Shanghai",
+        "--city",
+        "彭泽",
+        "--nation",
+        "CN"
+      ],
+      "files": {
+        "完整报告.txt": {
+          "size": 55529,
+          "sha256": "7894183e43888043e3fc7d01521c249bde1061136f27af647943586b3888766d"
+        },
+        "本人_本命盘.svg": {
+          "size": 161633,
+          "sha256": "3c3c685a5d75ae9d9a27c953a7cb8a1a2b50bc21ccd8b75a85a92c1fcaa72e28"
+        },
+        "流年相位.csv": {
+          "size": 52835,
+          "sha256": "f75ad7975c35aab3c4e06894efcb6aa1116a25346b357e3172eeaa4c7de25056"
+        },
+        "流年相位.json": {
+          "size": 199977,
+          "sha256": "f56bbe05324fc5db5bd7c44b852eb84a0ba577a751f71af74d07ae3e69f59c20"
+        },
+        "流年相位_日月水金细相位.csv": {
+          "size": 40719,
+          "sha256": "3b979df397f4defb0d63b657fcdf1256b0ad09cd3045f79c71bfc1d0073c24ce"
+        }
+      },
+      "events": 1044,
+      "chiron_events": 117
+    },
+    "叶": {
+      "exit": 0,
+      "cmd": [
+        "--name",
+        "叶",
+        "--date",
+        "1985-11-03",
+        "--time",
+        "20:15",
+        "--lat",
+        "30.6598",
+        "--lng",
+        "104.0633",
+        "--tz",
+        "Asia/Shanghai",
+        "--city",
+        "桐庐",
+        "--nation",
+        "CN"
+      ],
+      "files": {
+        "叶_本命盘.svg": {
+          "size": 165863,
+          "sha256": "fc42b7cf241581702234be142dd9b6c1e85030b4f8d3e1fd5d2db6031943de18"
+        },
+        "完整报告.txt": {
+          "size": 55753,
+          "sha256": "0be2f52b3181d4ace060bc785f756f9f3b1767eff990452e2289f1d514832602"
+        },
+        "流年相位.csv": {
+          "size": 51301,
+          "sha256": "9a0f66f015820a3d8ade2f0c63ce06902df30706576a212d19705acaf667c08c"
+        },
+        "流年相位.json": {
+          "size": 194354,
+          "sha256": "c2ef6d5f2148383d925cfd1aca7003f3bd6af9194374256765977dc19d33a3fe"
+        },
+        "流年相位_日月水金细相位.csv": {
+          "size": 39778,
+          "sha256": "ee26070a1d9247107a0bf57443bf8cf1ac02c25c9aa3e25dbeeca3b198328cfa"
+        }
+      },
+      "events": 1015,
+      "chiron_events": 103
+    },
+    "张": {
+      "exit": 0,
+      "cmd": [
+        "--name",
+        "张",
+        "--date",
+        "2000-04-22",
+        "--time",
+        "21:18",
+        "--lat",
+        "23.1291",
+        "--lng",
+        "113.2644",
+        "--tz",
+        "Asia/Shanghai",
+        "--city",
+        "鄱阳",
+        "--nation",
+        "CN"
+      ],
+      "files": {
+        "完整报告.txt": {
+          "size": 56263,
+          "sha256": "62a3b40c78123c8bbecc51524036109a2589003740b9f9285a14c7d81b9d271e"
+        },
+        "张_本命盘.svg": {
+          "size": 162016,
+          "sha256": "56dacb772417acd172b4bc1b4e1e598c1194d11c1c2921bc9db0d88fc1d97b05"
+        },
+        "流年相位.csv": {
+          "size": 51980,
+          "sha256": "ebe19cfe5b405860522821afdbfdf0da0ffc448bd220b9edff97f4b7c400e940"
+        },
+        "流年相位.json": {
+          "size": 196725,
+          "sha256": "f21bd30cbe113e2d842e6ebef286d17b65cabcceea606d065b46ceb491b2718c"
+        },
+        "流年相位_日月水金细相位.csv": {
+          "size": 39425,
+          "sha256": "6db4cdb968f5b212ab7397e846cab9b91a72b7f3506736b7063d892a3ade43e4"
+        }
+      },
+      "events": 1027,
+      "chiron_events": 118
+    }
+  }
+}
