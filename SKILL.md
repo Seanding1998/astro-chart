@@ -197,13 +197,36 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 
 ## 许可证
 
-Kerykeion 是 AGPL-3.0，本 skill 因此同样以 AGPL-3.0 发布（见 `LICENSE`）。分发给他人时保留 LICENSE 和署名。自己用、开源用都没问题。
+Kerykeion 是 AGPL-3.0，本 skill 因此同样以 AGPL-3.0 发布（见 `LICENSE`）。分发给他人时保留 LICENSE 和署名。自己用、开源用都没问题。每份产出的 `_provenance.json` 里也带 `license` 段，把这件事随产物一起带走。
+
+## 适用范围与已验证边界（如实）
+
+**已实测验证**（Windows 11 / Python 3.14.4 / kerykeion 6.0.2，钉在 `requirements.txt`）：
+
+- 冷装全链路：删掉 venv 后 `python scripts/setup.py` → 依赖齐 + 星历三个文件大小正确
+  + `preflight.py` exit 0（这条专门踩过坑：`setup.py` 跑在系统 Python 下，
+  星历曾下到系统 site-packages 而 venv 里没有，见 `references/troubleshooting.md`）
+- 三张参考盘（江西/浙江，29–30°N，`Asia/Shanghai`，无夏令时，北半球）逐字节回归
+- 非整点偏移 `Asia/Kolkata`（+5:30）：`utc − local` = +5:30，并用 swisseph 按 UTC
+  时刻独立复算过太阳与宫头
+- 夏令时 `America/New_York`：冬 −5 / 夏 −4，与 tzdata 一致
+- 4 年区间分块一致、端点成相收敛、stderr < 2 KB、降级留痕
+
+**尚未验证**（不要当成已知可靠）：
+
+| 未验证项 | 风险 |
+|---|---|
+| macOS / Linux | 代码里写了 `bin/python`、`sys.platform` 分支，但**从未在非 Windows 上执行过**；`pyswisseph` / `sxtwl` 在 Linux 上需要编译 |
+| 南半球 / 高纬度（>66°） | 未排过盘；Placidus 在极圈内本身会退化，`swe.houses` 有 polar fallback 但本项目没测 |
+| Sidereal（`zodiac_type`）与其他宫位制（`W` / `E` / `K`） | 只测过 Tropical + Placidus |
+| 夏令时地区的**实盘报告** | 只验证了偏移换算，没有对夏令时地区跑整套流年并核对结论 |
+| 公元前 / 1850 年前、2150 年后 | 未测；预期报错而非降级 |
 
 ## 改这个 skill 时（维护者）
 
 ```bash
-venv/Scripts/python.exe -m pytest tests -q            # 快（默认跳过分块/流年类）
-venv/Scripts/python.exe -m pytest tests -q -m slow    # 完整（约 5 分钟）
+venv/Scripts/python.exe -m pytest tests -q -m "not slow"   # 快（约 6 分钟）
+venv/Scripts/python.exe -m pytest tests -q -m slow         # 慢测（分块/输出中立性）
 ```
 
 两条判据守在这里，改动前先读 `tests/test_output_stability.py` 的说明：

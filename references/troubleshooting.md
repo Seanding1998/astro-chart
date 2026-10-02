@@ -151,6 +151,33 @@ factory.get_transit_events(refine_exact_moments=True)
 
 ## 首检与星历
 
+### `setup.py` 跑完却报「星历缺失」（已修，记录成因）
+
+冷装时出现过：`setup.py` 打印「已下载 seas_18/sepl_18/semo_18」、但紧接着首检
+`[!!] 星历文件 缺失`，`exit 1`。
+
+成因：`scripts/setup.py` 必须用**系统 Python** 启动（它要先建 venv），而当时
+`lib/ephemeris.py:ephe_dir()` 是用 `sys.prefix` 推导路径的 —— 于是星历被下到了
+**系统 Python 的 site-packages**，而真正跑排盘的是 venv，当然找不到。
+
+两个修法都已落地：`ephe_dir()` 现在**始终指向本 skill 的 venv**（与当前解释器无关），
+`setup.py` 还会校验 `requirements.txt` 里钉死的版本是否真的对得上（只查「能否 import」
+会漏掉版本漂移：冷装实测装成过 kerykeion 6.0.4）。
+
+如果你在旧版本上遇到这个现象，手工修：
+
+```powershell
+# 看星历实际落在哪
+Get-ChildItem -Recurse -Filter seas_18.se1 C:\Users\<你>\AppData\Local\Programs\Python
+# 该在的位置
+<skill>\venv\Lib\site-packages\swisseph\ephe\
+```
+
+### `pytest` 装不上 / 跑不了
+
+`pytest` 不在 `requirements.txt` 的核心依赖里就没法跑回归。跑一次
+`python scripts/setup.py` 即可（它会把 pytest 一并装进 venv）。
+
 ### 排盘直接退出码 2
 
 说明首检没过。先看它打出来的原因，再单独跑一次看细节：
