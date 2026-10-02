@@ -18,16 +18,19 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lib import ephemeris as eph_mod  # noqa: E402  (见下方 quiet/分块)
 
 from kerykeion import (
     AstrologicalSubjectFactory,
     ChartDataFactory,
     ChartDrawer,
     EclipseFactory,
-    EphemerisDataFactory,
     LunationFinderFactory,
     SecondaryProgressionFactory,
     SignIngressFactory,
@@ -105,10 +108,14 @@ def pad(s: str, width: int, align: str = "<") -> str:
 
 
 def to_cst(iso: str) -> datetime:
+    return to_utc(iso).astimezone(CST)
+
+
+def to_utc(iso: str) -> datetime:
     dt = datetime.fromisoformat(iso.replace("Z", "+00:00"))
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(CST)
+    return dt.astimezone(timezone.utc)
 
 
 def house_of(deg: float, cusps: list[float]) -> int:
@@ -176,23 +183,24 @@ def natal_section(birth: dict, label: str) -> str:
 # ────────────────────────────  流年天象  ────────────────────────────
 
 def compute_transits(start_year: int, end_year: int) -> list:
-    eph = EphemerisDataFactory(
-        start_datetime=datetime(start_year, 1, 1),
-        end_datetime=datetime(end_year, 12, 31),
-        step_type="days", step=1,
+    points = eph_mod.sample_daily(
         lat=NATAL.lat, lng=NATAL.lng, tz_str=NATAL.tz_str,
-        active_points=TRANSIT_POINTS,
-        max_days=1200,          # 默认 730，超过三年会直接报错
+        start_year=start_year, end_year=end_year,
+        points=TRANSIT_POINTS,
     )
-    points = eph.get_ephemeris_data_as_astrological_subjects()
     factory = TransitsTimeRangeFactory(NATAL, points, active_points=TRANSIT_POINTS)
     events = factory.get_transit_events(refine_exact_moments=True).events
+    events = eph_mod.dedup_events(events)
 
+    # 采样会多探一天（pad_days），用来给端点当天的成相做细化；
+    # 但报告区间就是 [start_year, end_year]，把探出去的那天筛掉。
+    # 用北京时间筛（报告里的时刻也是北京时间），否则跨年那几小时会对不上。
     return [e for e in events
             if e.p1_name != e.p2_name
             and e.p1_name not in ("Ascendant", "Medium_Coeli",
                                   "Descendant", "Imum_Coeli")
             and e.exact_moment
+            and start_year <= to_cst(e.exact_moment).year <= end_year
             and e.min_orb is not None and e.min_orb < 0.05]
 
 
@@ -222,11 +230,21 @@ def compute_eclipses(start_year: int, end_year: int) -> dict:
 def _row_key(t):
     """排序键：先按时间；时间相同时用对象的内容属性打破平局。
     （原先直接 sorted([(dt, obj)]) 在 dt 相同时会退化为比较 obj，
-    而 TransitEventModel 不支持 < ，会抛 TypeError。）"""
+    而 TransitEventModel 不支持 < ，会抛 TypeError。）
+
+    实测本 skill 的 2026-2028 区间里确有并列时刻（本人盘 2028-07-29 01:32
+    同时有「北交点合水星」与「土星三合北交点」），所以必须有第二段键。
+    末段 repr(obj) 是兜底：万一某个事件对象的上面六个属性全空，仍能定序。
+    """
     dt, obj = t
     extra = tuple(str(getattr(obj, attr, "")) for attr in
                   ("p1_name", "p2_name", "aspect", "planet", "phase", "sign"))
-    return (dt, extra)
+    return (dt, extra, repr(obj)[:200])
+
+
+def _event_key(e):
+    """流年事件的稳定排序键：时刻 + 内容，供按事件排序的地方共用。"""
+    return (e.exact_moment, e.p1_name or "", e.p2_name or "", e.aspect or "")
 
 
 def monthly_section(events: list, start_year: int, end_year: int,
@@ -377,7 +395,7 @@ def progression_section(start_year: int, end_year: int, birth_year: int) -> str:
 
 def export_events(events: list, outdir: Path) -> None:
     rows = []
-    for e in sorted(events, key=lambda x: x.exact_moment):
+    for e in sorted(events, key=_event_key):
         dt = to_cst(e.exact_moment)
         rows.append({
             "北京时间": dt.strftime("%Y-%m-%d %H:%M"),
@@ -422,12 +440,14 @@ def main() -> None:
     ap.add_argument("--start-year", type=int, required=True, help="流年起始年")
     ap.add_argument("--end-year", type=int, required=True, help="流年结束年")
     ap.add_argument("--outdir", default=None, help="输出目录")
+    ap.add_argument("--verbose", action="store_true",
+                    help="恢复星历库的降级警告（排查凯龙数据源时用）")
     args = ap.parse_args()
+
+    eph_mod.quiet(args.verbose)
 
     if args.end_year < args.start_year:
         ap.error("--end-year 不能早于 --start-year")
-    if args.end_year - args.start_year > 3:
-        ap.error("一次最多排 4 年（再长内存吃不住），请分段跑")
 
     y, mo, d = (int(x) for x in args.date.split("-"))
     h, mi = (int(x) for x in args.time.split(":"))
