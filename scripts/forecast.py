@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402  (见下方 quiet/分块)
+from lib.engine import house_of as lib_house_of  # noqa: E402
 
 from kerykeion import (
     AstrologicalSubjectFactory,
@@ -119,14 +120,13 @@ def to_utc(iso: str) -> datetime:
 
 
 def house_of(deg: float, cusps: list[float]) -> int:
-    for i in range(12):
-        start, end = cusps[i], cusps[(i + 1) % 12]
-        if start <= end:
-            if start <= deg < end:
-                return i + 1
-        elif deg >= start or deg < end:
-            return i + 1
-    return 1
+    """环形落宫判定 —— 实现统一在 lib/engine.py，这里只做转发。
+
+    本地那版（`start <= deg < end` 分支 + 兜底 return 1）与 lib 版在三张盘的
+    每一度（0.0~359.9，步长 0.1）上结果完全一致，所以合并是零风险；
+    合并的理由是别让两份环形逻辑各自漂移（前序正是一次环形判定写错导致返工）。
+    """
+    return lib_house_of(deg, cusps)
 
 
 # ─────────────────────────────  本命盘  ─────────────────────────────

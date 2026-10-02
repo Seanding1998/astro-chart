@@ -150,6 +150,9 @@ $PY scripts/chart.py --name 叶 --date 1985-11-03 --time 20:15 \
 实测叶的盘：20:15 前后 ±30 分钟内，火星在 19:45 落 11 宫、20:15 起落 10 宫；
 太阳、土星同样换宫。所以凡是以「叶有事业心」（火星 10 宫）为前提的推论都要标注不可靠。
 
+扫描很重：**每张盘约 20 秒**（±30 分、步长 10 分要算 8 张盘）。只想知道稳不稳
+可以把步长放大（`--step 15`），或者把范围收窄（`--time-sensitive 15`）。
+
 ## 合盘（两个人的盘）
 
 ```bash
@@ -189,6 +192,24 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 ## 许可证
 
 Kerykeion 是 AGPL-3.0，本 skill 因此同样以 AGPL-3.0 发布（见 `LICENSE`）。分发给他人时保留 LICENSE 和署名。自己用、开源用都没问题。
+
+## 改这个 skill 时（维护者）
+
+```bash
+venv/Scripts/python.exe -m pytest tests -q            # 快（默认跳过分块/流年类）
+venv/Scripts/python.exe -m pytest tests -q -m slow    # 完整（约 5 分钟）
+```
+
+两条判据守在这里，改动前先读 `tests/test_output_stability.py` 的说明：
+
+1. **输出中立性**：`tests/baseline/` 固定的是「凯龙换 se1 之前」的产物。
+   除含「凯龙」的行外，报告必须逐字节不变；`_params.json` 除 `planets.chiron`
+   外逐字段不变；流年事件的非凯龙条目逐条不变。
+   凯龙差异要能只用「换星历源」解释（三盘实测 −0.81 / +3.59 / −0.56 角分）。
+2. **分块一致性**：4 年区间跑出的 2026–2028 段，必须与单独跑 2026–2028 逐条一致。
+   所以分块边界固定在每年 1 月 1 日，且每块多探一天（`pad_days`）——
+   探出来那天要按**北京时间**的年份筛掉（`refine_exact_moments` 在区间最后一天
+   不外推，不补这一天，端点成相会僵在 `12/31 00:00`、误差不收敛）。
 
 ## 参考文档
 
