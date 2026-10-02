@@ -38,7 +38,11 @@ descendant medium_coeli imum_coeli chiron true_north_lunar_node` …
 | `house` | 宫位名，如 `Eleventh_House` |
 | `retrograde` / `speed` / `motion_state` | 逆行状态 / 速度 / 运动状态 |
 | `declination` / `ecliptic_latitude` | 赤纬 / 黄纬 |
-| `source` / `precision_class` | 数据来源（`LEB`）/ 精度等级（`ephemeris`） |
+| `source` / `precision_class` | 数据来源 / 精度等级 |
+
+`precision_class` 实测取值：`ephemeris`（十大行星）、`approximate`（**凯龙**，
+因为它不在随包的 `base_core.leb2` 里）、`analytical`（真交点）。想确认凯龙
+到底走了哪条源，看这个字段比看 stderr 靠谱。
 
 字段不适用时是 `None`，不会编造值。
 
@@ -123,6 +127,20 @@ events = f.get_transit_events(refine_exact_moments=True).events
 3. **必须 `refine_exact_moments=True`**。不开的话 `exact_moment` 落在取样网格
    上（总是 16:00:00），不是真实成相时刻。
 
+   **但它有个必须知道的实现细节**：细化不是在你传入的采样序列上做插值，而是
+   在探测点**重新调星历另算**（`transits/factory.py:_refine_exact_moment`，
+   用 `ephe.calc_ut`）。后果有两个：
+   - 你改采样序列里的某个黄经，只能改变「哪一天被选中当候选」，改不了最终
+     `min_orb` / `exact_moment`。实测把 2026-2028 整段日采样的凯龙换成 se1 值，
+     事件数 1043→1043、凯龙事件 117→117，只有 1 条时刻动了 5 秒。
+   - 想让某个天体真的换数据源，必须连 C 库那一侧一起换，或者根本不用它来
+     检测该天体的事件。
+
+   还有一处：**区间最后一个采样点不外推**（源码注释写明是为了不伪造出区间外
+   的时刻）。所以成相恰好落在区间端点那天时，时刻会僵在那天 00:00、误差不收敛。
+   解法是分块时每块多探一天，再按报告时区筛掉探出去的那天（见
+   `lib/ephemeris.py:sample_daily`）。
+
 4. **必须过滤掉升/降/天顶/天底作为流年星的事件**。它们一天扫过全盘，对每个
    本命点都成相，全是噪声。同时 `min_orb` 要卡紧（`< 0.05`）才能筛掉
    「在区间边界上擦过但没真正成相」的伪事件。
@@ -196,8 +214,17 @@ pos = swe.calc_ut(JD, swe.SUN, swe.FLG_SWIEPH)[0][0]
 cusps, ascmc = swe.houses(JD, lat, lng, b"P")        # 注意 cusps 从下标 0 开始
 ```
 
-已实测：1990-01-20 12:07 彭泽县，两套引擎行星最大偏差 **0.6 角秒**，宫位与
-四轴 0 角秒。
+已实测：1990-01-20 12:07 彭泽县，两套引擎**主行星与宫头**最大偏差
+**0.0065 角分**（宫位与四轴 0 角分）。
+
+**凯龙是例外，必须单独换源**：libephemeris 随包只有 `base_core.leb2`，没有
+body 15，凯龙会退化成 Keplerian 多历元近似。实测与 `seas_18.se1` 差
+**0.56–3.59 角分**（三盘），是主行星偏差的约 550 倍。所以 `lib/ephemeris.py`
+里主行星/宫位仍走 Kerykeion，只有凯龙用 `swe.calc_ut(jd, swe.CHIRON)` 取。
+
+顺带记一条走过弯路的路子：**`libephemeris.set_calc_mode("skyfield")` 解决不了
+这个问题**。实测它会触发下载 114 MB 的 `de440.bsp`，下完凯龙才动 2.3e-8°——
+因为凯龙本来就不在 JPL DE 里，换 JPL 内核没用。
 
 **一个易错点**：Kerykeion 输出的是**视位置**（apparent，含光行差），Skyfield
 里对应 `observe(...).apparent()` 而非 `observe(...)`。不加 `.apparent()` 会有

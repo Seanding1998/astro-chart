@@ -64,9 +64,20 @@ print(s.sun.sign, round(s.sun.position, 2))
 
 ### `ValueError: Too many days`
 
-`EphemerisDataFactory` 的 `max_days` 默认 730，排超过两年会报这个。
-`forecast.py` 已设成 1200。要排更长区间就调大它，但内存和时间会明显上涨
-（每多一年约多 350 个取样点）。**建议分段跑，而不是一次拉十年。**
+`EphemerisDataFactory` 单次最多 1200 天。**现在的 `forecast.py` 会自动按 3 年分块**，
+所以正常用法不会看到这个错；`--start-year 2026 --end-year 2040` 也能跑。
+
+如果自己写脚本碰到它，别把 `max_days` 一味调大（内存峰值随单块天数线性上涨，
+而且年限再长还会撞墙），照 `lib/ephemeris.py:sample_daily()` 那样分块：
+
+```python
+from datetime import datetime, timedelta
+# 每块起点固定在块首年 1-1，终点在块末年 12-31 再 +1 天
+# （+1 天是必须的：refine_exact_moments 在区间最后一天不外推，
+#   成相时刻会僵在 12/31 00:00，比如「木星刑海王星」会停在残余误差 0.0136° 而不是 0）
+```
+
+分块后要按 UTC 时刻去重（相邻块重叠一天），并按你报告的时区筛掉探出去的那天。
 
 ### `KerykeionException`：日期超出星历范围
 
@@ -82,14 +93,24 @@ libephemeris.download_leb_for_tier("extended")   # DE441，含公元前
 
 ```
 [libephemeris] WARNING: LEB body=15 jd=... unavailable in sealed mode
+[libephemeris] WARNING: body=15 jd=... source=Keplerian(...)
 ```
 
-这是正常的降级提示（某些小行星/虚点在该日期没有高精度数据，退回近似模型），
-**不影响十大行星和宫位**。要过滤掉：
+这是**凯龙**（body 15）没有高精度数据的降级提示。2026-2028 三年一次会打
+**6,035 行 / 约 1 MB**，极易把真正的 traceback 淹掉。
 
-```bash
-python forecast.py ... 2>/dev/null
+脚本默认已经静音了。**要看到它们就加 `--verbose`**，或者自己写脚本时：
+
+```python
+import libephemeris, logging
+libephemeris.set_log_level(logging.WARNING)   # 或 logging.ERROR / disable_logging()
+
+# 注意：这样写是【无效的】—— libephemeris 自建 logger 并设了 propagate=False
+# logging.getLogger("libephemeris").setLevel(logging.CRITICAL)
 ```
+
+**不要再用 `2>/dev/null`**：它会把脚本自己的崩溃信息一起吞掉（前序会话就是这样
+漏看了一次真实崩溃）。只关已知噪声，不要关整个 stderr。
 
 ### `TransitsTimeRangeFactory: [...] cannot be detected`
 
@@ -124,6 +145,44 @@ factory.get_transit_events(refine_exact_moments=True)
 
 ### `--end-year` 跨度限制
 
-`forecast.py` 限制最多 4 年（`--end-year - --start-year > 3` 就报错），
-因为一年约 350 个取样点、每个点是一整个星盘对象，再长内存会吃紧。
-需要看更远就分几次跑，结果各自独立。
+**已经没有了。** 现在内部按 3 年分块采样，年限不限（`--start-year 2026
+--end-year 2040` 也行）。4 年区间跑出来的 2026-2028 段与单独跑 2026-2028
+逐条一致，这点有回归测试守着（`tests/test_range.py`）。
+
+## 首检与星历
+
+### 排盘直接退出码 2
+
+说明首检没过。先看它打出来的原因，再单独跑一次看细节：
+
+```bash
+venv/Scripts/python.exe scripts/preflight.py
+```
+
+六步：解释器 → 依赖（kerykeion / pyswisseph / sxtwl）→ 星历文件 → 星历功能
+（实算一次凯龙）→ 冒烟（算一个已知盘）→ 落盘 `.preflight.json` 凭证。
+凭证在 Python 版本、依赖版本或星历文件变化时自动失效重跑。
+
+### 凯龙精度降级
+
+凯龙由瑞士星历表 `seas_18.se1` 计算，落盘在
+`venv/Lib/site-packages/swisseph/ephe/`。缺失时的行为：
+
+| 情形 | 行为 |
+|---|---|
+| 有网 | 首检自动下载（三个文件约 2 MB，实测 2 秒） |
+| 无网 + 没加 `--allow-degraded` | **拒绝运行**，退出码 2 |
+| 无网 + 加了 `--allow-degraded` | 继续，但报告抬头与 `_params.json` 都写 `degraded` |
+
+缺文件的报错长得像 `SwissEph file 'seas_18.se1' not found in PATH`——因为
+pyswisseph 是单个 `.pyd`，没有自带 `ephe/` 目录，必须显式
+`swe.set_ephe_path(...)`，它不会自己去找。手动补文件：
+
+```bash
+# 源：https://raw.githubusercontent.com/aloistr/swisseph/master/ephe/
+# seas_18.se1 223004 B / sepl_18.se1 484061 B / semo_18.se1 1304771 B
+# 别用 www.astro.com/ftp/swisseph/ephe/（已 404）
+```
+
+补完跑 `scripts/preflight.py` 复验。**不要**写死 sha256 校验官方 se1——
+它会随版本更新，写死会把能用的安装判成坏的；用功能校验（实算一次凯龙）。
