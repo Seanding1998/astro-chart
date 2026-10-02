@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402  (见下方 quiet/分块)
+from lib import report as report_mod  # noqa: E402
 from lib.engine import house_of as lib_house_of  # noqa: E402
 
 from kerykeion import (
@@ -500,6 +501,24 @@ def main() -> None:
         (outdir / "_params.json").write_text(
             json.dumps({"degraded": degraded}, ensure_ascii=False, indent=2),
             encoding="utf-8")
+
+    # 生成参数块（计划 §7.2）落成旁挂文件，不动报告一个字节（D8 输出中立性）
+    (outdir / "_provenance.json").write_text(
+        json.dumps(report_mod.provenance(
+            birth_info,
+            {"zodiac_type": NATAL.model_dump()["zodiac_type"],
+             "house_system": NATAL.model_dump()["houses_system_name"],
+             "start_year": args.start_year, "end_year": args.end_year,
+             "transit_points": TRANSIT_POINTS,
+             "event_count": len(events),
+             "chunking": {"block_years": eph_mod.BLOCK_YEARS,
+                          "block_days": eph_mod.BLOCK_DAYS,
+                          "pad_days": 1}},
+            degraded,
+            {"generated_at": datetime.now(timezone.utc).isoformat(
+                timespec="seconds")}),
+            ensure_ascii=False, indent=2),
+        encoding="utf-8")
 
     export_events(events, outdir)
 

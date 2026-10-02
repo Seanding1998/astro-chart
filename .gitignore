@@ -1,5 +1,7 @@
-# 依赖目录，用 `python scripts/setup.py` 重建
+# 依赖目录，用 `python scripts/setup.py` 重建（星历也落在 venv 里，一并排除）
 venv/
+**/site-packages/swisseph/ephe/
+ephe/
 __pycache__/
 *.pyc
 .pytest_cache/

@@ -77,6 +77,34 @@ def test_long_range_supported(tmp_path):
     assert years == {str(y) for y in range(2026, 2034)}
 
 
+@pytest.mark.slow
+@pytest.mark.parametrize("y0,y1", [
+    (2024, 2024),      # 单年、过去年份（天象已发生，最容易暴露区间边界问题）
+    (2026, 2028),      # 三年（skill 文档里最常用的区间）
+    (2029, 2030),      # 与上一段不连续
+    (2026, 2029),      # 四年（原先直接 ValueError）
+    (2040, 2041),      # 远期，确认星历范围仍覆盖
+])
+def test_six_intervals_all_exit_zero(y0, y1, tmp_path):
+    """计划验收清单：多组区间全部 exit 0 且 5 个产物齐全。"""
+    res = _forecast("本人", y0, y1, tmp_path / f"i{y0}_{y1}")
+    assert res["rc"] == 0, res["stderr"][-2000:]
+    for f in ("完整报告.txt", "流年相位.csv", "流年相位.json",
+              "流年相位_日月水金细相位.csv", "本人_本命盘.svg",
+              "_provenance.json"):
+        assert (res["dir"] / f).exists(), f
+    assert f"流年范围 {y0}-{y1}" in res["stdout"]
+
+    # 生成参数块（计划 §7.2）必须自带可信度信息，且不改报告字节
+    prov = json.loads((res["dir"] / "_provenance.json").read_text(encoding="utf-8"))
+    assert prov["birth"]["date"] == "1990-01-20"
+    assert prov["config"]["start_year"] == y0
+    assert prov["config"]["end_year"] == y1
+    assert prov["engines"]["kerykeion"]
+    assert prov["chiron_source"] == "se1 (seas_18.se1)"
+    assert prov["degraded"] is None
+
+
 def test_stderr_is_quiet(tmp_path):
     """B4：正常运行的 stderr 应该几乎为空（原先 1 MB）。"""
     res = _forecast("张", 2027, 2027, tmp_path / "quiet")

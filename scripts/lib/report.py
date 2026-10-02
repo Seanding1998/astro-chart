@@ -92,3 +92,42 @@ def write_csv(path: Path, rows: Iterable[dict], fieldnames: list[str]) -> None:
         wr = csv.DictWriter(fh, fieldnames=fieldnames)
         wr.writeheader()
         wr.writerows(rows)
+
+
+def provenance(birth: dict, config: dict, degraded: dict | None = None,
+               extra: dict | None = None) -> dict:
+    """生成参数块（计划 §7.2）。
+
+    **为什么不写进报告抬头**：D8 要求「修复不得改变既有报告字节」，
+    抬头加字会让所有历史产物对不上。所以落成同目录的旁挂文件
+    `_provenance.json` —— 既让每份产出自带可信度说明，又不动报告一个字节。
+    """
+    from importlib.metadata import PackageNotFoundError, version
+
+    def ver(dist: str) -> str | None:
+        try:
+            return version(dist)
+        except PackageNotFoundError:
+            return None
+
+    out = {
+        "generated_at": None,          # 由调用方填，避免这里引入时间不确定性
+        "birth": birth,
+        "config": config,
+        "engines": {
+            "kerykeion": ver("kerykeion"),
+            "libephemeris": ver("libephemeris"),
+            "pyswisseph": ver("pyswisseph"),
+            "python": None,
+        },
+        "chiron_source": "libephemeris-keplerian-fallback"
+                         if degraded else "se1 (seas_18.se1)",
+        "degraded": degraded,
+    }
+    import platform
+    import sys
+    out["engines"]["python"] = platform.python_version()
+    out["engines"]["executable"] = sys.executable
+    if extra:
+        out.update(extra)
+    return out
