@@ -41,11 +41,6 @@ def house_of(lon: float, cusps: Sequence[float]) -> int:
     raise ValueError(f"无法判定 {lon}° 落在哪个宫（宫头退化）")
 
 
-def axes_from_house(lon: float, cusps: Sequence[float]) -> int:
-    """alias，语义同 house_of（部分脚本按「四轴/宫位归属」调用）。"""
-    return house_of(lon, cusps)
-
-
 class NatalChart:
     """一张本命盘：点位、宫头、环形判定。
 

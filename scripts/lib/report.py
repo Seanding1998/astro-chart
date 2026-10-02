@@ -131,6 +131,18 @@ def provenance(birth: dict, config: dict, degraded: dict | None = None,
         "chiron_source": "libephemeris-keplerian-fallback"
                          if degraded else "se1 (seas_18.se1)",
         "degraded": degraded,
+        # 分发这些产物时要一并交代的许可证信息（Kerykeion 是 AGPL-3.0，
+        # 本 skill 因此同样以 AGPL-3.0 发布）
+        "license": {
+            "skill": "AGPL-3.0",
+            "license_file": "LICENSE",
+            "note": ("Kerykeion / libephemeris 为 AGPL-3.0，本 skill 与由其生成的"
+                     "产物同样按 AGPL-3.0 分发；转发给他人时请保留 LICENSE 与署名。"),
+            "third_party": {"kerykeion": "AGPL-3.0",
+                            "libephemeris": "AGPL-3.0",
+                            "pyswisseph": "AGPL-3.0 / 商业双许可",
+                            "sxtwl": "见其仓库许可"},
+        },
     }
     import platform
     import sys
