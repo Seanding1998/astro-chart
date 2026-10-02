@@ -1,1 +1,10 @@
+# 核心依赖（kerykeion 会带出 libephemeris 等传递依赖，
+# 显式列出是为了让版本可复现）
 kerykeion>=6.0.2
+pyswisseph>=2.10          # 凯龙星历 + verify.py 的两引擎交叉校验
+
+# 四柱复核（scripts/verify.py 的检查 2 用）
+sxtwl>=2.0
+
+# 回归测试
+pytest>=8

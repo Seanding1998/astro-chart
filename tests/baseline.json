@@ -8,6 +8,7 @@
     "sxtwl": "2.0.7"
   },
   "chiron_source": "libephemeris-keplerian-fallback",
+  "anchor_note": "本基线固定的是 B3（凯龙切 se1）之前的状态，用途不是「产物必须不变」，而是「除凯龙外必须逐字节不变」——这是 D8 输出中立性的判据。凯龙相关行允许变化，且必须只用 se1 重算能解释。",
   "forecast_range": [
     2026,
     2028

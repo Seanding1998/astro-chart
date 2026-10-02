@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""
-一次性环境安装：在 skill 目录下建 venv 并装依赖。
+"""一次性环境安装：在 skill 目录下建 venv、装依赖、下载星历，最后跑首检。
 
 运行: python scripts/setup.py          # 自动选源
       python scripts/setup.py --mirror # 强制走清华镜像（国内网络推荐）
 
 装好后所有脚本都用 <skill>/venv 里的解释器跑，见 SKILL.md。
 可重复运行：已装好的依赖会跳过，失败中断的会接着装。
+
+注意：早期版本这里有个坑 —— 只要 kerykeion 在就 `return`，导致后面
+「补装可选依赖」和「校验」两步永远不执行（pyswisseph 就是这么被漏掉的，
+直到要用凯龙星历时才发现）。现在改成逐项体检。
 """
 
 from __future__ import annotations
@@ -22,9 +25,8 @@ VENV_DIR = SKILL_ROOT / "venv"
 REQ_FILE = SKILL_ROOT / "requirements.txt"
 PY = VENV_DIR / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
-# 可选依赖：装不上不影响核心功能
-OPTIONAL = {"pyswisseph": "交叉校验星历用",
-            "pillow": "把 SVG 星盘图转成 PNG 预览用"}
+# 逐个导入检查用的模块名（包名与模块名不一定一致）
+CORE_MODULES = ["kerykeion", "swisseph", "sxtwl", "pytest"]
 
 MIRROR = "https://pypi.tuna.tsinghua.edu.cn/simple"
 
@@ -42,34 +44,27 @@ def run(cmd: list[str]) -> bool:
     return subprocess.run(cmd).returncode == 0
 
 
-def installed(pkg: str) -> bool:
+def has_module(mod: str) -> bool:
     if not PY.exists():
         return False
-    mod = pkg.replace("-", "_")
-    return subprocess.run(
-        [str(PY), "-c", f"import {mod}"],
-        capture_output=True,
-    ).returncode == 0
+    return subprocess.run([str(PY), "-c", f"import {mod}"],
+                          capture_output=True).returncode == 0
 
 
-def main() -> None:
+def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mirror", action="store_true",
                     help="强制使用清华 PyPI 镜像")
     args = ap.parse_args()
 
-    # 已经装好就直接结束，不用重建
-    if installed("kerykeion"):
-        print(f"依赖已就绪: {PY}")
-        subprocess.run([str(PY), "-c", SMOKE])
-        return
-
     if sys.version_info < (3, 12):
         sys.exit(f"需要 Python 3.12+（Kerykeion 要求），当前 {sys.version.split()[0]}")
 
     if not PY.exists():
-        print(f"1/3 创建 venv → {VENV_DIR}")
+        print(f"1/4 创建 venv → {VENV_DIR}")
         venv.create(VENV_DIR, with_pip=True)
+    else:
+        print(f"1/4 venv 已存在 → {VENV_DIR}")
 
     pip_base = [str(PY), "-m", "pip", "install", "--quiet"]
     MIRROR_ARGS = ["-i", MIRROR, "--trusted-host", "pypi.tuna.tsinghua.edu.cn"]
@@ -77,33 +72,52 @@ def main() -> None:
     def pip_install(pkgs: list[str], use_mirror: bool) -> bool:
         return run(pip_base + pkgs + (MIRROR_ARGS if use_mirror else []))
 
-    print("2/3 安装 Kerykeion")
-    subprocess.run([str(PY), "-m", "pip", "install", "--quiet",
-                    "--upgrade", "pip"])
-    if not pip_install(["-r", str(REQ_FILE)], args.mirror):
-        if args.mirror:
-            sys.exit("安装失败。手工排查见 references/troubleshooting.md")
-        print("\n直连失败，改用清华镜像重试...")
-        if not pip_install(["-r", str(REQ_FILE)], True):
-            sys.exit("安装失败。手工排查见 references/troubleshooting.md")
+    missing = [m for m in CORE_MODULES if not has_module(m)]
 
-    print("3/3 安装可选依赖（失败不影响核心功能）")
-    for pkg, why in OPTIONAL.items():
-        if installed(pkg):
-            print(f"  {pkg} 已装")
-            continue
-        if pip_install([pkg], args.mirror):
-            print(f"  {pkg} 装好（{why}）")
-        else:
-            print(f"  ! {pkg} 装不上，跳过（只是少了{why}）")
+    print("2/4 安装依赖")
+    if missing:
+        subprocess.run([str(PY), "-m", "pip", "install", "--quiet",
+                        "--upgrade", "pip"])
+        if not pip_install(["-r", str(REQ_FILE)], args.mirror):
+            if args.mirror:
+                sys.exit("安装失败。手工排查见 references/troubleshooting.md")
+            print("\n直连失败，改用清华镜像重试...")
+            if not pip_install(["-r", str(REQ_FILE)], True):
+                sys.exit("安装失败。手工排查见 references/troubleshooting.md")
+    else:
+        print("  依赖已齐（kerykeion / pyswisseph / sxtwl / pytest）")
 
-    print("\n验证安装:")
-    if not run([str(PY), "-c", SMOKE]):
-        sys.exit("冒烟测试失败——装是装上了但算不出正确结果，见 troubleshooting.md")
+    # 逐个复查：requirements.txt 装完仍可能缺（例如 sxtwl 没有对应 wheel）
+    still = [m for m in ("kerykeion", "swisseph") if not has_module(m)]
+    if still:
+        sys.exit(f"核心依赖仍不可用: {', '.join(still)}，见 troubleshooting.md")
+    for mod in ("sxtwl", "pytest"):
+        if not has_module(mod):
+            print(f"  ! {mod} 装不上，跳过（verify.py 的四柱检查/回归测试会跳过）")
 
-    print(f"\n装好了。解释器: {PY}")
+    print("3/4 下载星历（凯龙用）")
+    sys.path.insert(0, str(SKILL_ROOT / "scripts"))
+    from lib import ephemeris as em            # noqa: E402
+    em.quiet()
+    res = em.ensure_ephemeris()
+    if res["downloaded"]:
+        print(f"  已下载 {', '.join(res['downloaded'])} → {res['dir']}")
+    for err in res["errors"]:
+        print(f"  ! {err}")
+    if not res["downloaded"] and not res["errors"]:
+        print("  已就绪，跳过")
+
+    print("4/4 首检")
+    rc = subprocess.run([str(PY), str(SKILL_ROOT / "scripts" / "preflight.py")],
+                        cwd=SKILL_ROOT).returncode
+    if rc != 0:
+        print("\n首检未过 —— 上面有具体原因。排盘脚本会因此拒绝运行（退出码 2），")
+        print("确需在缺星历环境跑可加 --allow-degraded（必然留痕）。")
+
+    print(f"\n解释器: {PY}")
     print("注意: Kerykeion 是 AGPL-3.0，本 skill 同样以 AGPL-3.0 发布（见 LICENSE）。")
+    return 0 if rc == 0 else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
