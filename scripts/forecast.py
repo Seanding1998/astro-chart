@@ -445,9 +445,14 @@ def main() -> None:
     ap.add_argument("--outdir", default=None, help="输出目录")
     ap.add_argument("--verbose", action="store_true",
                     help="恢复星历库的降级警告（排查凯龙数据源时用）")
+    ap.add_argument("--allow-degraded", action="store_true",
+                    help="首检未过时继续（报告会显式标注降级）")
     args = ap.parse_args()
 
     eph_mod.quiet(args.verbose)
+    # 首检闸门：未过则 exit 2（除非 --allow-degraded）
+    import preflight
+    gate_degraded = preflight.gate(args.allow_degraded)
 
     if args.end_year < args.start_year:
         ap.error("--end-year 不能早于 --start-year")
@@ -463,7 +468,7 @@ def main() -> None:
         houses_system_identifier=args.house_system,
     )
     # 凯龙换 se1（详见 lib/ephemeris.py 顶部说明）；不可用则留降级标记
-    degraded = eph_mod.apply_chiron(NATAL)
+    degraded = gate_degraded or eph_mod.apply_chiron(NATAL)
     NATAL_CUSPS = [getattr(NATAL, k).abs_pos for k in CUSP_KEYS]
 
     outdir = Path(args.outdir) if args.outdir else \

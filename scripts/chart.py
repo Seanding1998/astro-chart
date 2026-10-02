@@ -200,9 +200,25 @@ def main() -> None:
     ap.add_argument("--nation", default=None, help="仅标注用")
     ap.add_argument("--house-system", default="P", help="P=Placidus")
     ap.add_argument("--outdir", default=".")
+    ap.add_argument("--verbose", action="store_true",
+                    help="恢复星历库的降级警告")
+    ap.add_argument("--allow-degraded", action="store_true",
+                    help="首检未过时继续（报告会显式标注降级）")
+    ap.add_argument("--verify", action="store_true",
+                    help="排完盘跑五项自检（宫位/四柱/时区/两引擎偏差/降级）")
+    ap.add_argument("--json", action="store_true",
+                    help="与 --verify 同用：自检结果以 JSON 输出")
+    ap.add_argument("--time-sensitive", type=int, default=None, metavar="MIN",
+                    help="出生时间敏感性扫描：以 --time 为基点扫 ±MIN 分钟，"
+                         "输出会二分「时间相关/时间无关」结论")
+    ap.add_argument("--step", type=int, default=10, metavar="MIN",
+                    help="敏感性扫描步长（默认 10 分钟）")
     args = ap.parse_args()
 
-    eph_mod.quiet()
+    eph_mod.quiet(args.verbose)
+    # 首检闸门：未过则 exit 2（除非 --allow-degraded）
+    import preflight
+    gate_degraded = preflight.gate(args.allow_degraded)
 
     y, mo, d = (int(x) for x in args.date.split("-"))
     h, mi = (int(x) for x in args.time.split(":"))
@@ -217,7 +233,7 @@ def main() -> None:
 
     # 凯龙：libephemeris 缺 body 15，退化成 Keplerian 近似（实测差 0.56~3.59 角分）。
     # 主行星/宫位不换引擎（它们与星历一致到 0.0065 角分），只把凯龙换成 se1。
-    degraded = eph_mod.apply_chiron(subject)
+    degraded = gate_degraded or eph_mod.apply_chiron(subject)
 
     raw = subject.model_dump()
     params = extract(subject, raw)
@@ -257,6 +273,27 @@ def main() -> None:
             output_path=str(outdir), filename=f"{stem}_natal")
     except Exception as exc:
         print(f"\n星盘图生成失败（不影响其它产出）: {exc}")
+
+    if args.time_sensitive is not None:
+        from lib import sensitivity
+        res = sensitivity.scan(
+            name=args.name, date=args.date, time=args.time,
+            lat=args.lat, lng=args.lng, tz=args.tz,
+            minutes=args.time_sensitive, step=args.step,
+            city=args.city, nation=args.nation,
+            house_system=args.house_system)
+        print("\n" + sensitivity.render(res))
+
+    if args.verify:
+        # 自检直接读刚落盘的 params.json：顺带验证「写出来的文件」本身自洽
+        from lib import selfcheck
+        res = selfcheck.verify_one(outdir / f"{stem}_params.json")
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print("\n" + selfcheck.render(res))
+        if not res["ok"]:
+            sys.exit(1)
 
     print(f"\n产出目录: {outdir.resolve()}")
 

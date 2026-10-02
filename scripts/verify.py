@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""五项自检：宫位一致性 / 四柱 / 时区夏令时 / 两引擎偏差 / 降级标记。
+
+用法:
+  python scripts/verify.py 叶_params.json [更多...]
+  python scripts/verify.py --all ./astro-out/数据
+  python scripts/verify.py --all ./astro-out/数据 --json
+
+退出码：0 全过；1 有项目 FAIL；2 参数/文件问题。
+
+为什么会有这个脚本（B5 的立项理由）：前序会话误判过 skill 的宫位列有 bug ——
+把本人 8 宫头 16.96° 误读成 7.58°（那是冥王星自己的度数），于是以为冥王星
+（247.582°）该在 8 宫而 skill 标 7 宫，还写了「修正」脚本。其实
+(247.582 − 229.466) = 18.116 < 27.494 → 7 宫，skill 是对的。这类「我是不是
+看错了」的判断，应该交给工具一次算清。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+
+from lib import ephemeris as em            # noqa: E402
+from lib import selfcheck                  # noqa: E402
+
+
+def collect(args) -> list[Path]:
+    out: list[Path] = []
+    for p in args.paths:
+        p = Path(p)
+        if p.is_dir():
+            found = sorted(p.glob("*_params.json")) or \
+                sorted(p.rglob("*_params.json"))
+            out.extend(found)
+        else:
+            out.append(p)
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="astro-chart 五项自检")
+    ap.add_argument("paths", nargs="*", help="params.json 文件或目录")
+    ap.add_argument("--all", metavar="DIR",
+                    help="目录下的全部 *_params.json")
+    ap.add_argument("--json", action="store_true", help="机读输出")
+    args = ap.parse_args()
+
+    if args.all:
+        args.paths.append(args.all)
+    if not args.paths:
+        ap.error("给至少一个 params.json，或用 --all <目录>")
+
+    em.quiet()
+
+    files = collect(args)
+    if not files:
+        print("没有找到 *_params.json", file=sys.stderr)
+        return 2
+    missing = [str(f) for f in files if not f.exists()]
+    if missing:
+        print("文件不存在: " + ", ".join(missing), file=sys.stderr)
+        return 2
+
+    results = [selfcheck.verify_one(f) for f in files]
+
+    if args.json:
+        print(json.dumps(results, ensure_ascii=False, indent=2))
+    else:
+        for r in results:
+            print(selfcheck.render(r))
+        n_fail = sum(1 for r in results if not r["ok"])
+        print(f"\n共 {len(results)} 张盘，{'全部 PASS' if not n_fail else f'{n_fail} 张 FAIL'}")
+    return 0 if all(r["ok"] for r in results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

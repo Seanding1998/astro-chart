@@ -9,3 +9,10 @@ astro-out/
 
 # 首检凭证（随环境变化，不入库）
 .preflight.json
+
+# 排盘产物落在 skill 根目录时（--outdir . 的默认值）也不要入库
+*_params.json
+*_report.txt
+*_context.xml
+*_llm_report.txt
+*_natal.svg
