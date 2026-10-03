@@ -48,7 +48,8 @@ metadata:
   venv/Scripts/python.exe scripts/release_check.py
   ```
 
-  首检 → 快测 → 慢测（输出中立性 + 分块一致性）→ 边界断言 → 一致性检查，全过才 exit 0。
+  一致性检查 → 首检 → 快测 → 慢测（输出中立性 + 分块一致性）→ 边界断言，全过才 exit 0。
+  （一致性检查放最前是**故意的**：文档漂移是几秒钟就能查出来的事，先失败先止损。）
 - 改版本号的完整动作：改 frontmatter → 改 CHANGELOG 顶部条目 → 改 README「当前版本」
   → 跑 `check_release_consistency.py` → 跑 `release_check.py` → `git tag vX.Y.Z`。
 
@@ -292,6 +293,8 @@ $PY scripts/forecast.py \
 
 - `完整报告.txt` — 本命盘 + 逐月天象 + 次限，**先读这个**（约 1000 行）
 - `流年相位.csv` / `.json` — 全部精准相位，要精确日期时查这里
+- `流年相位_日月水金细相位.csv` — 上面那张表里「太阳/水星/金星」的子集（约 780 条）；
+  报告里「（本月另有 N 条日月水金细碎相位，见 CSV）」指的就是它
 - `本命盘.svg` — 星盘图
 - `_provenance.json` — 生成参数块：出生数据、宫位制/黄道、引擎版本、凯龙数据源、
   区间与取样分块、是否降级。**要引用可信度时先看这个**（它单独成文件、不写进报告抬头，
@@ -316,9 +319,11 @@ $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 12:07 \
   --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN
 ```
 
-产出 `_params.json`（机器可读参数）、`_report.txt`（中文报告）、`_context.xml`
-（喂 LLM 的事实性 XML，不含解读）、`_natal.svg`。
+产出**五个**文件：`_params.json`（机器可读参数）、`_report.txt`（中文报告）、
+`_context.xml`（喂 LLM 的事实性 XML，不含解读）、`_llm_report.txt`（引擎自带报告，
+第三方文本、不参与中立性基线）、`_natal.svg`。
 加 `--verify` 会在排完盘后跑五项自检，不过则退出码 1；`--json` 给机读结果。
+无论是否 `--verify`，**产物完整性闸门一定会跑**（第 7 层），不通过则退出码 1 且不改名。
 
 ### 合盘（两个人的盘）
 
@@ -342,7 +347,7 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 
 | 产物 | 相位集合 | 容许度 | 由谁决定 |
 |---|---|---|---|
-| 本命 `_report.txt` / `_params.json` 的 `aspects` | 五种主相位（合/冲/刑/三合/六合），**无半合/梅花** | 引擎默认；实测三盘最大 orb **7.06–7.09°**（脚本未显式覆盖） | Kerykeion `ChartDataFactory` |
+| 本命 `_report.txt` / `_params.json` 的 `aspects` | 五种主相位（合/冲/刑/三合/六合），**无半六合/梅花** | 引擎默认；实测三盘最大 orb 分别 **7.06／7.09／6.27°**（本人／叶／张，脚本未显式覆盖） | Kerykeion `ChartDataFactory` |
 | 流年 `流年相位.csv` / `.json` | 引擎默认系 | 引擎按 5–6° 扫描，但**只输出残余误差 < 0.05° 的精准成相**——这里没有「在运区间」，也不能凭它判断某主题持续多久 | `forecast.py` + 引擎 |
 | 次限段（`完整报告.txt`） | 五种主相位（引擎的 `PTOLEMAIC_ASPECTS`），**无半六合/梅花** | **引擎默认 `aspect_orb=3.0`**（`compute_full()` 没传 `aspect_orb`）；报告里「误差 3° 内」就是它。次限文献主流用 1–1.5° → 解读时必须重新筛选（见 `references/04-次限.md`） | 引擎 + `forecast.py` |
 | 合盘 `合盘_跨盘相位.csv` | 主相位 + 半六合 30° + 梅花 150° | **日月 8°、其余 6°** | `lib/contexts.py` |
@@ -531,7 +536,7 @@ $PY scripts/chart.py --name 叶 --date 1985-11-03 --time 20:15 \
 venv/Scripts/python.exe scripts/release_check.py      # 发布前就这一条
 ```
 
-它内部按顺序跑：首检 → 快测（`-m "not slow"`，约 8–9 分钟）→ 慢测
+它内部按顺序跑：一致性检查 → 首检 → 快测（`-m "not slow"`，约 8–9 分钟）→ 慢测
 （输出中立性 + 分块一致性，约 12 分钟）→ 边界断言 → 一致性检查。
 **慢测不许跳过**——它正是输出中立性与分块一致性这两条判据的载体。
 

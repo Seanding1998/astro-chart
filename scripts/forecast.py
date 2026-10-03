@@ -29,6 +29,8 @@ from lib import report as report_mod  # noqa: E402
 from lib.engine import house_of as lib_house_of  # noqa: E402
 from lib import case_dir  # noqa: E402  —— ⑦ 任务目录协议
 from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门
+from lib import inputs  # noqa: E402  —— 参数校验（输入错误一律 INPUT=3）
+from lib.report import ASPECT_CN  # noqa: E402  —— 相位中文名唯一权威在 lib/report.py
 
 from kerykeion import (
     AstrologicalSubjectFactory,
@@ -60,13 +62,6 @@ POINT_CN = {
     "True_South_Lunar_Node": "南交点", "Mean_Lilith": "莉莉丝",
     "True_Lilith": "莉莉丝", "Ascendant": "上升", "Medium_Coeli": "天顶",
     "Descendant": "下降", "Imum_Coeli": "天底", "Pars_Fortunae": "福点",
-}
-
-ASPECT_CN = {
-    "conjunction": "合", "opposition": "冲", "square": "刑",
-    "trine": "三合", "sextile": "六合", "quincunx": "梅花",
-    "semi-sextile": "半合", "semi-square": "半刑",
-    "sesquiquadrate": "补八分", "quintile": "五分", "biquintile": "双五分",
 }
 
 PHASE_CN = {"new": "新月", "full": "满月",
@@ -458,18 +453,16 @@ def main() -> None:
                     help="恢复星历库的降级警告（排查凯龙数据源时用）")
     ap.add_argument("--allow-degraded", action="store_true",
                     help="首检未过时继续（报告会显式标注降级）")
-    args = ap.parse_args()
+    args = console.parse(ap)
+    # 输入校验放在最前：调用方写错参数是 INPUT(3)，与环境(2)/数据(1)分清
+    inputs.year_range(args.start_year, args.end_year)
+    y, mo, d = inputs.date_tuple(args.date)
+    h, mi = inputs.time_tuple(args.time)
 
     eph_mod.quiet(args.verbose)
     # 首检闸门：未过则 exit 2（除非 --allow-degraded）
     import preflight
     gate_degraded = preflight.gate(args.allow_degraded)
-
-    if args.end_year < args.start_year:
-        ap.error("--end-year 不能早于 --start-year")
-
-    y, mo, d = (int(x) for x in args.date.split("-"))
-    h, mi = (int(x) for x in args.time.split(":"))
 
     NATAL = AstrologicalSubjectFactory.from_birth_data(
         name=args.name, year=y, month=mo, day=d, hour=h, minute=mi,

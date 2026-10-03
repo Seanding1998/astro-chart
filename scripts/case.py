@@ -25,7 +25,7 @@
     path                       打印任务目录根（桌面或回退目录）
     show <dir>                 打印该文件夹的 .case.json 与文件清单
 
-退出码: 0 正常 / 2 参数或路径有问题。
+退出码: 0 正常 / 3 参数或路径有问题（INPUT，见 lib/exitcodes.py）。
 """
 from __future__ import annotations
 
@@ -38,16 +38,17 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 from lib import case_dir                                    # noqa: E402
+from lib import console, exitcodes                          # noqa: E402
 
 
-def _parse_date(s: str | None) -> date | None:
+def _parse_date(s: str | None):
     if not s:
         return None
     try:
         return datetime.strptime(s, "%Y-%m-%d").date()
     except ValueError:
         print(f"日期要写 YYYY-MM-DD，收到: {s}", file=sys.stderr)
-        raise SystemExit(2)
+        raise SystemExit(exitcodes.INPUT) from None
 
 
 def cmd_new(args) -> int:
@@ -61,10 +62,10 @@ def cmd_rename(args) -> int:
     src = Path(args.dir)
     if not src.is_dir():
         print(f"找不到任务文件夹: {src}", file=sys.stderr)
-        return 2
+        return exitcodes.INPUT
     if not args.name:
         print("必须给 --name（文件夹终名要用）", file=sys.stderr)
-        return 2
+        return exitcodes.INPUT
     p = case_dir.finalize_case(src, args.name, args.purpose or "",
                                base=args.base, when=_parse_date(args.date))
     if p == src:
@@ -99,7 +100,7 @@ def cmd_show(args) -> int:
     d = Path(args.dir)
     if not d.is_dir():
         print(f"找不到: {d}", file=sys.stderr)
-        return 2
+        return exitcodes.INPUT
     import json
     print(json.dumps(case_dir.read_marker(d), ensure_ascii=False, indent=2))
     for f in sorted(d.iterdir()):
@@ -111,10 +112,8 @@ def cmd_show(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     from lib import console
     console.utf8_console()
-    ap = argparse.ArgumentParser(
-        description="任务目录协议：桌面临时文件夹 → 产物 → 报告 → 改名",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=__doc__.split("子命令:")[-1])
+    ap = console.parser(
+        "任务目录协议：桌面临时文件夹 → 产物 → 报告 → 改名")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_new = sub.add_parser("new", help="建临时任务文件夹")
@@ -144,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     p_show.add_argument("dir")
     p_show.set_defaults(func=cmd_show)
 
-    args = ap.parse_args(argv)
+    args = console.parse(ap, argv)
     return args.func(args)
 
 

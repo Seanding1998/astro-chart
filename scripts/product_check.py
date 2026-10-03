@@ -32,13 +32,13 @@ def main(argv: list[str] | None = None) -> int:
     from lib import console
     console.utf8_console()
 
-    ap = argparse.ArgumentParser(
-        description="产物完整性闸门：文件齐全 / 结构完整 / 无占位文本 / 留痕自洽")
+    ap = console.parser(
+        "产物完整性闸门：文件齐全 / 结构完整 / 无占位文本 / 留痕自洽")
     ap.add_argument("dir", nargs="?", help="任务文件夹")
     ap.add_argument("--list", action="store_true", help="列出任务目录根下的文件夹与状态")
     ap.add_argument("--json", action="store_true", help="机读输出")
     ap.add_argument("--base", default=None, help="任务目录根（配合 --list）")
-    args = ap.parse_args(argv)
+    args = console.parse(ap)
 
     if args.list:
         root = case_dir.cases_root(args.base)
@@ -54,7 +54,9 @@ def main(argv: list[str] | None = None) -> int:
         return exitcodes.OK
 
     if not args.dir:
-        ap.error("给一个任务文件夹，或用 --list")
+        ap.print_usage(sys.stderr)
+        print("给一个任务文件夹，或用 --list", file=sys.stderr)
+        return exitcodes.INPUT
 
     d = Path(args.dir)
     if not d.is_dir():

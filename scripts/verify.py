@@ -6,7 +6,7 @@
   python scripts/verify.py --all ./astro-out/数据
   python scripts/verify.py --all ./astro-out/数据 --json
 
-退出码：0 全过；1 有项目 FAIL；2 参数/文件问题。
+退出码（见 lib/exitcodes.py）：0 全过；1 有项目 FAIL（数据问题）；3 参数/文件问题（INPUT）。
 
 为什么会有这个脚本（B5 的立项理由）：前序会话误判过 skill 的宫位列有 bug ——
 把本人 8 宫头 16.96° 误读成 7.58°（那是冥王星自己的度数），于是以为冥王星
@@ -54,7 +54,9 @@ def main() -> int:
     if args.all:
         args.paths.append(args.all)
     if not args.paths:
-        ap.error("给至少一个 params.json，或用 --all <目录>")
+        ap.print_usage(sys.stderr)
+        print("给至少一个 params.json，或用 --all <目录>", file=sys.stderr)
+        return exitcodes.INPUT
 
     em.quiet()
 

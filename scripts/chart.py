@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402
 from lib import case_dir  # noqa: E402  —— ⑦ 任务目录协议
 from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门
+from lib import inputs  # noqa: E402  —— 参数校验（输入错误一律 INPUT=3）
 from lib.report import (  # noqa: E402  —— 中文字典与宽度对齐统一在 lib/report.py
     ASPECT_CN, HOUSE_CN, HOUSE_LABEL_CN, MOVEMENT_CN, POINT_CN, SIGN_CN, pad, w,
 )
@@ -174,15 +175,15 @@ def main() -> None:
                          "输出会二分「时间相关/时间无关」结论")
     ap.add_argument("--step", type=int, default=10, metavar="MIN",
                     help="敏感性扫描步长（默认 10 分钟）")
-    args = ap.parse_args()
+    args = console.parse(ap)
 
     eph_mod.quiet(args.verbose)
     # 首检闸门：未过则 exit 2（除非 --allow-degraded）
     import preflight
     gate_degraded = preflight.gate(args.allow_degraded)
 
-    y, mo, d = (int(x) for x in args.date.split("-"))
-    h, mi = (int(x) for x in args.time.split(":"))
+    y, mo, d = inputs.date_tuple(args.date)
+    h, mi = inputs.time_tuple(args.time)
 
     subject = AstrologicalSubjectFactory.from_birth_data(
         name=args.name, year=y, month=mo, day=d, hour=h, minute=mi,

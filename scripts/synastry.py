@@ -49,7 +49,7 @@ def main() -> int:
                     help="报告里「紧密相位」的阈值（默认 3°）")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--allow-degraded", action="store_true")
-    args = ap.parse_args()
+    args = console.parse(ap)
 
     em.quiet(args.verbose)
     import preflight
@@ -59,13 +59,13 @@ def main() -> int:
     for p in (pa, pb):
         if not p.exists():
             print(f"找不到 {p}", file=sys.stderr)
-            return 2
+            return exitcodes.INPUT
 
     a = contexts.load_chart(pa, args.name_a)
     b = contexts.load_chart(pb, args.name_b)
     if set(a.points) != set(b.points):
         print("两张盘的点位不一致，无法合盘", file=sys.stderr)
-        return 2
+        return exitcodes.INPUT
 
     fwd = contexts.cross_aspects(a, b)
     rev = contexts.cross_aspects(b, a)

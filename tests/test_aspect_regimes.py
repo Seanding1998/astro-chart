@@ -87,14 +87,16 @@ def test_natal_aspects_are_five_majors_only():
 
 
 def test_natal_aspect_orbs_are_wider_than_the_synastry_regime():
-    """实测最大 orb > 6.5° 且 ≤ 8°：这条把「本命不是 6°」这件事钉住。
+    """逐盘钉住实测最大 orb——这条把「本命不是 6°，也不是 8°」这件事钉死。
 
+    实测值（基线三盘）：本人 7.0575、叶 7.0888、张 6.2690。
     如果哪天引擎换了默认口径，这里会红——那时必须同步 SKILL.md 的口径总表。
+    （终审抓到过一版文档写成「三盘 7.06–7.09°」，把张盘的 6.27 漏掉了。）
     """
-    maxes = {who: max(a["orb"] for a in _params(who)["aspects"]) for who in WHOS}
-    assert max(maxes.values()) > 6.5, maxes
-    for who, mx in maxes.items():
-        assert 6.0 <= mx <= 8.0, (who, mx)
+    expected = {"本人": 7.0575, "叶": 7.0888, "张": 6.2690}
+    for who, want in expected.items():
+        mx = max(a["orb"] for a in _params(who)["aspects"])
+        assert abs(mx - want) < 0.01, f"{who}: 最大 orb {mx} != 实测 {want}"
 
 
 # ─────────────────── 合盘与敏感性：8°/6°，次相位偏宽 ───────────────────

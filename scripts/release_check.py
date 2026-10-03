@@ -41,8 +41,8 @@ PY = sys.executable
 INFRA_ERROR = 2          # 环境问题（如首检没过），不是「代码坏了」
 
 # 测试收集数的下限：防有人删测试把闸门绕过去。**加测试时要把这个数一起抬**，
-# 它是「地板」不是「等号」（当前实际 125 条）。
-MIN_TESTS = 125
+# 它是「地板」不是「等号」（当前实际 141 条）。
+MIN_TESTS = 141
 
 
 def _py(rel: str) -> list[str]:
@@ -108,12 +108,22 @@ def boundary_checks() -> list[dict]:
         not missing, "全部存在" if not missing else "缺失: " + ", ".join(missing))
 
     # (2) 测试收集数不缩水
+    #     ⚠ 必须加 `-o addopts=`：pytest.ini 里有 addopts=-q，命令行再来一个 -q 会叠成
+    #     `-qq`，汇总行「N tests collected」被抑制 → 正则匹配不到 → n=-1 → 这条断言
+    #     恒 FAIL，等于单一发布入口永远 exit 1（终审实测到的阻断项）。
     try:
-        p = subprocess.run([PY, "-m", "pytest", "tests", "--collect-only", "-q"],
+        p = subprocess.run([PY, "-m", "pytest", "tests", "--collect-only", "-q",
+                            "-o", "addopts=", "-p", "no:cacheprovider"],
                            cwd=SKILL_ROOT, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=300)
-        m = re.search(r"(\d+)\s+tests?\s+collected", p.stdout + p.stderr)
-        n = int(m.group(1)) if m else -1
+        out = (p.stdout or "") + (p.stderr or "")
+        m = re.search(r"(\d+)\s+tests?\s+collected", out)
+        if m:
+            n = int(m.group(1))
+        else:                                    # 兜底：-q 会按文件打成 `tests/x.py: N`
+            per = [int(x) for x in
+                   re.findall(r"(?m)^tests/\S+:\s*(\d+)\s*$", out)]
+            n = sum(per) if per else -1
     except subprocess.TimeoutExpired:
         n = -1
     add(f"测试收集数 ≥ {MIN_TESTS}（防删测试绕过闸门）",
@@ -139,11 +149,11 @@ def boundary_checks() -> list[dict]:
 def main(argv: list[str] | None = None) -> int:
     from lib import console
     console.utf8_console()
-    ap = argparse.ArgumentParser(description="发布闸门：一条命令跑完全部检查")
+    ap = console.parser("发布闸门：一条命令跑完全部检查")
     ap.add_argument("--fast", action="store_true", help="跳过慢测（开发时用）")
     ap.add_argument("--json", action="store_true", help="机读输出")
     ap.add_argument("--timeout", type=int, default=2400, help="单步超时秒数")
-    args = ap.parse_args(argv)
+    args = console.parse(ap, argv)
 
     print(f"astro-chart 发布闸门  v{skill_version()}"
           f"{'  [--fast：跳过慢测]' if args.fast else ''}")

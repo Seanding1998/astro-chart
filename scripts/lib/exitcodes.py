@@ -17,8 +17,9 @@ agent 见到 2 该去修环境还是改参数？答不出来。
 日期格式错、缺必填参数）是 3。argparse 默认的用法错误码也是 2，所以入口脚本统一用
 `console.parser()` 把用法错误收敛到 3。
 
-`AGENT_ACTION` 是 `SKILL.md`「非 0 退出码处置表」的**唯一来源**：
-`scripts/check_release_consistency.py` 会核对两边一致，避免表与代码各说各话。
+`AGENT_ACTION` 与 `MEANING` 是 `SKILL.md`「非 0 退出码处置表」的**唯一来源**：
+`scripts/check_release_consistency.py` 会逐码核对表里的 `N NAME` 标签与含义文字，
+表与代码各说各话就红。（`AGENT_ACTION` 在表里允许精简表述，但标签与含义必须逐字一致。）
 """
 from __future__ import annotations
 

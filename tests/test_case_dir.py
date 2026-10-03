@@ -149,9 +149,10 @@ def test_case_cli_new_and_rename(tmp_path):
 
 
 def test_case_cli_rename_rejects_missing_dir(tmp_path):
+    from lib import exitcodes
     r = run(["scripts/case.py", "rename", str(tmp_path / "nope"), "--name", "张三",
              "--base", str(tmp_path)])
-    assert r.returncode == 2
+    assert r.returncode == exitcodes.INPUT == 3
 
 
 def test_case_cli_list_marks_unfinished(tmp_path):

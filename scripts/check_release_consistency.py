@@ -221,16 +221,29 @@ def collect() -> list[Check]:
         "缺失: " + ", ".join(missing) if missing else f"{len(set(routed))} 个都在",
         "SKILL.md 第 5 层 ↔ references/", not missing and bool(routed)))
 
+    # ---- 退出码契约：SKILL.md 的处置表必须与 lib/exitcodes.py 逐码一致
+    #      （终审实测的教训：原先 exitcodes.py 声称「本表由检查脚本核对」，
+    #        但脚本里 0 处引用它——声称的机器校验根本不存在。）
+    from lib import exitcodes
+    for code in (exitcodes.OK, exitcodes.FAIL, exitcodes.ENV, exitcodes.INPUT):
+        label = f"{code} {exitcodes.NAME[code]}"
+        checks.append(_bool(f"退出码 / SKILL.md 列出「{label}」", label,
+                            label if label in skill else None,
+                            "SKILL.md 非 0 退出码处置表", label in skill))
+        meaning = exitcodes.MEANING[code]
+        checks.append(_mk(f"退出码 / 「{label}」的含义与 exitcodes 一致", meaning,
+                          meaning if meaning in skill else None,
+                          "SKILL.md 非 0 退出码处置表"))
+
     return checks
 
 
 def main(argv: list[str] | None = None) -> int:
     from lib import console
     console.utf8_console()
-    ap = argparse.ArgumentParser(
-        description="文档数字 ↔ 代码常量一致性检查（只读）")
+    ap = console.parser("文档数字 ↔ 代码常量一致性检查（只读）")
     ap.add_argument("--json", action="store_true", help="机读输出")
-    args = ap.parse_args(argv)
+    args = console.parse(ap, argv)
 
     checks = collect()
     bad = [c for c in checks if not c.ok]
