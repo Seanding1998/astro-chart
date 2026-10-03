@@ -1,0 +1,589 @@
+"""断语层：把盘面事实按 `references/09` 的**五段式**落成具体断语。
+
+## 为什么要有这一层
+
+用户 2026-10-03 的批评：「我之前看了你生成的报告，根本不配叫报告，里面只有星盘信息，
+没有任何断语。」——事实层（星体/宫位/相位/宫主星）不是报告，**断语**才是。
+
+本模块照 `references/09` 第四节的三条硬规矩办：
+
+1. **五段式**（§4.0）：P1 取用神 → P2 盘面事实 → P3 判断（含强度）→ P4 应期（给区间）→
+   P5 依据与反证。「缺任何一段即为失败模式」。
+2. **只引引擎真有的字段**（§4.1⑦ 的「引擎现实」等警示）：每条 P2 都必须能在报告 /
+   `_params.json` 里逐字找到；不引没印出来的东西。
+3. **可证伪**：P5 必须写「若出现…则本条改为…」——反证条件来自 §4.1–4.8 各模板第 ⑦ 行。
+
+## 口径
+
+- 「有力/无力」用**可核对的加法**：本质尊贵分（庙 5/旺 4/三分 3/界 2/面 1，陷 −5/落 −4）
+  ＋ 角宫 +2 / 续宫 +1 ＋ 逆行 −2 ＋ 燃烧 −2 ＋ 光束内 −1。给出分项，读者可自己复核。
+- 「成 / 不成 / 成而有损 / 需条件」照 §3.4 的四条路径（合相、三合六合、刑冲、光之传递），
+  并按「凶相＋接纳＝成而有损」改写。
+- 应期**必须给区间**（§4.0 P4），且尽量两套技法叠加（主星限/月限、法达、太阳弧、ZR）——
+  单技法只作「参考信号」，不单独下结论。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from lib import dignity as dg
+from lib import timing as tg
+from lib.report import ASPECT_CN, POINT_CN, SIGN_CN
+
+#: 本质尊贵的分（与 `dignity.LEVEL_WEIGHT` 同源；写在这里只为出「分项」说明）
+_LEVEL_SCORE = {"domicile": 5, "exaltation": 4, "triplicity": 3, "term": 2, "face": 1}
+_HARM_SCORE = {"陷": -5, "落": -4}
+_ANGULAR_BONUS = {"角宫": 2, "续宫": 1, "果宫": 0}
+#: 有力/无力的门槛（分项可复核，不是黑箱）
+STRONG_AT, WEAK_BELOW = 5, 2
+
+HOUSE_TOPIC_CN = {
+    1: "自身与身体", 2: "自有财", 3: "兄弟邻里与短途", 4: "家宅与不动产", 5: "子女与恋爱",
+    6: "疾病与受雇", 7: "婚姻与对方", 8: "他人之财与危重", 9: "远行与学问",
+    10: "事业与上级", 11: "朋友贵人与所得", 12: "隐忧与暗损",
+}
+
+#: 宫主星**落到哪一宫** → 该主题「另一条线」在哪（照 references/01 的宫位领域表）
+RULER_IN_HOUSE = {
+    1: "与自身、亲自出马直接相关", 2: "与自有财、收入绑在一起",
+    3: "与消息、短途、同辈往来绑在一起", 4: "与家宅、根基、不动产绑在一起",
+    5: "与子女、恋爱、创作绑在一起", 6: "与劳作、受雇、健康绑在一起（也主被琐事牵住）",
+    7: "与伴侣、合作、对手绑在一起", 8: "与他人的钱、风险、危机绑在一起",
+    9: "与远行、高等学问、外邦、信念绑在一起", 10: "与事业、名声、上级绑在一起",
+    11: "与朋友、贵人、所得的渠道绑在一起",
+    12: "与隐退、隐忧、暗损、机构/精神层面绑在一起（多在幕后）",
+}
+#: 状态 → 修饰语（每一句都能在 P2 的事实里找到对应）
+MODIFIER_RETRO = "推进上反复、常回头重来"
+MODIFIER_COMBUST = "被更强势的力量盖住，不容易独立表达"
+MODIFIER_HARM = "底色吃力，早年尤其明显"
+MODIFIER_WEAK = "自身力量不足，要靠他人或制度才能落地"
+MODIFIER_STRONG = "本身有力，能主动推动"
+MODIFIER_ANGULAR = "落在角宫：事情看得见、来得快"
+MODIFIER_CADENT = "落在果宫：事情多在边缘与幕后发生"
+
+
+@dataclass(frozen=True)
+class Topic:
+    key: str
+    name: str
+    houses: tuple[int, ...]          # 主看宫
+    background: tuple[int, ...]      # 背景宫（只作参照，不单独下结论）
+    natural: tuple[str, ...]         # 自然象征
+    ask: str                         # 这个主题在问什么（P1 用）
+    ref: str                         # references/09 的锚点
+    falsify: tuple[tuple[str, str], ...]   # (条件键, 改写结论)
+
+
+#: 主题表——**逐条对应 `references/09` 第四节**（改这里要同步那份文件）
+TOPICS: tuple[Topic, ...] = (
+    Topic(key="self", name="自身与性情",
+          houses=(1,), background=(),
+          natural=("Sun", "Moon"),
+          ask="体质与性情、人生基调、以及「我是谁」这条线怎么走",
+          ref="references/09 · 第三节 3.3（1 宫：问事人自身）",
+          falsify=(("asc_ruler_retrograde", "性情与行动上反复、内耗"),
+                   ("asc_ruler_harm", "体质偏弱或与环境的摩擦大"),
+                   ("asc_ruler_combust", "自我被压制、难以独立表达"))),
+    Topic(key="wealth", name="求财",
+          houses=(2, 11), background=(8, 6),
+          natural=("Jupiter", "Venus", "Saturn", "Moon"),
+          ask="钱从哪来、能不能到手、到手后守不守得住",
+          ref="references/09 · 第四节 4.1（Lilly CA 2 宫章）",
+          falsify=(("ruler_in_loss_houses", "损耗/债务/被拖累"),
+                   ("ruler_retrograde", "反复、先得后失"),
+                   ("benefic_unconnected", "不得据吉星位置断发财（把象征当承诺）"),
+                   ("other_money_no_reception", "财因他人而耗"),
+                   ("square_with_reception", "成事但代价大（打赢官司的钱不够本）"))),
+    Topic(key="career", name="事业",
+          houses=(10,), background=(6, 2, 11),
+          natural=("Mars", "Venus"),
+          ask="事业/职业的方向、能否显达、升迁的阻力在哪",
+          ref="references/09 · 第四节 4.2（Lilly CA《Of the Profession》）",
+          falsify=(("ruler_weak_no_dignity", "发展受限、以稳定为主（不得断事业高峰）"),
+                   ("ruler_retrograde", "升迁延迟、制度性阻力"),
+                   ("pay_mismatch", "职位上升但收入不匹配"),
+                   ("natural_unconnected", "不得断具体行业名"))),
+    Topic(key="love", name="感情",
+          houses=(7, 5), background=(1, 10),
+          natural=("Venus", "Moon"),
+          ask="关系的实质、能否成、成的代价",
+          ref="references/09 · 第四节 4.3（Lilly CA CHAP. XLIX）",
+          falsify=(("no_contact", "无成事机制（无接触管道），不是「缘分尚可」"),
+                   ("venus_strong_ruler_weak", "氛围浓但关系无承诺"),
+                   ("ruler_combust", "对方状况不明/反复"),
+                   ("third_party", "有第三人介入或有其他优先事务"))),
+    Topic(key="health", name="健康",
+          houses=(1, 6), background=(8, 12),
+          natural=("Saturn", "Mars"),
+          ask="身体的基本盘、易受影响的部位与性质（**不给病名**）",
+          ref="references/09 · 第四节 4.4（Lilly CA CHAP. XLIV）",
+          falsify=(("asc_ruler_harm", "体质偏弱、恢复慢"),
+                   ("malefic_hits_asc", "急性发作或外伤的倾向"))),
+    Topic(key="study", name="学业与远行",
+          houses=(9, 3), background=(1, 10),
+          natural=("Mercury", "Jupiter"),
+          ask="高等学问/远行/迁移这条线顺不顺、什么时候动",
+          ref="references/09 · 第四节（9 宫：长途旅行、学术、外邦）",
+          falsify=(("ruler_in_loss_houses", "因犹豫或外部阻碍而推迟"),
+                   ("ruler_retrograde", "反复、走了又回头"))),
+)
+
+
+@dataclass
+class Verdict:
+    topic: Topic
+    p1: list[str] = field(default_factory=list)
+    p2: list[str] = field(default_factory=list)
+    p3: str = ""
+    reading: str = ""                                    # 人生层面的解读句
+    strength: str = ""
+    p4: list[str] = field(default_factory=list)
+    p5_basis: list[str] = field(default_factory=list)
+    p5_falsify: list[str] = field(default_factory=list)
+    triggered: list[str] = field(default_factory=list)   # 已经触发的反证条件
+
+
+# ── 基础事实查询 ────────────────────────────────────────────────
+
+def _rows_by_planet(subject) -> dict[str, dict]:
+    return {r["planet"]: r for r in dg.essential_rows(subject)}
+
+
+def _rulers_by_house(subject) -> dict[int, dict]:
+    return {r["house"]: r for r in dg.house_rulers(subject)}
+
+
+def _planet_state(subject, name: str) -> dict:
+    p = dg._point(subject, name)                       # noqa: SLF001 — 同包内取的原始点位
+    row = _rows_by_planet(subject).get(name, {})
+    return {
+        "name": name, "cn": POINT_CN.get(name, name),
+        "sign": str(getattr(p, "sign", "")),
+        "sign_cn": SIGN_CN.get(str(getattr(p, "sign", "")), str(getattr(p, "sign", ""))),
+        "deg": round(dg._pos_in_sign(p), 2),           # noqa: SLF001
+        "house": dg._house_number(p),                  # noqa: SLF001
+        "angular": dg.angularity(dg._house_number(p)),  # noqa: SLF001
+        "retro": bool(getattr(p, "retrograde", False)),
+        "levels": row.get("levels", []), "levels_cn": row.get("levels_cn", []),
+        "harm": row.get("harm", []),
+        "score": row.get("score", 0),
+        "tags": dg.accidental_tags(subject, name),
+    }
+
+
+def _strength(state: dict) -> tuple[int, list[str]]:
+    """可复核的加减法 → (总分, 分项说明)。"""
+    parts, total = [], 0
+    for lv in state["levels"]:
+        s = _LEVEL_SCORE.get(lv, 0)
+        total += s
+        parts.append(f"{dg.LEVEL_CN.get(lv, lv)}+{s}")
+    for h in state["harm"]:
+        s = _HARM_SCORE.get(h, 0)
+        total += s
+        parts.append(f"{h}{s}")
+    ang = _ANGULAR_BONUS.get(state["angular"], 0)
+    if ang:
+        total += ang
+        parts.append(f"{state['angular']}+{ang}")
+    if state["retro"]:
+        total -= 2
+        parts.append("逆行−2")
+    tags = "、".join(state["tags"])
+    if "燃烧" in tags:
+        total -= 2
+        parts.append("燃烧−2")
+    elif "光束内" in tags:
+        total -= 1
+        parts.append("光束内−1")
+    return total, parts
+
+
+def _grade(total: int) -> str:
+    if total >= STRONG_AT:
+        return "有力"
+    if total < WEAK_BELOW:
+        return "无力"
+    return "中等"
+
+
+def _aspect_between(subject, a: str, b: str) -> tuple[str, float, str] | None:
+    """两星之间的相位：(相位中文, 容许度, 方向)。方向取引擎的 `movement`（本命才有）。"""
+    from kerykeion import ChartDataFactory
+    for asp in ChartDataFactory.create_natal_chart_data(subject).aspects:
+        pair = {str(asp.p1_name), str(asp.p2_name)}
+        if pair == {a, b}:
+            mv = str(getattr(asp, "aspect_movement", "") or "")
+            mv_cn = {"Applying": "入相", "Separating": "出相"}.get(mv, mv or "—")
+            return (ASPECT_CN.get(str(asp.aspect), str(asp.aspect)),
+                    round(float(asp.orbit), 2), mv_cn)
+    return None
+
+
+def _receptions_for(subject, a: str, b: str) -> list[str]:
+    """a 与 b 之间的接纳：谁接纳谁、哪一档、是否生效（同一颗星不比）。"""
+    if a == b:
+        return []
+    out = []
+    for who, whom in ((a, b), (b, a)):
+        lv = dg.reception_levels(subject, located=who, receiver=whom)
+        if lv:
+            names = "、".join(dg.LEVEL_CN.get(x, x) for x in lv)
+            eff = "生效" if any(
+                (r["located"], r["receiver"]) == (who, whom) and r.get("operational")
+                for group in dg.receptions(subject).values() for r in group) else "存在但未生效"
+            out.append(f"{POINT_CN.get(who, who)}被{POINT_CN.get(whom, whom)}以{names}接纳（{eff}）")
+    return out
+
+
+# ── 五段式构建 ──────────────────────────────────────────────────
+
+#: 星座基调（照 `references/01` 的核心含义表压成一句话；写断语时要一并带上，
+#: 否则「金星在摩羯」只说了位置、没说出质地）
+SIGN_TONE = {
+    "Ari": "直接、争先、耐不住慢", "Tau": "稳、慢热、重实利",
+    "Gem": "灵活、多线并行、重信息", "Can": "护家、情绪先行、重安全感",
+    "Leo": "要面子、要主导、重自我表达", "Vir": "讲方法、抠细节、重实用",
+    "Lib": "重关系与公平、怕失衡", "Sco": "深沉、要掌控、重底线",
+    "Sag": "向外、重信念、要空间", "Cap": "务虚名之外的长线、克制、重制度与资历",
+    "Aqu": "抽离、重理与群体、反个人权威", "Pis": "模糊、共情、边界弱",
+}
+
+
+def _sign_tone(sign: str) -> str:
+    return SIGN_TONE.get(sign, "")
+
+
+def _reading(subject, topic: Topic, states: list[tuple[str, dict, str]],
+             recs: list[str], has_contact: bool, cusp_sign_cn: str = "") -> str:
+    """**人生层面的解读句**：写成命理师会说的话，而不是把字段拼起来。
+
+    句法：<主题>：<宫头星座>命主<星> → 落<宫位>宫（该领域）→ 星座质地 → 状态（顺逆/尊贵/宫位性质）
+          → 综合一句（能做什么/卡在哪）。每句都能回到 P2 的事实。
+    """
+    if not states:
+        return f"{topic.houses[0]} 宫这条线没有可用的宫主星数据（数据缺失，不下结论）"
+    _name, st, why = states[0]
+    house_no = st["house"] or 0
+    if topic.key == "self":
+        # 「自身」= 上升星座 + 命主（宫头星座是上升星座，别写成宫主所在的星座）
+        s1 = f"{topic.name}：上升{cusp_sign_cn or st['sign_cn']}，命主{st['cn']}。"
+    else:
+        s1 = f"{topic.name}：{why}。"
+        if topic.houses and topic.houses[0] == 1:
+            s1 = f"{topic.name}：身体这条线看上升{cusp_sign_cn}、命主{st['cn']}；"
+    s2 = f"{st['cn']}在{st['sign_cn']}{st['deg']}°（{_sign_tone(st['sign'])}），" \
+         f"落{house_no}宫——{RULER_IN_HOUSE.get(house_no, '与其它领域纠缠')}。"
+    cond = []
+    if st["retro"]:
+        cond.append("逆行，所以这条线是**反复走、回头再来**的，早期进度会比同龄人慢")
+    if st["harm"]:
+        cond.append(f"处于{st['harm'][0]}位，底色吃力（越早独立面对越明显）")
+    if any("燃烧" in t for t in st["tags"]):
+        cond.append("燃烧，容易被更强势的力量压住")
+    if st["levels_cn"]:
+        cond.append("有" + "＋".join(st["levels_cn"]) + "，本身站得住")
+    total, _ = _strength(st)
+    grade = _grade(total)
+    if grade == "有力":
+        cond.append("综合力量**有力**，能自己推动")
+    elif grade == "无力":
+        cond.append("综合力量**偏弱**，要靠他人、制度或时机")
+    else:
+        cond.append("综合力量中等，成效取决于持续投入与外部机会")
+    if st["angular"] == "角宫":
+        cond.append("落角宫：事情摆到明面上、来得快")
+    elif st["angular"] == "果宫":
+        cond.append("落果宫：多在不显眼处发生，属于幕后与积累型")
+    s3 = "；".join(cond) + "。"
+    s4 = ""
+    if len(states) > 1:
+        # 多宫主题（如 健康=1 宫主＋6 宫主、事业=10 宫主＋6/2/11）要把第二条线说出来，
+        # 否则不同主题会读成同一段话。
+        sec = []
+        for _p, sst, swhy in states[1:]:
+            sec.append(f"{swhy}，它落{sst['house'] or '—'}宫（{_grade(_strength(sst)[0])}）")
+        s4 = "第二条线：" + "；".join(sec) + "。"
+    if recs:
+        s4 += "关系上：" + "；".join(recs) + "。"
+    elif len(states) > 1 and not has_contact:
+        s4 += "两个象征星之间没有相位——两条线各自发展，缺一个把它们接起来的机制。"
+    return s1 + s2 + s3 + s4
+
+
+def _chief(subject, topic: Topic) -> list[tuple[str, str]]:
+    """主象征星：主题各宫的宫主星（附「哪一宫头→哪颗」的来路）。"""
+    rulers = _rulers_by_house(subject)
+    out = []
+    for h in topic.houses:
+        r = rulers.get(h)
+        if r and r.get("classical"):
+            out.append((r["classical"],
+                        f"{h} 宫头{r.get('sign_cn', '')}→{r.get('classical_cn', '')}"))
+    return out
+
+
+def _asc_ruler(subject) -> tuple[str, str]:
+    rulers = _rulers_by_house(subject)
+    r1 = rulers.get(1, {})
+    return (r1.get("classical") or "Sun",
+            f"1 宫头{r1.get('sign_cn', '')}→{r1.get('classical_cn', '')}")
+
+
+def build_topic(subject, topic: Topic, *, start_year: int | None = None,
+                end_year: int | None = None) -> Verdict:
+    v = Verdict(topic=topic)
+    asc_ruler, asc_why = _asc_ruler(subject)
+    moon = _planet_state(subject, "Moon")
+
+    # ── P1 取用神 ──
+    chief = _chief(subject, topic)
+    v.p1 = [f"问的是：{topic.ask}",
+            "主看宫位：" + "、".join(f"{h} 宫（{HOUSE_TOPIC_CN.get(h, '')}）" for h in topic.houses),
+            "主象征星：" + "；".join(f"{POINT_CN.get(p, p)}（{why}）" for p, why in chief),
+            f"问事人一方：上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)}（{asc_why}）＋月亮"
+            f"（{moon['sign_cn']} {moon['deg']}°，{moon['house'] or '—'} 宫）"]
+    if topic.background:
+        v.p1.append("背景参照：" + "、".join(f"{h} 宫（{HOUSE_TOPIC_CN.get(h, '')}）"
+                                            for h in topic.background))
+    if topic.natural:
+        v.p1.append("自然象征：" + "、".join(POINT_CN.get(p, p) for p in topic.natural))
+
+    # ── P2 盘面事实（只列引擎真有的字段）──
+    self_topic = bool(chief) and chief[0][0] == asc_ruler and len({p for p, _ in chief}) == 1
+    states: list[tuple[str, dict, str]] = []
+    for p, why in chief:
+        st = _planet_state(subject, p)
+        states.append((p, st, why))
+        total, parts = _strength(st)
+        v.p2.append(
+            f"{st['cn']}（{why}）：{st['sign_cn']} {st['deg']}°，{st['house'] or '—'} 宫，"
+            f"{'逆行' if st['retro'] else '顺行'}；必然尊贵 {'＋'.join(st['levels_cn']) or '无'}"
+            f"／损害 {'＋'.join(st['harm']) or '无'}；偶然 {'、'.join(st['tags']) or '无'}"
+            f"〔强度 {total:+d} = {' '.join(parts) or '0'} → {_grade(total)}〕")
+    asp = _aspect_between(subject, asc_ruler, chief[0][0]) if chief else None
+    if self_topic:
+        v.p2.append("（「自身」这条线的象征星就是上升宫主，不需要再跟别人比相位——"
+                    "按它自己的尊贵、宫位、顺逆与偶然状态断）")
+    elif asp:
+        v.p2.append(f"上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)} 与主象征星 "
+                    f"{POINT_CN.get(chief[0][0], chief[0][0])}：{asp[0]}，容许度 {asp[1]}°，{asp[2]}")
+    else:
+        v.p2.append(f"上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)} 与主象征星 "
+                    f"{POINT_CN.get(chief[0][0], chief[0][0])} 之间**没有任何相位**"
+                    "（古典所谓「无接触管道」）")
+    recs = _receptions_for(subject, asc_ruler, chief[0][0]) if chief else []
+    if not self_topic:
+        v.p2.append("接纳/互容：" + ("；".join(recs) if recs else "两者之间没有接纳"))
+    for p, st, _ in states[1:]:
+        total, _parts = _strength(st)
+        v.p2.append(f"次要象征 {st['cn']}：{st['sign_cn']} {st['deg']}°，{st['house'] or '—'} 宫"
+                    f"；尊贵 {'＋'.join(st['levels_cn']) or '无'}／损害 {'＋'.join(st['harm']) or '无'}"
+                    f"；强度 {total:+d} → {_grade(total)}")
+
+    # ── P3 判断 ──
+    # ① 先给**人生层面的解读句**（这是「报告」该有的东西）；
+    # ② 若主题有两个象征星（如财=2 宫主/11 宫主、感情=1 宫主/7 宫主），再照 §3.4 判「成/不成」。
+    main_total, _ = _strength(states[0][1]) if states else (0, [])
+    path = asp[0] if asp else None
+    has_rec = bool(recs)
+
+    if self_topic:
+        # 「自身」这条线没有第二个象征星可比，只按宫主星自身状态断（别拿它跟自己比相位）
+        pair_verdict, why = "本条按宫主自身状态断", "自身的象征星就是上升宫主，不存在「两者接触」问题"
+    elif path == "合相":
+        pair_verdict, why = "成（合相合到精准即算）", "两象征星以合相趋向一体"
+    elif path in ("三合", "六合"):
+        pair_verdict = "成" if main_total >= STRONG_AT else "成（需要条件）"
+        why = f"吉相入相，但主象征星强度 {main_total:+d}（{_grade(main_total)}）"
+    elif path in ("刑", "冲"):
+        if has_rec:
+            pair_verdict, why = "成而有损", "刑冲本主不成，但双方有接纳 → 按「凶相＋互容」改写为成事带代价"
+        else:
+            pair_verdict, why = "不成", "刑冲且无接纳（Lilly：「刑相成事我极少见到」）"
+    elif path is None and len(chief) > 1:
+        pair_verdict, why = "无成事机制", "两象征星之间无相位——没有接触管道，接纳也只是「认识但不来往」"
+    else:
+        pair_verdict, why = "需条件", "盘面未给出明确的合/三合/六合或刑冲路径"
+    if states and states[0][1]["retro"] and pair_verdict.startswith("成") and not self_topic:
+        pair_verdict, why = "成而迟/反复", why + "；主象征星逆行 → 过程中有反复与延迟"
+
+    v.p3 = pair_verdict
+    v.strength = _grade(main_total)
+    v.reading = _reading(subject, topic, states, recs, path is not None,
+                         cusp_sign_cn=(_rulers_by_house(subject).get(topic.houses[0], {})
+                                       .get("sign_cn", "")))
+    v.p5_basis = [f"主象征星强度 {main_total:+d}（门槛：≥{STRONG_AT} 有力、<{WEAK_BELOW} 无力；分项见 P2）"]
+    if not self_topic:
+        v.p5_basis.append(f"「{pair_verdict}」的判据：{why}")
+
+    # ── P4 应期（必须给区间；尽量两套技法叠加）──
+    v.p4 = _timing_lines(subject, topic, start_year=start_year, end_year=end_year)
+
+    # ── P5 反证条件（照各模板第 ⑦ 行）──
+    trig = _triggered(subject, topic, states, path, has_rec, asc_ruler, chief)
+    for cond, _ in trig:
+        v.p5_falsify.append(f"⚠ **已触发**：出现「{_COND_CN.get(cond, cond)}」→ 本条要按此改写")
+    known = {c for c, _ in trig}
+    for cond, rewrite in topic.falsify:
+        if cond in known:
+            v.p5_falsify.append(f"（已触发）{rewrite}")
+        else:
+            v.p5_falsify.append(f"若出现「{_COND_CN.get(cond, cond)}」则改判为「{rewrite}」")
+    v.triggered = [c for c, _ in trig]
+    return v
+
+
+_COND_CN = {
+    "ruler_retrograde": "主象征星逆行",
+    "ruler_harm": "主象征星落陷/落",
+    "ruler_combust": "主象征星燃烧",
+    "ruler_in_loss_houses": "主象征星落 6/8/12 宫",
+    "ruler_weak_no_dignity": "主象征星无尊贵且落果宫",
+    "asc_ruler_retrograde": "上升宫主逆行",
+    "asc_ruler_harm": "上升宫主落陷/落",
+    "asc_ruler_combust": "上升宫主燃烧",
+    "no_contact": "两象征星无相位",
+    "benefic_unconnected": "吉星与本主题宫位/宫主无任何连接",
+    "other_money_no_reception": "他财之宫主入我财之宫且无接纳",
+    "square_with_reception": "刑冲但存在接纳",
+    "pay_mismatch": "10 宫主吉而 6/2 宫同时受克",
+    "natural_unconnected": "行业象征星（火/金）均无力量且与 10 宫无关",
+    "venus_strong_ruler_weak": "金星强而 7 宫主弱",
+    "third_party": "上升宫主还与其他更强的行星成相",
+    "malefic_hits_asc": "凶星刑冲上升或上升宫主",
+}
+
+
+def _triggered(subject, topic: Topic, states, path, has_rec, asc_ruler, chief) -> list[tuple[str, str]]:
+    """检查哪些反证条件**当前已经成立**（成立的就必须改写，不许装作没看见）。"""
+    out: list[tuple[str, str]] = []
+    if not states:
+        return out
+    st = states[0][1]
+    if st["retro"]:
+        out.append(("ruler_retrograde", ""))
+    if st["harm"]:
+        out.append(("ruler_harm", ""))
+    if any("燃烧" in t for t in st["tags"]):
+        out.append(("ruler_combust", ""))
+    if st["house"] in (6, 8, 12):
+        out.append(("ruler_in_loss_houses", ""))
+    if path is None and chief:
+        out.append(("no_contact", ""))
+    if path in ("刑", "冲") and has_rec:
+        out.append(("square_with_reception", ""))
+    asc = _planet_state(subject, asc_ruler)
+    if asc["retro"]:
+        out.append(("asc_ruler_retrograde", ""))
+    if asc["harm"]:
+        out.append(("asc_ruler_harm", ""))
+    if any("燃烧" in t for t in asc["tags"]):
+        out.append(("asc_ruler_combust", ""))
+    # 只保留该主题模板里列过的条件（别的模板的条件不硬塞）
+    allowed = {c for c, _ in topic.falsify}
+    return [(c, r) for c, r in out if c in allowed]
+
+
+def _house_of_sign_wholesign(subject, sign: str) -> int:
+    """整宫口径：上升星座顺推，sign 是第几宫（与 `timing.profection` 同口径）。"""
+    asc = str(subject.first_house.sign)
+    order = tg.SIGN_ORDER
+    if sign not in order or asc not in order:
+        return 0
+    return (order.index(sign) - order.index(asc)) % 12 + 1
+
+
+def _cluster_months(months: list[tuple[int, int]]) -> list[str]:
+    """把月份列表合并成**连续区间**（不许把 2026-10 与 2028-08 说成一个窗口）。"""
+    if not months:
+        return []
+    ranges, start, prev = [], months[0], months[0]
+    for cur in months[1:]:
+        if cur[0] * 12 + cur[1] - (prev[0] * 12 + prev[1]) == 1:
+            prev = cur
+            continue
+        ranges.append((start, prev))
+        start = prev = cur
+    ranges.append((start, prev))
+    return [f"{a[0]}-{a[1]:02d}" if a == b else f"{a[0]}-{a[1]:02d} ~ {b[0]}-{b[1]:02d}"
+            for a, b in ranges]
+
+
+def _timing_lines(subject, topic: Topic, *, start_year: int | None,
+                  end_year: int | None) -> list[str]:
+    if start_year is None or end_year is None:
+        return ["本产物是**本命盘**，没有流年范围 → 应期需用 `scripts/forecast.py` 取年份；"
+                "照 §4.0 P4，本条暂不给时间窗（也不给单点日期）"]
+    lines: list[str] = []
+    hit_years: list[int] = []
+    for year in range(start_year, end_year + 1):
+        p = tg.profection(subject, f"{year}-06-01")
+        if p["house"] in topic.houses:
+            hit_years.append(year)
+    if hit_years:
+        lines.append("主星限命中：" + "；".join(
+            f"{y} 年（年主星 {tg.profection(subject, f'{y}-06-01')['lord_cn']}，"
+            f"走到第 {topic.houses[0]} 宫这一线）" for y in hit_years))
+
+    months: list[tuple[int, int]] = []
+    for year in range(start_year, end_year + 1):
+        for m in range(1, 13):
+            try:
+                ml = tg.month_lord(subject, f"{year}-{m:02d}-15")
+            except Exception:                      # noqa: BLE001 — 月限算不出就不写
+                continue
+            if _house_of_sign_wholesign(subject, ml["sign"]) in topic.houses:
+                months.append((year, m))
+    ranges = _cluster_months(months)
+    if ranges:
+        lines.append("月限落本主题宫位的区间：" + "、".join(ranges))
+
+    nodes = tg.timing_nodes(subject, start_year, end_year)
+    sa_years = sorted({int(x["year"]) for x in nodes.get("solar_arc", [])
+                       if x.get("to_house") in topic.houses or x.get("to") in topic.houses})
+    if sa_years:
+        lines.append("太阳弧触到本主题宫位：" + "、".join(f"{y} 年" for y in sa_years))
+
+    fd = nodes.get("firdaria")
+    if isinstance(fd, dict) and fd.get("period"):
+        lines.append(f"法达大期：{fd.get('period')}（{fd.get('start')} ~ {fd.get('end')}）")
+
+    # 照 `references/08` 的层级规则：**两套技法同指**才算可用窗口
+    both = sorted(set(hit_years) & set(sa_years))
+    if both:
+        lines.append("→ **可用应期窗口**：" + "、".join(f"{y} 年" for y in both)
+                     + "（主星限与太阳弧**两套同指**）")
+    elif hit_years and ranges:
+        lines.append(f"→ 主星限与月限都指到这一线（月限区间 {ranges[0]}），"
+                     "**可作应期参考**，但缺第二套独立技法印证")
+    elif hit_years or sa_years or ranges:
+        lines.append("→ 只有**单套技法**命中：照 `references/08`，单技法信号**不单独**作为应期结论，"
+                     "只标「这段时间值得留意」")
+    else:
+        lines.append(f"{start_year}–{end_year} 内主星限/月限/太阳弧都不触本主题宫位 → "
+                     "照 `references/08` 的层级规则，这段时期**不宜就该主题下应期结论**")
+    return lines
+
+
+# ── 渲染 ────────────────────────────────────────────────────────
+
+def render(verdicts: list[Verdict], *, title: str = "断语") -> list[str]:
+    L: list[str] = []
+    for v in verdicts:
+        L += ["", f"### {v.topic.name}", "", f"**断语**：{v.reading}", ""]
+        L += [f"**成色**：{v.p3}（强度：{v.strength}）", ""]
+        L += ["**P1 取用神**"] + [f"- {x}" for x in v.p1] + [""]
+        L += ["**P2 盘面事实**"] + [f"- {x}" for x in v.p2] + [""]
+        L += ["**P4 应期（区间）**"] + [f"- {x}" for x in v.p4] + [""]
+        L += ["**P5 依据与反证**"] + [f"- {x}" for x in v.p5_basis] + \
+             [f"- {x}" for x in v.p5_falsify] + [""]
+        L += [f"> 出处：{v.topic.ref}；本条的每一步都能在报告/`_params.json` 里逐字核对。"]
+    return L
+
+
+def build(subject, *, start_year: int | None = None, end_year: int | None = None,
+          topics: tuple[Topic, ...] | None = None) -> list[Verdict]:
+    return [build_topic(subject, t, start_year=start_year, end_year=end_year)
+            for t in (topics or TOPICS)]
