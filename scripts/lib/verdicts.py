@@ -363,12 +363,12 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
             f"／损害 {'＋'.join(st['harm']) or '无'}；偶然 {'、'.join(st['tags']) or '无'}"
             f"〔强度 {total:+d} = {' '.join(parts) or '0'} → {_grade(total)}〕")
     asp = _aspect_between(subject, asc_ruler, chief[0][0]) if chief else None
-    if self_topic:
-        v.p2.append("（「自身」这条线的象征星就是上升宫主，不需要再跟别人比相位——"
-                    "按它自己的尊贵、宫位、顺逆与偶然状态断）")
-    elif asp:
+    if asp:
         v.p2.append(f"上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)} 与主象征星 "
                     f"{POINT_CN.get(chief[0][0], chief[0][0])}：{asp[0]}，容许度 {asp[1]}°，{asp[2]}")
+    elif self_topic:
+        v.p2.append("（「自身」这条线的象征星就是上升宫主，不需要再跟别人比相位——"
+                    "按它自己的尊贵、宫位、顺逆与偶然状态断）")
     else:
         v.p2.append(f"上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)} 与主象征星 "
                     f"{POINT_CN.get(chief[0][0], chief[0][0])} 之间**没有任何相位**"
@@ -392,8 +392,8 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     if self_topic:
         # 「自身」这条线没有第二个象征星可比，只按宫主星自身状态断（别拿它跟自己比相位）
         pair_verdict, why = "本条按宫主自身状态断", "自身的象征星就是上升宫主，不存在「两者接触」问题"
-    elif path == "合相":
-        pair_verdict, why = "成（合相合到精准即算）", "两象征星以合相趋向一体"
+    elif path in ("合", "合相"):
+        pair_verdict, why = "成（合相，按 Lilly 的「合到精准即算」）", "两象征星以合相趋向一体"
     elif path in ("三合", "六合"):
         pair_verdict = "成" if main_total >= STRONG_AT else "成（需要条件）"
         why = f"吉相入相，但主象征星强度 {main_total:+d}（{_grade(main_total)}）"

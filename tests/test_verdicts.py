@@ -85,12 +85,29 @@ def test_natal_only_says_no_timing_range(ben):
     assert all(any("本命盘" in x for x in v.p4) for v in vs)
 
 
-def test_report_section_is_plain_text(ben):
-    lines = verdicts.report_section(ben.subject, start_year=2026, end_year=2028)
+def test_report_section_is_a_narrative_report(ben):
+    """报告那一节必须是**剖析段落**：点行业、给吉凶等级、列事件候选，而不是证据清单。"""
+    from lib import narrative
+
+    lines = narrative.report_section(ben.subject, start_year=2026, end_year=2028)
     text = "\n".join(lines)
-    assert "【断语" in text and "成色" in text
+    assert "【断语 · 剖析】" in text
+    assert "吉凶：" in text and "事件候选：" in text
+    assert "行业落点：" in text               # 事业/财/学业会点行业
     assert "**" not in text                   # 报告是定宽纯文本，不许漏 markdown 标记
-    assert "P1 取用神" not in text            # 报告用简版；md 用五段式
+    assert "P1 取用神" not in text            # 五段式收在分层交付的附录里，不占正文
+    # 每一节都要有「吉凶依据」与「限度」，否则就不像报告了
+    assert text.count("吉凶依据：") >= 6
+    assert text.count("限度：") >= 6
+
+
+def test_evidence_appendix_keeps_five_sections(ben):
+    from lib import narrative
+
+    text = "\n".join(narrative.evidence_appendix(ben.subject))
+    for mark in ("P1 取用神", "P2 盘面事实", "P4 应期（区间）", "P5 依据与反证", "**断语**", "成色"):
+        assert mark in text, mark
+    assert "agent 复核项" in text
 
 
 # ── 端到端：断语真的进了交付物 ──────────────────────────────────
@@ -99,11 +116,12 @@ def test_chart_report_contains_verdicts(tmp_path):
     r = run(["scripts/chart.py"] + CHART_CMDS["本人"] + ["--outdir", str(out)])
     assert r.returncode == 0, r.stderr[-1500:]
     report = (out / "本人_report.txt").read_text(encoding="utf-8")
-    assert "【断语（按 references/09 的五段式生成" in report
+    assert "【断语 · 剖析】" in report
     for topic in ("自身与性情", "求财", "事业", "感情"):
-        assert f"【{topic}】" in report, topic
+        assert f"══ {topic} · 吉凶：" in report, topic
+    assert "事件候选：" in report and "吉凶依据：" in report
     step06 = (out / "06-断语与解读.md").read_text(encoding="utf-8")
-    assert "**断语**" in step06 and "P1 取用神" in step06 and "P5 依据与反证" in step06
+    assert "══ " in step06 and "P1 取用神" in step06 and "P5 依据与反证" in step06
     assert "⛔ 待 agent 填写" not in step06     # 不再留空骨架
     data = json.loads((out / "chart-data.json").read_text(encoding="utf-8"))
     assert data["kind"] == "chart"
@@ -116,5 +134,5 @@ def test_forecast_report_contains_verdicts_with_windows(tmp_path):
             ["--start-year", "2026", "--end-year", "2026", "--outdir", str(out)])
     assert r.returncode == 0, r.stderr[-1500:]
     report = (out / "完整报告.txt").read_text(encoding="utf-8")
-    assert "【断语（按 references/09 的五段式生成" in report
+    assert "【断语 · 剖析】" in report
     assert "应期：" in report

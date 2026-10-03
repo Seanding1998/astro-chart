@@ -52,9 +52,9 @@ STEPS: list[tuple[str, list[str]]] = [
     ("1/5 一致性检查（文档数字 ↔ 代码常量）", _py("check_release_consistency.py")),
     ("2/5 环境首检（preflight）", _py("preflight.py")),
     ("3/5 快测（pytest -m 'not slow'）",
-     [PY, "-m", "pytest", "tests", "-q", "-m", "not slow"]),
+     [PY, "-m", "pytest", "tests", "-q", "-m", "not slow", *pytest_parallel_args()]),
     ("4/5 慢测（pytest -m slow：输出中立性 + 分块一致性）",
-     [PY, "-m", "pytest", "tests", "-q", "-m", "slow"]),
+     [PY, "-m", "pytest", "tests", "-q", "-m", "slow", *pytest_parallel_args()]),
 ]
 
 SLOW_STEP_INDEX = 3
@@ -155,6 +155,22 @@ def boundary_checks() -> list[dict]:
         add("产物目录必填冒烟", False, f"异常: {exc}")
 
     return results
+
+
+def pytest_parallel_args() -> list[str]:
+    """尽量并行跑测试（装了 pytest-xdist 时）。
+
+    为什么：用户 2026-10-03 抱怨「这就几个脚本你测这么慢」——原来 200+ 条全串行，
+    其中大量用例各自 spawn 一次排盘/流年。`--dist loadfile` 把同一个测试文件放在同一个
+    worker 里，避免并发写同一份 fixture；没装 xdist 就退回串行（不引入硬依赖）。
+    """
+    import os
+    try:
+        import xdist  # noqa: F401
+    except ImportError:
+        return []
+    n = max(2, min(4, (os.cpu_count() or 2) // 2))
+    return ["-n", str(n), "--dist", "loadfile"]
 
 
 def main(argv: list[str] | None = None) -> int:

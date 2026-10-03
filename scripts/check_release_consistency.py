@@ -448,6 +448,14 @@ def collect() -> list[Check]:
 
     # ---- v1.5.0 断语层（报告不许只有星盘信息）
     vd = _read("scripts/lib/verdicts.py")
+    nd = _read("scripts/lib/narrative.py")
+    for token, why in (("INDUSTRY_LILLY", "行业表（Lilly）"),
+                       ("GRADES = (", "吉凶等级刻度"),
+                       ("EVENTS = {", "事件候选表"),
+                       ("def report_section(", "报告正文入口")):
+        checks.append(_bool(f"断语 / {why}（narrative）", token,
+                            token if token in nd else None,
+                            "scripts/lib/narrative.py", token in nd))
     for token, why in (("TOPICS: tuple[Topic, ...]", "主题表"),
                        ("def report_section(", "报告正文的【断语】节"),
                        ("def render(", "断语渲染"),
@@ -462,8 +470,8 @@ def collect() -> list[Check]:
     for rel in ("scripts/chart.py", "scripts/forecast.py"):
         src = _read(rel)
         checks.append(_bool(f"断语 / {rel} 把断语接进报告",
-                            "verdicts_mod.report_section(",
-                            None, rel, "verdicts_mod.report_section(" in src))
+                            "narrative_mod.report_section(",
+                            None, rel, "narrative_mod.report_section(" in src))
     pc = _read("scripts/lib/product_check.py")
     checks.append(_bool("断语 / 产物闸门要求 06 含断语五段", "P1 取用神",
                         None, "lib/product_check.py", "P1 取用神" in pc))

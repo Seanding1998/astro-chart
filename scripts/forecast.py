@@ -520,10 +520,11 @@ def main() -> None:
         NATAL, args.start_year, args.end_year, width=72, bracket=True)
     tpl_lines = render_classical.template_index_block(
         NATAL, args.start_year, width=72, bracket=True)
+    from lib import narrative as narrative_mod
     from lib import verdicts as verdicts_mod
     vlist = verdicts_mod.build(NATAL, start_year=args.start_year, end_year=args.end_year)
-    verdict_lines = verdicts_mod.report_section(NATAL, start_year=args.start_year,
-                                                end_year=args.end_year)
+    verdict_lines = narrative_mod.report_section(NATAL, start_year=args.start_year,
+                                                 end_year=args.end_year)
     report = "\n".join([
         natal_text, monthly_text, prog_text,
         "\n".join(rulers_lines + recept_lines + timing_lines + tpl_lines + verdict_lines),
@@ -615,7 +616,9 @@ def main() -> None:
                    "command": "无（由前序数据推导）",
                    "selfcheck": ["口径已印在正文（整宫主星限 / 月限年÷12 等分 / 真实太阳弧）",
                                  "劫夺盘会逐行披露「整宫 vs 引擎宫头」的差异"]},
-            "06": {"body": tpl_lines + verdicts_mod.render(vlist) + [
+            "06": {"body": tpl_lines + narrative_mod.narrative(
+                    NATAL, start_year=args.start_year, end_year=args.end_year) + narrative_mod.evidence_appendix(
+                    NATAL, start_year=args.start_year, end_year=args.end_year) + [
                 "## agent 复核项（不影响脚本交付）", "",
                 "- 上面断语由脚本按 `references/09` 五段式生成；应期已按 `references/08` 的层级"
                 "（主限 ＞ 主星限 ＞ 返照盘 ＞ 行运）**只认两套技法同指的年份**",

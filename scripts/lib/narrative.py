@@ -1,0 +1,276 @@
+"""剖析报告层：把 `lib/verdicts.py` 算出的盘面事实**写成一份读得下去的报告**。
+
+## 为什么要单独一层（用户 2026-10-03 的批评）
+
+> 「我要的断语比你刚刚给我的这个更狠，比如直接点事件、点行业、给吉凶等级，而且断语一定要写得
+> 像一份剖析报告，要有报告的感觉，而不是列举一堆类似『依据：金星摩羯 19.69°，9 宫，逆行；
+> 必然尊贵 三分性＋界／损害 无〔强度 +3 = 三分性+3 界+2 逆行−2 → 中等〕』这种证据，
+> 不是说你不该写证据，是你写的不像人说的话。」
+
+所以：**盘面事实层（`verdicts.py`）负责算，本层负责说**。
+- 每个主题写成 4–5 段散文：格局 → 行业点名 → 时间线 → 事件候选 → 吉凶等级＋限度；
+- 证据不再铺成条目，而是**融进叙述**，末尾留一行「证据」供核对（保留可证伪性）；
+- **吉凶等级**（上／中上／中／中下／下）由可复核的规则算出来，并写出理由。
+
+## 不许编的部分
+
+行业表取自 `references/09` §4.2 的 Lilly 原始清单（11 个星座；**双鱼那格该文件没有**，
+所以用座主域并标【推算】）。事件候选由「宫主落宫＋状态＋限族」推出，措辞保留条件，
+不写成「必定发生」。健康不点病名（§4.4 禁令）。
+"""
+from __future__ import annotations
+
+from lib import verdicts as vd
+
+# ── 行业表（`references/09` §4.2 ③ Lilly 原始清单，逐字对应）────────────
+INDUSTRY_LILLY = {
+    "Ari": "铁匠、制车、牧畜（以及一切要力气与争先的行当）",
+    "Tau": "农艺、园艺、谷物（以及土地与实物资产相关）",
+    "Gem": "书记、算数、测量、占星、绘画（信息与手艺）",
+    "Can": "仆役、用火之业、铁匠、钟表（照护与日用制造）",
+    "Leo": "秘书、教师、会计、印刷、政治家（台面上的职位）",
+    "Vir": "诗人、演说、乐师、丝绸麻布（精细与表达）",
+    "Lib": "外科、药剂、医师、酿酒（与人打交道的专业）",
+    "Sco": "牲畜买卖、化学、教士、厨烘（处理「物质转化」的行当）",
+    "Sag": "蜡烛、客栈、马医、珠宝、羊毛（远行与异域货）",
+    "Cap": "造船、航海、商人（长线经营与重资产）",
+    "Aqu": "伶人、歌者、酿酒、鱼商（Lilly 评此宫「多半天资迟钝」）",
+    "Pis": "（`references/09` 的 Lilly 表未列此座）按其座主域【推算】：木星——司法、教育、"
+           "宗教、外事；海王星——医药、艺术、流体、疗愈",
+}
+
+# ── 宫主落宫 → 场域（哪一类「环境」里发生）────────────────────────
+FIELD_BY_HOUSE = {
+    1: "要亲自出面的一线（个人品牌、独立作业）",
+    2: "与钱直接打交道（经营、销售、财务）",
+    3: "信息与短途（媒体、教育、同城往来、文书）",
+    4: "家宅与不动产（房产、家族事业、居家办公）",
+    5: "创作与孩子（内容、教学、娱乐、亲子）",
+    6: "劳作与受雇（服务、医护、执行岗、日常运维）",
+    7: "与他人配对（合伙、客户、谈判、代理）",
+    8: "别人的钱与风险（金融、保险、审计、危机处置）",
+    9: "远方与学问（外贸、外派、学术、宗教、跨界）",
+    10: "台面与体制（政务、管理、大机构、名声）",
+    11: "圈子与贵人（社群、平台、协会、资源中介）",
+    12: "幕后与体系（研究、后台、安防、医疗/心理、玄学、公益）",
+}
+
+# ── 吉凶等级：可复核的规则 ────────────────────────────────────────
+GRADES = ("下", "中下", "中", "中上", "上")
+
+
+def _grade(subject, topic, states, path, has_rec, triggered) -> tuple[str, list[str]]:
+    """吉凶等级 = 主题各主星里**最强的一颗** + 第二颗的加成 + 成事路径 + 反证扣分。
+
+    为什么用「最强的一颗」而不是第一颗：多宫主题（财=2 宫主＋11 宫主、感情=7 宫主＋5 宫主）
+    只按第一颗算会低估——Lilly 也是「谁的证据更强以谁为主」。
+    """
+    totals = [vd._strength(s[1])[0] for s in states] or [0]                     # noqa: SLF001
+    best = max(totals)
+    why: list[str] = [f"主象征星强度 {totals}（取最强 {best:+d}）"]
+    if best >= 8:
+        idx = 4
+    elif best >= 6:
+        idx = 3
+    elif best >= 4:
+        idx = 2
+    elif best >= 2:
+        idx = 1
+    else:
+        idx = 0
+    why.append(f"按最强一颗定在「{GRADES[idx]}」")
+    if len(totals) > 1 and sorted(totals)[-2] >= 4:
+        idx = min(4, idx + 1)
+        why.append(f"第二条线也有力（{sorted(totals)[-2]:+d}）→ 上调到「{GRADES[idx]}」")
+    if path in ("三合", "六合", "合", "合相"):
+        if has_rec:
+            idx = min(4, idx + 1)
+            why.append(f"两象征星成{path}且有接纳 → 上调到「{GRADES[idx]}」")
+    elif path in ("刑", "冲"):
+        if has_rec:
+            why.append("刑冲但有接纳：成事带代价，等级不变")
+        else:
+            idx = max(0, idx - 1)
+            why.append(f"刑冲且无接纳 → 下调到「{GRADES[idx]}」")
+    elif path is None and len(states) > 1:
+        idx = max(0, idx - 1)
+        why.append(f"无接触机制 → 下调到「{GRADES[idx]}」")
+    for cond in triggered:
+        if cond in ("ruler_retrograde", "ruler_combust", "ruler_harm", "ruler_in_loss_houses"):
+            idx = max(0, idx - 1)
+            why.append(f"反证「{vd._COND_CN.get(cond, cond)}」已触发 → 下调到「{GRADES[idx]}」")
+    return GRADES[idx], why
+
+
+# ── 事件候选（按主题；带条件，不写成「必定」）────────────────────
+EVENTS = {
+    "self": ["身份标签变化（换城市/换身份/开始独立）", "精力与体感的起伏（该歇就该歇）"],
+    "wealth": ["进项增加（新合约、奖金、副业）", "回款与欠款（借出、被拖付）",
+               "大额支出（置产、学费、医疗）", "因他人破财或担保"],
+    "career": ["岗位调整（跳槽、转岗、被指派）", "名分落定（升职、职称、签约）",
+               "方向转轨（换行、自立门户）", "制度性阻力（卡在审批/资历/上头）"],
+    "love": ["关系确定（同居、订婚、领证）", "分手或长期冷战", "聚少离多、异地",
+             "第三方或家里意见介入"],
+    "health": ["旧疾反复（按星座/星性定部位）", "需要休整（过劳、睡眠、情绪）",
+               "体检或小手术类安排"],
+    "study": ["进修、考证、录取", "搬迁、远行、外派", "申请与手续的反复"],
+}
+
+
+def narrative(subject, *, start_year: int | None = None, end_year: int | None = None,
+              topics=None) -> list[str]:
+    """产出剖析报告正文（纯文本，段落式）。"""
+    out: list[str] = []
+    for topic in (topics or vd.TOPICS):
+        v = vd.build_topic(subject, topic, start_year=start_year, end_year=end_year)
+        states = _states(subject, topic)
+        grade, why = _grade(subject, topic, states, _path(subject, topic, states),
+                            bool(_recs(subject, topic, states)), v.triggered)
+        out += ["", f"══ {topic.name} · 吉凶：{grade} ══", ""]
+        out += _para_layout(subject, topic, states, v)
+        out += _para_industry(subject, topic, states)
+        out += _para_timeline(subject, topic, v)
+        out += _para_events(subject, topic, v, grade)
+        out += [f"吉凶依据：{'；'.join(why)}。"]
+        out += [f"限度：{_limits(subject, topic, v)}"]
+        out += [f"证据：{'；'.join(v.p2[:2])}"]
+    return out
+
+
+# ── 内部：取事实 ────────────────────────────────────────────────
+def _states(subject, topic):
+    return [(p, vd._planet_state(subject, p), why)                       # noqa: SLF001
+            for p, why in vd._chief(subject, topic)]                     # noqa: SLF001
+
+
+def _asc(subject):
+    return vd._asc_ruler(subject)                                        # noqa: SLF001
+
+
+def _path(subject, topic, states):
+    if not states:
+        return None
+    asc, _ = _asc(subject)
+    if asc == states[0][0]:
+        return None
+    asp = vd._aspect_between(subject, asc, states[0][0])                 # noqa: SLF001
+    return asp[0] if asp else None
+
+
+def _recs(subject, topic, states):
+    if not states:
+        return []
+    asc, _ = _asc(subject)
+    return vd._receptions_for(subject, asc, states[0][0])                # noqa: SLF001
+
+
+def _para_layout(subject, topic, states, v) -> list[str]:
+    if not states:
+        return ["这条线缺宫主星数据，不下结论。"]
+    _p, st, why = states[0]
+    total, parts = vd._strength(st)                                      # noqa: SLF001
+    head = f"{topic.name}这条线，{why}。"
+    ang_txt = {"角宫": "落在角宫——这事摆在明面上、来得也快",
+               "续宫": "落在续宫——不快不慢，靠积累",
+               "果宫": "落在果宫——多在不显眼处发生（幕后、后台、体系内）"}.get(
+                   st["angular"], "宫位性质中性")
+    body = (f"{st['cn']}落在{st['sign_cn']}{st['deg']}°、第 {st['house'] or '—'} 宫，"
+            f"{'逆行' if st['retro'] else '顺行'}"
+            f"{'、且处于' + st['harm'][0] + '位' if st['harm'] else ''}——"
+            f"{vd._sign_tone(st['sign'])}的底色，{vd.RULER_IN_HOUSE.get(st['house'] or 0, '')}；"
+            f"{ang_txt}。")
+    tail = ("综合看，这条线"
+            + ("撑得住，属于能自己推动的类型" if total >= vd.STRONG_AT else
+               "偏弱，得靠他人、制度或时机" if total < vd.WEAK_BELOW else
+               "中等，成不成取决于你肯投入多久以及外部机会"))
+    if v.reading and "关系上：" in v.reading:
+        tail += "；" + v.reading.split("关系上：", 1)[1].rstrip("。")
+    if v.p3 not in ("本条按宫主自身状态断",) and "成" in v.p3:
+        tail += f"；与问事人的关系判定为「{v.p3}」"
+    return [head + body + tail + "。",
+            f"（盘面依据：{' '.join(parts) if parts else '无尊贵/损害加减项'} → {total:+d}）"]
+
+
+def _para_industry(subject, topic, states) -> list[str]:
+    if topic.key not in ("career", "wealth", "study") or not states:
+        return []
+    _p, st, _why = states[0]
+    ind = INDUSTRY_LILLY.get(st["sign"], "（该座无行业清单）")
+    field = FIELD_BY_HOUSE.get(st["house"] or 0, "")
+    mars = vd._planet_state(subject, "Mars")                             # noqa: SLF001
+    venus = vd._planet_state(subject, "Venus")                           # noqa: SLF001
+    mt, _ = vd._strength(mars)                                           # noqa: SLF001
+    vt, _ = vd._strength(venus)                                          # noqa: SLF001
+    stronger = "火星" if mt > vt else "金星" if vt > mt else "火金相当"
+    return [f"行业落点：宫主在{st['sign_cn']}——照 Lilly 的表是「{ind}」；"
+            f"它落第 {st['house'] or '—'} 宫，场域偏「{field}」；"
+            f"§4.2 要求「取火星与金星里较有力的一颗定行业性质」，本盘"
+            f"火星 {mt:+d}、金星 {vt:+d}，所以取**{stronger}**为先。",
+            f"→ 可点名的方向：{ind.split('（')[0]}；{field.split('（')[0]}；"
+            f"{stronger}所主的行当（"
+            + ("金融、美学、材料、服务类" if stronger == "金星" else "工程、器械、纪律性、竞争性")
+            + "）。"
+            + ("十宫主落十二宫，出头靠外部触发，平时更适合研究与后台。" if st["house"] == 12 else "")]
+
+
+def _para_timeline(subject, topic, v) -> list[str]:
+    if not v.p4:
+        return []
+    lines = [f"时间线：{v.p4[0]}"]
+    lines += [f"　　{x}" for x in v.p4[1:]]
+    windows = [x for x in v.p4 if "可用应期窗口" in x]
+    if windows:
+        lines.append("　　这一段是**可以动手的窗口**（两套技法同指）；其余时间只作观察。")
+    else:
+        lines.append("　　注意：本区间没有「两套同指」的窗口，只标值得留意的时段。")
+    return lines
+
+
+def _para_events(subject, topic, v, grade) -> list[str]:
+    ev = EVENTS.get(topic.key, [])
+    if not ev:
+        return []
+    tone = ("最可能发生的是" if grade in ("中上", "上", "中") else "更可能先遇到的是")
+    if v.p3 in ("不成", "无成事机制"):
+        tone = "先别指望成事，这段时间更可能出现"
+    cond = "（若主象征星继续逆行/落弱宫，则偏向后一类）" if any(
+        "逆行" in x or "落" in x for x in v.p2[:1]) else ""
+    return [f"事件候选：{tone}——" + "；".join(ev[:3]) + f"。{cond}"]
+
+
+def _limits(subject, topic, v) -> str:
+    bits = []
+    if topic.key == "health":
+        bits.append("只给部位与性质，**不点病名**（`references/09` §4.4 禁令）")
+    if v.p3 in ("不成", "无成事机制"):
+        bits.append("盘面缺「接触机制」，所以只写机制判断，不写「缘分尚可」这类安慰话")
+    bits.append("出生时间误差 > ±15 分钟时，宫头可能移宫，本条整体撤回"
+                "（先按 SKILL 第 1 层降级表处理）")
+    bits.append("行业与事件是从宫位/尊贵/限族**推**出来的候选，不是必然发生；"
+                "要更细就得给具体问题的年份与背景")
+    return "；".join(bits) + "。"
+
+
+def report_section(subject, *, start_year: int | None = None,
+                   end_year: int | None = None) -> list[str]:
+    """报告正文那一节【断语】：剖析段落（证据收在每节末尾一行）。"""
+    head = ["", "------------------------------------------------------------------------",
+            "  【断语 · 剖析】按 references/09 的五段式推出；证据收在每节末尾一行",
+            f"  范围：{start_year}–{end_year}（应期用主星限/月限/太阳弧叠加，两套同指才算窗口）"
+            if start_year is not None and end_year is not None
+            else "  本命盘（应期见 `forecast.py` 的流年产物）"]
+    return head + [x.replace("**", "") for x in
+                   narrative(subject, start_year=start_year, end_year=end_year)]
+
+
+def evidence_appendix(subject, *, start_year: int | None = None,
+                      end_year: int | None = None) -> list[str]:
+    """分层交付里 06 的「证据」附录：五段式（P1/P2/P4/P5）——给复核用，不占报告正文。"""
+    vs = vd.build(subject, start_year=start_year, end_year=end_year)
+    return ["## 证据（五段式，供逐条复核）", ""] + vd.render(vs) + [
+        "## agent 复核项（不影响脚本交付）", "",
+        "- 上面断语由脚本按 `references/09` 五段式生成；请按「已加载 references」清单"
+        "**逐条摘 1–2 句关键句**（防假读门禁）",
+        "- 复核：吉凶等级的加减是否与盘面一致、已触发的反证条件是否会让结论改口、"
+        "应期是否满足「两套技法同指」",
+        "- 脚本**不做**的：行业定性的最终取舍、具体事件的真伪、吉凶等级的临场修正"]

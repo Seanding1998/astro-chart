@@ -244,8 +244,9 @@ def main() -> None:
     rulers_lines = render_classical.house_rulers_block(subject, width=66, bracket=False)
     recept_lines = render_classical.receptions_block(subject, width=66, bracket=False)
     tpl_lines = render_classical.template_index_block(subject, None, width=66, bracket=False)
+    from lib import narrative as narrative_mod
     from lib import verdicts as verdicts_mod
-    verdict_lines = verdicts_mod.report_section(subject)
+    verdict_lines = narrative_mod.report_section(subject)
     vlist = verdicts_mod.build(subject)
     text = base_text.rstrip("\n") + "\n" + "\n".join(
         rulers_lines + recept_lines + tpl_lines + verdict_lines) + "\n"
@@ -321,7 +322,8 @@ def main() -> None:
                    "data_source": "chart-data.json#/classical（`lib/dignity.py`）",
                    "command": "无（由前序数据推导）",
                    "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分）"]},
-            "06": {"body": tpl_lines + verdicts_mod.render(vlist) + [
+            "06": {"body": tpl_lines + narrative_mod.narrative(subject)
+                   + narrative_mod.evidence_appendix(subject) + [
                 "## agent 复核项（不影响脚本交付）", "",
                 "- 上面 N 条断语由脚本按 `references/09` 五段式生成，**结论都指回 P2 的盘面事实**",
                 "- 请按上方「已加载 references」清单**逐条摘 1–2 句关键句**（防假读门禁：只写文件名不算）",
