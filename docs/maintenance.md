@@ -147,6 +147,22 @@ venv\Scripts\python.exe tests\_capture_baseline.py
 **先决条件**：CHANGELOG 里已经写明「为什么可以变」。否则就是把回归保护洗白成
 「反正跑过了」——这条是硬规则，不是建议。
 
+**重录检查清单**（v1.2.0 踩过的坑，逐条照做）：
+
+1. **代码先冻结，再重录**。v1.2.0 第一次重录发生在终审修复之前，结果修完代码后 7 条中立性
+   测试立刻全红（现行输出与基线不一致）。规矩：**所有代码/渲染改动完成并提交后再重录**。
+2. **更新凯龙相关的常量与对照物**（重录会改变它们）：
+   - `tests/test_output_stability.py` 的 `CHIRON_LINES`（各盘报告里的凯龙行数）与
+     `CHART_CHIRON_LINES`；
+   - `test_chiron_moved_to_ephemeris_grade` 的对照物必须是 **`tests/frozen/`** 的旧产物
+     （基线重录后自己就是 se1 产物，拿它比会得到 0 漂移）；
+   - `verify.py` 对现行基线应当 **PASS**，对 `tests/frozen/` 的旧产物应当 FAIL。
+3. **先存冻结快照**：重录前把旧产物复制到 `tests/frozen/`（含报告与 `*_params.keplerian.json`），
+   它是「新增段落只许追加」与「凯龙阈值有鉴别力」的唯一证据；`.gitignore` 里靠
+   `!tests/frozen/**` 保证入库，并有测试查 git 跟踪状态。
+4. **复核 diff 并写回 CHANGELOG**：给出「重录前后行数」与「追加点之前与冻结快照逐行一致」的结论。
+5. 重录会同时刷新 `tests/baseline.json` 的 `chiron_source` 等标注——确认它写的是**实际**来源。
+
 ## 8. 定位：这份 skill 给谁用（改文档前先读这一节）
 
 面向**命理从业者**（当排盘/推运的助手）与**占星爱好者**（用来学习、对照、验证），

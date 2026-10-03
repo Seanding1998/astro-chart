@@ -24,8 +24,9 @@ BASE = SKILL_ROOT / "tests" / "baseline"
 
 # 基线与当前代码下「含凯龙的行」数量（实测）。容差 ±5：凯龙事件时刻挪动可能让某个月
 # 多一条/少一条，但不该出现数量级变化。
-CHIRON_LINES = {"本人": 80, "叶": 60, "张": 97}
+CHIRON_LINES = {"本人": 81, "叶": 60, "张": 99}
 CHART_CHIRON_LINES = {"本人": 4, "叶": 3, "张": 5}
+FROZEN = SKILL_ROOT / "tests" / "frozen"
 
 
 def _chart(name: str, outdir: Path) -> dict:
@@ -85,7 +86,11 @@ def test_chart_params_unchanged_outside_chiron(name, tmp_path):
 
 @pytest.mark.slow
 def test_chiron_moved_to_ephemeris_grade(tmp_path):
-    """凯龙确实换了源：与 se1 实测值一致，且落宫未变。"""
+    """凯龙确实换了源：与 se1 实测值一致，且落宫未变。
+
+    ⚠ v1.2.0 起基准是 `tests/frozen/v1.1.0_*_params.keplerian.json`（se1 **之前**的产物），
+    不再用 `tests/baseline/`——基线已随 v1.2.0 重录为 se1 产物，拿它比会得到 0 漂移。
+    """
     import sys
     sys.path.insert(0, str(SKILL_ROOT / "scripts"))
     from lib import ephemeris as em
@@ -99,12 +104,12 @@ def test_chiron_moved_to_ephemeris_grade(tmp_path):
         assert _chart(name, out).returncode == 0
         got = json.loads((out / f"{name}_params.json")
                          .read_text(encoding="utf-8"))["params"]["planets"]
-        want = json.loads((BASE / "charts" / name / f"{name}_params.json")
-                          .read_text(encoding="utf-8"))["params"]["planets"]
+        legacy = json.loads((FROZEN / f"v1.1.0_{name}_params.keplerian.json")
+                            .read_text(encoding="utf-8"))["params"]["planets"]
         delta_arcmin = (got["chiron"]["absolute_degree"]
-                        - want["chiron"]["absolute_degree"]) * 60
+                        - legacy["chiron"]["absolute_degree"]) * 60
         assert abs(delta_arcmin - deltas[name]) < 0.05, (name, delta_arcmin)
-        assert got["chiron"]["house"] == want["chiron"]["house"], name
+        assert got["chiron"]["house"] == legacy["chiron"]["house"], name
 
 
 @pytest.mark.slow
