@@ -3,7 +3,7 @@ name: astro-chart
 description: 排西方占星盘并生成流年、次限报告。用户提供出生日期、时间、经纬度或城市时使用——包括排本命盘、看流年运势、某年某月的天象、推运、星盘图、行星相位、上升星座、宫位、行运 transit、次限 progression 等。也用于对照星盘做时间规划、复盘过去某段时间、或批量排多个人的盘。凡是涉及占星盘、星盘参数、行星位置计算的请求都该用这个 skill。
 license: AGPL-3.0
 metadata:
-  version: "1.1.1"
+  version: "1.1.2"
   category: astrology
 ---
 
@@ -123,7 +123,7 @@ venv/bin/python           scripts/preflight.py   # macOS / Linux
 cd ~/.agents/skills/astro-chart && python scripts/setup.py
 ```
 
-装不上时见 `references/troubleshooting.md`（代理、镜像、Python 版本）。
+装不上时见 `docs/troubleshooting.md`（代理、镜像、Python 版本）。
 
 ### 离线 / 降级
 
@@ -376,7 +376,7 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 - **次限每年只有一个切片**：`compute_full(natal, target_year=Y)` 是按该年 1 月 1 日 00:00 UTC
   推一个点，一年内没有采样；而且只输出「次限 → 本命」单向相位，没有次限月相/换座/停滞事件。
   所以「次限月亮换座」（窗口约 2 个月）这类判读**做不了**；报告里的「◆ 月相」是**流年**
-  逐月月相，不要当次限月相引用（见 `references/api-notes.md`）。
+  逐月月相，不要当次限月相引用（见 `docs/api-notes.md`）。
 
 ## 第 4 层 · 数据可信门禁
 
@@ -524,7 +524,7 @@ $PY scripts/chart.py --name 叶 --date 1985-11-03 --time 20:15 \
 
 - 冷装全链路：删掉 venv 后 `python scripts/setup.py` → 依赖齐 + 星历三个文件大小正确
   + `preflight.py` exit 0（这条专门踩过坑：`setup.py` 跑在系统 Python 下，星历曾下到
-  系统 site-packages 而 venv 里没有，见 `references/troubleshooting.md`）
+  系统 site-packages 而 venv 里没有，见 `docs/troubleshooting.md`）
 - 三张参考盘（江西/浙江，29–30°N，`Asia/Shanghai`，无夏令时，北半球）逐字节回归
 - **任务目录协议**：在真实桌面跑过完整一次（`26.10.03-张-临时` → 跑完自动改名
   `26.10.03-张-流年2026-2028`），产物全部落在该文件夹内
@@ -567,26 +567,36 @@ venv/Scripts/python.exe scripts/release_check.py      # 发布前就这一条
    **北京时间**的年份筛掉（`refine_exact_moments` 在区间最后一天不外推，不补这一天，
    端点成相会僵在 `12/31 00:00`、误差不收敛）。
 
-### 改了 X 必须同步 Y（矩阵）
+### 改了 X 必须同步 Y
+
+**矩阵的唯一权威在 `docs/maintenance.md`**（那是给人看的维护者手册，和仓库结构导览、发布
+流程、冷装与回滚放在一起）。这里只留三条最常踩的：
 
 | 改了 | 必须同步 | 验证方式 |
 |---|---|---|
 | frontmatter `metadata.version` | `CHANGELOG.md` 顶部条目、`README.md`「当前版本」、`git tag` | `check_release_consistency.py` |
-| 任何文档里的数字（阈值/分块/容许度/引擎版本/星历字节数） | 对应代码常量（`selfcheck` / `ephemeris` / `contexts` / `requirements.txt`） | `check_release_consistency.py` |
-| `references/` 领域知识文件增删改名 | 本文件第 5 层「强制加载路由表」 | `check_release_consistency.py` |
-| `scripts/` 的 CLI 或产出文件名 | 本文件第 3 层命令段、`README.md` 产出表、`tests/_capture_baseline.py` | `release_check.py` |
-| 首检步骤 / 依赖清单 | `scripts/setup.py`、`requirements.txt`、`references/troubleshooting.md`、`README.md` 快速开始 | 冷装重跑一遍 |
-| 任务目录命名规则 | `lib/case_dir.py` 常量、本文件第 2 层示例、`tests/test_case_dir.py` | `check_release_consistency.py` + 单测 |
-| 流年 CSV 的列 | `lib/forecast_consts.py`（唯一权威）、本文件口径总表、`README.md` 产出表 | `check_release_consistency.py` + `test_product_check.py` |
-| 产物闸门判据（该查什么） | `lib/product_check.py`、`scripts/product_check.py`、第 7 层表格 | `test_product_check.py`（正例必须仍通过） |
-| **有意的输出变化**（凯龙之外的） | 重录 `tests/baseline/`（`python tests/_capture_baseline.py`），并在 `CHANGELOG` 写明「为什么可以变」 | 人工复核 diff 后再提交 |
+| 本文件第 5 层路由表 / `references/` 增删改名 | 两边一起改（路由表文件必须真实存在） | `check_release_consistency.py` |
+| **有意的输出变化**（凯龙之外的） | 先在 `CHANGELOG` 写明「为什么可以变」，再重录 `tests/baseline/`（`python tests/_capture_baseline.py`） | 人工复核 diff 后再提交 |
 
-> 最后一行是重点：基线**不许随手重录**。重录前必须在 CHANGELOG 里写清楚变化原因，否则
-> 回归保护会被洗白成「反正跑过了」。
+> 最后一行是重点：基线**不许随手重录**。没有 CHANGELOG 里的原因说明就重录，等于把回归保护
+> 洗白成「反正跑过了」。完整矩阵与其余同步项见 `docs/maintenance.md` 第 3 节。
 
 ## 参考文档
 
-- `references/troubleshooting.md` — 安装报错、代理问题、常见运行时错误（含冷装踩坑成因）
-- `references/api-notes.md` — 要改脚本或扩展功能时读，记录 Kerykeion 6.x 的 API 细节和踩过的坑
-- `references/01–06-*.md` — 领域知识层（解读前按第 5 层路由表强制加载）
-- `CHANGELOG.md` / `README.md` — 变更记录与上手文档
+**解读前按第 5 层路由表强制加载的领域知识**（`references/`，只有这些是给解读用的）：
+
+- `references/01-行星星座宫位.md` — 行星=功能／星座=风格／宫位=领域；禁自然守护替代宫主星
+- `references/02-相位与容许度.md` — 相位含义与力量排序；本引擎的 orb 口径差在哪
+- `references/03-行运.md` — 分层模型（慢行星主线 + 快行星触发）；本产物缺哪些字段
+- `references/04-次限.md` — 次限的权重、月相周期；次限专用 orb 与每年一切片
+- `references/05-合盘.md` — 跨盘相位与叠宫的双坐标；原始 CSV 不是优先级列表
+- `references/06-报告口径与边界.md` — 三层写法、高危话题转介、精度降级、措辞库
+
+**工程与维护材料**（`docs/`，给改代码的人看，解读时不需要加载）：
+
+- `docs/maintenance.md` — 维护者手册：仓库导览、**「改 X 必须同步 Y」矩阵（唯一权威）**、
+  三级验证、发布流程与检查清单、基线回录规则、冷装与回滚
+- `docs/troubleshooting.md` — 安装报错、代理问题、常见运行时错误（含冷装踩坑成因）
+- `docs/api-notes.md` — Kerykeion 6.x 的 API 细节与踩过的坑（要改脚本时读）
+- `README.md` — 使用者文档（给人看的：怎么装、怎么用、输出在哪、出问题怎么办）
+- `CHANGELOG.md` — 变更记录（顶部条目 = 当前版本，机器校验）

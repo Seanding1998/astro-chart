@@ -1,0 +1,164 @@
+# 维护者手册
+
+> 这份文件是给**改这个 skill 的人**看的。使用者请读 `README.md`；给 AI 助手看的规程与门控在
+> `SKILL.md`；用来解读的领域知识在 `references/`。
+
+## 1. 先读哪三行
+
+| 你想做的事 | 读这个 |
+|---|---|
+| 用一次（排盘、看报告） | `README.md` |
+| 改行为、改门控、改解读规则 | `SKILL.md`（唯一权威） |
+| 改完要同步什么、怎么验证、怎么发布 | 本文件 |
+
+## 2. 仓库结构（每个文件一句话）
+
+```
+astro-chart/
+  SKILL.md            AI 助手的入口规程：8 道门的链路、12 条硬规则、交互协议、加载路由表
+  README.md           使用者文档：装、用、输出在哪、看不懂怎么办
+  CHANGELOG.md        变更记录（顶部条目 = 当前版本，机器校验）
+  LICENSE             AGPL-3.0 全文
+  requirements.txt    依赖与版本钉（数值可复现的前提）
+  pytest.ini          测试配置（addopts=-q 会影响别的脚本解析，见 §5 的坑）
+  .preflight.json     首检凭证（gitignore；随环境变化，不是配置）
+  scripts/
+    setup.py          首次安装：建 venv → 装依赖 → 下星历 → 首检
+    preflight.py      环境门禁（退出码 2 = 环境没就绪）
+    chart.py          单张本命盘
+    forecast.py       本命 + 流年 + 次限（主力脚本）
+    synastry.py       合盘（跨盘相位 + 叠宫）
+    verify.py         五项数据自检（宫位/四柱/时区/两引擎偏差/降级）
+    product_check.py  产物完整性闸门（也接成了改名门禁）
+    case.py           任务目录：新建临时夹 / 改名 / 列目录
+    release_check.py  发布闸门：一致性 → 首检 → 快测 → 慢测 → 边界断言
+    check_release_consistency.py   文档数字 ↔ 代码常量（39 项）
+    lib/              库层（不放 CLI 参数解析）
+  references/         解读用领域知识 01–06（第 5 层路由表按节加载）
+  docs/               本文件 + api-notes.md（引擎 API 的坑）+ troubleshooting.md（安装/运行报错）
+  tests/              141 条（112 快 / 29 慢）；baseline*/ 是逐字节基线
+```
+
+## 3. 改了 X 必须同步 Y（矩阵）
+
+> 这是**唯一权威**的同步表。`SKILL.md` 的「改这个 skill 时」只留两条判据与测试命令，矩阵在
+> 这里，避免两处漂移。
+
+| 改了 | 必须同步 | 怎么验证 |
+|---|---|---|
+| `SKILL.md` frontmatter `metadata.version` | `CHANGELOG.md` 顶部条目、`README.md`「当前版本」、`git tag` | `check_release_consistency.py` |
+| 任何**文档里写死的数字**（阈值/分块/容许度/引擎版本/星历字节数/orb 实测值/一致性项数） | 对应代码常量（`selfcheck` / `ephemeris` / `contexts` / `requirements.txt` / 基线 fixture） | `check_release_consistency.py` |
+| `references/` 领域知识文件的增删改名 | `SKILL.md` 第 5 层的加载路由表 | `check_release_consistency.py` |
+| `scripts/` 的 CLI 参数或产出文件名 | `SKILL.md` 第 3 层命令段、`README.md` 产出表、`tests/_capture_baseline.py` | `release_check.py` |
+| 首检步骤 / 依赖清单 | `scripts/setup.py`、`requirements.txt`、`docs/troubleshooting.md`、`README.md` 第 1–2 节 | 冷装重跑一遍（§6） |
+| 任务目录命名规则 | `lib/case_dir.py` 常量、`SKILL.md` 第 2 层示例、`tests/test_case_dir.py` | `check_release_consistency.py` + 单测 |
+| 流年 CSV 的列 | `lib/forecast_consts.py`（唯一权威）、`SKILL.md` 口径总表、`README.md` 产出表 | `check_release_consistency.py` + `test_product_check.py` |
+| 产物闸门判据（该查什么） | `lib/product_check.py`、`scripts/product_check.py`、`SKILL.md` 第 7 层表格 | `test_product_check.py`（正例必须仍通过） |
+| `docs/` 里的文件改名 | `SKILL.md` 参考文档段、`scripts/setup.py` 的提示语、`check_release_consistency.py` 的读取路径 | `check_release_consistency.py` |
+| **有意的输出变化**（凯龙之外的） | 先在 `CHANGELOG` 写明「为什么可以变」，再重录 `tests/baseline/` | 人工复核 diff 后再提交 |
+
+## 4. 输出中立性：这条底线怎么守
+
+`tests/baseline/` 固定的是「凯龙换 se1 之前」的产物。判据是：
+
+1. **报告**：除含「凯龙」的行外逐字节不变；
+2. **`_params.json`**：除 `planets.chiron` 外逐字段不变；
+3. **流年事件**：非凯龙条目逐条不变（条数与误差都要一样）。
+
+凯龙自身的波动由 `test_chiron_exemption_is_bounded` **有界**看守（凯龙行数 vs 基线差 ≤ 5）。
+⚠ 以前这里把「本月另有 N 条日月水金细碎相位」这类计数行也一起豁免了，实测三盘 ×36 月共
+**108 行逐字一致**——等于白送 108 行不受保护。现在只剔凯龙行。
+
+## 5. 改完怎么验证（三级）
+
+```powershell
+PY=venv\Scripts\python.exe
+
+# 一级：几十秒，改文档/常量后先跑这个
+$PY scripts\check_release_consistency.py
+
+# 二级：约 9–12 分钟，改代码后跑
+$PY -m pytest tests -q -m "not slow"
+
+# 三级：约 23–32 分钟，发布前跑（含慢测：输出中立性 + 分块一致性）
+$PY scripts\release_check.py
+```
+
+**两个已知的坑**：
+
+- `pytest.ini` 里有 `addopts=-q`。你自己写脚本调 pytest 时若再加 `-q` 会叠成 `-qq`，
+  汇总行「N tests collected」会被抑制——`release_check.py` 曾经因此把收集数读成 `-1`，
+  导致**发布闸门永远 exit 1**。解决办法是加 `-o addopts=`（脚本里已经这么做了）。
+- `verify.py` **不能**用来验 `tests/baseline/` 里的 fixture：那是凯龙换 se1 之前的产物，
+  凯龙会按预期判 FAIL（−0.81′）。它用于验新排出来的盘。
+
+## 6. 冷装验证（改了依赖或星历时必须做）
+
+```powershell
+# 0) 保险：先确认备份 venv 可用（回滚用）
+Test-Path "C:\Users\Cyrux\.agents\skills\astro-chart-venv-backup-20261003-011330\Scripts\python.exe"
+
+# 1) 删掉现有 venv（可恢复）
+Remove-Item "C:\Users\Cyrux\.agents\skills\astro-chart\venv" -Recurse -Force
+
+# 2) 用**系统 Python** 重建（这一步必须系统 Python，它负责建 venv）
+C:\Users\Cyrux\AppData\Local\Programs\Python\Python314\python.exe scripts\setup.py
+
+# 3) 首检必须 exit 0，且星历落在 venv 里
+venv\Scripts\python.exe scripts\preflight.py
+```
+
+两个历史坑（`docs/troubleshooting.md` 有完整成因）：
+
+- `setup.py` 跑在系统 Python 下，早期 `ephe_dir()` 用 `sys.prefix` 推导 → **星历被下到系统
+  site-packages，venv 里一个都没有**，冷装必然失败。已改为始终落 skill venv。
+- 只检查「能不能 import」会漏掉**版本漂移**（装成 kerykeion 6.0.4 时 import 照样成功，
+  但数值结果不再保证与基线一致）。`setup.py` 现在会逐项比对 `requirements.txt` 的钉，
+  不符就重装到钉死版本。
+
+## 7. 发布流程
+
+1. 改 `SKILL.md` frontmatter 的 `metadata.version`；
+2. 在 `CHANGELOG.md` **顶部**加同名小节，写清「改了什么、为什么」；
+3. 改 `README.md` 的「当前版本」；
+4. 跑 `scripts\release_check.py`（全量，必须 exit 0）；
+5. `git tag -a vX.Y.Z`；确认 `git status` 干净。
+
+### 发布前检查清单
+
+- [ ] `metadata.version` 已更新，且 `CHANGELOG.md` 顶部条目同名
+- [ ] `README.md`「当前版本」已同步
+- [ ] `check_release_consistency.py` 通过（当前 39 项）
+- [ ] `release_check.py` 全量通过（含慢测）
+- [ ] 若有**有意**的输出变化：CHANGELOG 里写了原因，并重录了 `tests/baseline/`
+- [ ] 改了依赖/星历：冷装跑过一遍（§6）
+- [ ] `git tag vX.Y.Z`，`git status` 无输出
+
+### 基线怎么重录（谨慎）
+
+```powershell
+venv\Scripts\python.exe tests\_capture_baseline.py
+```
+
+**先决条件**：CHANGELOG 里已经写明「为什么可以变」。否则就是把回归保护洗白成
+「反正跑过了」——这条是硬规则，不是建议。
+
+## 8. 出问题怎么回滚
+
+- 只是改了文件：`git checkout -- <file>`，或 `git reset --hard <上一个 tag>`（未推送时）。
+- 环境坏了：用备份 venv 顶替，或按 §6 重建。
+- 发布后发现不对：打补丁版（vX.Y.Z+1），**不要**移动已有 tag——`v1.1.0` 那次我重建过 tag，
+  但那是它还没被任何地方引用之前；一旦对外引用就不能动。
+
+## 9. 这套结构为什么这么排（四条设计原则）
+
+1. **谁看什么**：使用者只看 `README.md`；AI 助手只看 `SKILL.md`；解读知识只在 `references/`；
+   维护材料只在 `docs/`。互不混放，改一处不必翻遍全仓。
+2. **单一权威**：版本在 `SKILL.md`、流年列在 `lib/forecast_consts.py`、相位中文名在
+   `lib/report.py`、容许度在 `lib/contexts.py`、退出码在 `lib/exitcodes.py`。别处只引用，
+   不复制。
+3. **会腐烂的数字交给机器**：凡是文档里写死的数字，尽量进 `check_release_consistency.py`；
+   没进表的（行数、耗时）写之前先想一下——**墙钟耗时就是个例子**：同一台机器两次实测
+   694.5/1210.8 s vs 552.5/849.6 s，写死一个精确分钟数必然过期，所以文档里只给区间。
+4. **门禁只加不减**：硬规则、退出码语义、产物闸门、独立审查——可以补说明、补索引，不可以
+   改轻改少。`SKILL.md` 顶部写了这条，改动前先读。

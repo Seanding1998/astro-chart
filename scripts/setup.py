@@ -125,17 +125,17 @@ def main() -> int:
                    else [f"{n}=={w}" for n, (_g, w) in mismatch.items()])
         if not pip_install(targets, args.mirror):
             if args.mirror:
-                sys.exit("安装失败。手工排查见 references/troubleshooting.md")
+                sys.exit("安装失败。手工排查见 docs/troubleshooting.md")
             print("\n直连失败，改用清华镜像重试...")
             if not pip_install(targets, True):
-                sys.exit("安装失败。手工排查见 references/troubleshooting.md")
+                sys.exit("安装失败。手工排查见 docs/troubleshooting.md")
     else:
         print("  依赖已齐且版本符合 requirements")
 
     # 逐个复查：requirements.txt 装完仍可能缺（例如 sxtwl 没有对应 wheel）
     still = [m for m in ("kerykeion", "swisseph") if not has_module(m)]
     if still:
-        sys.exit(f"核心依赖仍不可用: {', '.join(still)}，见 troubleshooting.md")
+        sys.exit(f"核心依赖仍不可用: {', '.join(still)}，见 docs/troubleshooting.md")
     for mod in ("sxtwl", "pytest"):
         if not has_module(mod):
             print(f"  ! {mod} 装不上，跳过（verify.py 的四柱检查/回归测试会跳过）")

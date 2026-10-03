@@ -15,7 +15,7 @@ SKILL.md 里写死了 `0.0065 角分`、`3 年分块`、`1200 天`、`日月 8°
 - 自检阈值：`≤ 0.05 角分` / `凯龙 ≤ 0.5 角分` ↔ `lib.selfcheck.MAIN_TOL_ARCMIN/CHIRON_TOL_ARCMIN`
 - 点位：`十大行星 + 凯龙 + 北交点 + 上升 + 天顶` ↔ `len(lib.contexts.KEY_CN) == 14`
 - 相位：`主相位 + 半六合/梅花` ↔ `lib.contexts.MAJOR/MINOR`
-- 星历：`troubleshooting.md` 里的字节数 ↔ `lib.ephemeris.EPHE_FILES`
+- 星历：`docs/troubleshooting.md` 里的字节数 ↔ `lib.ephemeris.EPHE_FILES`
 - 任务目录协议：SKILL.md 里的临时名示例 ↔ `lib.case_dir.TEMP_LABEL/TEMP_SUFFIX`
 - 许可证：frontmatter `license` ↔ `lib.report.provenance()` 里的 license 段 ↔ `LICENSE` 文件
 
@@ -81,7 +81,7 @@ def collect() -> list[Check]:
     skill = _read("SKILL.md")
     readme = _read("README.md")
     changelog = _read("CHANGELOG.md")
-    trouble = _read("references/troubleshooting.md")
+    trouble = _read("docs/troubleshooting.md")
     pins = requirements_pins()
     version = skill_version()
     checks: list[Check] = []
@@ -93,8 +93,8 @@ def collect() -> list[Check]:
                       _search(r"(?m)^##\s+(v\d+\.\d+\.\d+)", changelog),
                       "CHANGELOG.md 第一个 `## vX.Y.Z` 标题"))
     checks.append(_mk("版本 / README 当前版本", v,
-                      _search(r"当前版本[：:]\s*\**\s*(v\d+\.\d+\.\d+)", readme),
-                      "README.md 的「当前版本：vX.Y.Z」"))
+                      _search(r"当前版本[：:]?\s*\**\s*(v\d+\.\d+\.\d+)", readme),
+                      "README.md 的「当前版本」行（冒号可有可无）"))
     checks.append(_bool(
         "版本 / SKILL.md 声明自己是唯一权威",
         "SKILL.md 里出现「唯一权威」+「metadata.version」",
@@ -162,7 +162,7 @@ def collect() -> list[Check]:
         checks.append(_mk(f"星历 / {fname} 字节数（troubleshooting ↔ EPHE_FILES）",
                           str(size),
                           _search(rf"{re.escape(fname)}\s+(\d+)\s*B", trouble),
-                          "references/troubleshooting.md 冷装段"))
+                          "docs/troubleshooting.md 冷装段"))
 
     # ---- 任务目录协议（⑦）：文档里的示例必须和常量同形
     example = _search(r"(\d{2}\.\d{2}\.\d{2}-[\u4e00-\u9fa5]+-[\u4e00-\u9fa5]+)", skill)
@@ -256,6 +256,19 @@ def collect() -> list[Check]:
             mx, mx if mx and mx in skill else None,
             f"SKILL.md 口径总表 ↔ tests/baseline/charts/{who}",
             bool(mx) and mx in skill))
+
+    # ---- 目录职责（v1.1.2 重排）：references/ = 解读知识、docs/ = 维护材料。
+    #      两个目录都得在，且 SKILL.md 不许再指向已经搬走的旧路径。
+    for rel in ("docs/maintenance.md", "docs/api-notes.md", "docs/troubleshooting.md"):
+        p = SKILL_ROOT / rel
+        checks.append(_bool(f"文档结构 / {rel} 存在", rel,
+                            rel if p.is_file() else None,
+                            "docs/（维护材料）", p.is_file()))
+    for stale in ("references/troubleshooting.md", "references/api-notes.md"):
+        checks.append(_bool(f"文档结构 / SKILL.md 不再指向旧路径 {stale}",
+                            "无引用",
+                            "仍有引用" if stale in skill else None,
+                            "SKILL.md 参考文档段", stale not in skill))
 
     return checks
 
