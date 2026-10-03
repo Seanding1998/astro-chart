@@ -117,6 +117,41 @@ def test_angularity_mapping():
     assert dignity.angularity(12) == "果宫"
 
 
+def test_combust_uses_absolute_longitude_not_degree_in_sign(ben):
+    """回归测试（真实 bug）：初版把「宫内度数」当黄经，导致火星/土星被误判为燃烧。
+
+    本人盘：太阳绝对 309.04°；火星绝对 332.98°（相差 23.94°）、土星绝对 15.23°
+    （相差 66.19°）——按宫内度数看却是 2.98 与 15.23，于是被误判成「燃烧」。
+    """
+    assert "燃烧（combust）" not in dignity.accidental_tags(ben.subject, "Mars")
+    assert "燃烧（combust）" not in dignity.accidental_tags(ben.subject, "Saturn")
+    assert dignity._abs_lon(ben.subject.mars) == pytest.approx(332.98, abs=0.05)
+    assert dignity._pos_in_sign(ben.subject.mars) == pytest.approx(2.98, abs=0.05)
+    # 月亮绝对 321.46° → 距太阳 12.42°：在光束内（≤15）但不燃烧（>8.5）
+    moon_tags = dignity.accidental_tags(ben.subject, "Moon")
+    assert "太阳光束内" in moon_tags and "燃烧（combust）" not in moon_tags
+
+
+def test_aspect_between_defers_to_engine_aspect_table(ben):
+    """回归测试（真实 bug）：相位判定必须与报告印的那张表同源。
+
+    本人盘引擎相位表里有「月亮 合 木星」，没有「水星—土星」；初版自算 8° 口径会把
+    水星—土星判成「刑/合」（因用宫内度数），与报告自相矛盾。
+    """
+    assert dignity._aspect_between(ben.subject, "Moon", "Jupiter") == "合"
+    assert dignity._aspect_between(ben.subject, "Mercury", "Saturn") is None
+    engine_pairs = dignity._engine_aspects(ben.subject)
+    assert frozenset({"Moon", "Jupiter"}) in engine_pairs
+
+
+def test_reception_operational_matches_engine_aspects(ben):
+    """凡判为「生效」的接纳，其相位必须真的在引擎相位表里（不许自说自话）。"""
+    engine_pairs = set(dignity._engine_aspects(ben.subject))
+    for item in dignity.receptions(ben.subject)["mutual"] + dignity.receptions(ben.subject)["one_way"]:
+        pair = frozenset({item["located"], item["receiver"]})
+        assert item["operational"] == (pair in engine_pairs), item
+
+
 # ── 4. 接纳与互容 ────────────────────────────────────────────────
 def test_reception_direction_is_located_then_receiver(ben):
     """金星在摩羯（土星的庙、火星的旺）→ 被土星与火星接纳。"""

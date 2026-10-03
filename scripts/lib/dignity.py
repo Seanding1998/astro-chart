@@ -93,8 +93,25 @@ def _sign_of(point) -> str:
     return str(getattr(point, "sign", ""))
 
 
-def _deg_of(point) -> float:
+def _pos_in_sign(point) -> float:
+    """**宫内度数**（0–30）——界/面/十度区判定必须用它（埃及界表就是按宫内度数写的）。"""
     return float(getattr(point, "position", 0.0))
+
+
+def _abs_lon(point) -> float:
+    """**绝对黄经**（0–360）——跨点几何（与太阳的角距、两星相位）必须用它。
+
+    ⚠ 历史 bug（2026-10-03 由 references/09 的编写者发现）：本模块初版把 `position`
+    （宫内度数）当成黄经用于「与太阳距离」与「两星相位」，于是本人盘把火星（绝对 332.98°，
+    距日 23.94°）误判成「燃烧」，还把水星—土星（绝对相距 82.1°）误判成「合」。
+    凡跨点几何一律走本函数。
+    """
+    return float(getattr(point, "abs_pos", 0.0))
+
+
+def _deg_of(point) -> float:
+    """向后兼容别名：宫内度数（界/面/显示用）。"""
+    return _pos_in_sign(point)
 
 
 def _sep(a: float, b: float) -> float:
@@ -281,7 +298,8 @@ def accidental_tags(subject, name: str) -> list[str]:
     if name != "Sun":
         sun = _point(subject, "Sun")
         if sun is not None:
-            sep = _sep(_deg_of(p), _deg_of(sun))
+            # ⚠ 必须用绝对黄经（本人盘火星 position=2.98 但绝对 332.98）
+            sep = _sep(_abs_lon(p), _abs_lon(sun))
             if sep <= CAZIMI_DEG:
                 tags.append("日在心（cazimi）")
             elif sep <= COMBUST_DEG:
@@ -368,16 +386,40 @@ def receptions(subject) -> dict:
     return {"mutual": mutual, "one_way": one_way}
 
 
+#: 引擎本命相位表的缓存（键 = subject id）：`frozenset({p1, p2}) -> (aspect, orb)`
+_ASPECT_CACHE: dict[int, dict[frozenset, tuple[str, float]]] = {}
+
+
+def _engine_aspects(subject) -> dict[frozenset, tuple[str, float]]:
+    """**引擎自己**的本命相位表（与报告印的那张表同源）。
+
+    为什么不用本模块自算的角度：一是报告里印的是引擎口径（含 orb 配置），自算会出现
+    「报告没印这条相位，而接纳判定说两者有相位」这种自相矛盾；二是自算容易踩单位坑
+    （见 `_abs_lon` 的历史 bug）。
+    """
+    key = id(subject)
+    cached = _ASPECT_CACHE.get(key)
+    if cached is None:
+        from kerykeion import ChartDataFactory
+
+        data = ChartDataFactory.create_natal_chart_data(subject)
+        cached = {}
+        for a in data.aspects:
+            cached[frozenset({str(a.p1_name), str(a.p2_name)})] = (
+                str(a.aspect), round(float(a.orbit), 4))
+        _ASPECT_CACHE[key] = cached
+    return cached
+
+
 def _aspect_between(subject, a: str, b: str) -> str | None:
-    """两颗星之间是否成主相位（合/冲/刑/三合/六合，8° 通吃口径）。"""
-    pa, pb = _point(subject, a), _point(subject, b)
-    if pa is None or pb is None:
+    """两颗星是否成相位——**以引擎的本命相位表为准**（报告印的就是这张表）。"""
+    hit = _engine_aspects(subject).get(frozenset({a, b}))
+    if not hit:
         return None
-    sep = _sep(_deg_of(pa), _deg_of(pb))
-    for deg, label in ((0, "合"), (60, "六合"), (90, "刑"), (120, "三合"), (180, "冲")):
-        if abs(sep - deg) <= 8.0:
-            return label
-    return None
+    aspect, _orb = hit
+    return {"conjunction": "合", "opposition": "冲", "square": "刑",
+            "trine": "三合", "sextile": "六合", "quincunx": "梅花",
+            "semi-sextile": "半六合"}.get(aspect, aspect)
 
 
 def house_rulers(subject) -> list[dict]:
