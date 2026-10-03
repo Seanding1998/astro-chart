@@ -499,15 +499,20 @@ def main() -> None:
                   "city": args.city, "nation": args.nation}
     label = args.gender or ""
 
+    natal_text = natal_section(birth_info, label, degraded)
+    monthly_text = monthly_section(events, args.start_year, args.end_year, ecl)
+    prog_text = progression_section(args.start_year, args.end_year, y)
+    # v1.2.0 新增段落（追加在尾部；以上三段一个字节未动）：
+    #  宫主星与接纳互容 + 应期节点（主星限含月限 / 法达 / 太阳弧 / ZR / 主限）+ 断语模板索引
+    rulers_lines = render_classical.house_rulers_block(NATAL, width=72, bracket=True)
+    recept_lines = render_classical.receptions_block(NATAL, width=72, bracket=True)
+    timing_lines = render_classical.timing_block(
+        NATAL, args.start_year, args.end_year, width=72, bracket=True)
+    tpl_lines = render_classical.template_index_block(
+        NATAL, args.start_year, width=72, bracket=True)
     report = "\n".join([
-        natal_section(birth_info, label, degraded),
-        monthly_section(events, args.start_year, args.end_year, ecl),
-        progression_section(args.start_year, args.end_year, y),
-        # v1.2.0 新增段落（追加在尾部；以上三段一个字节未动）：
-        #  宫主星与接纳互容 + 应期节点（主星限含月限 / 法达 / 太阳弧 / ZR / 主限）+ 断语模板索引
-        "\n".join(render_classical.full_block(
-            NATAL, start_year=args.start_year, end_year=args.end_year,
-            width=72, bracket=True)),
+        natal_text, monthly_text, prog_text,
+        "\n".join(rulers_lines + recept_lines + timing_lines + tpl_lines),
     ])
     (outdir / "完整报告.txt").write_text(report, encoding="utf-8")
 
@@ -536,6 +541,100 @@ def main() -> None:
         encoding="utf-8")
 
     export_events(events, outdir)
+
+    # v1.3.0 分层交付（**新增产物**；上面报告与 CSV/SVG 一个字节未动）：
+    #   00-目录.md / 01-本命盘.md / 02-流年天象.md / 03-次限.md / 04-宫主星与接纳互容.md /
+    #   05-应期节点.md / 06-断语与解读.md / 07-独立校验.md / 附论-精度与不确定性.md /
+    #   chart-data.json / report.html
+    from lib import dignity as dignity_mod
+    from lib import layers as layers_mod
+    from lib import selfcheck as selfcheck_mod
+    from lib import timing as timing_mod
+    from lib.engine import load_params_from_subject
+    from lib.version import skill_version
+
+    fc_params = load_params_from_subject(NATAL)
+    # forecast 不产出完整 _params.json（只在降级时写占位），所以自检在**临时文件**上做，
+    # 不往产物目录里塞额外文件。
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        tmp_params = Path(td) / f"{args.name}_params.json"
+        tmp_params.write_text(json.dumps({"params": fc_params}, ensure_ascii=False),
+                              encoding="utf-8")
+        ver_res = selfcheck_mod.verify_one(tmp_params)
+
+    cmd = (f'venv/Scripts/python.exe scripts/forecast.py --name {args.name} '
+           f'--date {args.date} --time {args.time} --lat {args.lat} --lng {args.lng} '
+           f'--tz {args.tz} --start-year {args.start_year} --end-year {args.end_year}')
+    layers_mod.write_layered(
+        outdir, kind="forecast", version=skill_version(), command=cmd,
+        steps={
+            "01": {"body": natal_text.splitlines(),
+                   "summary": "本命盘：星体/虚点、宫位与四轴、本命相位（事实层）",
+                   "data_source": f"{args.name}_params.json（若降级则见完整报告抬头）",
+                   "command": cmd,
+                   "selfcheck": ["数据已过 `verify.py` 五项自检"
+                                 if ver_res["ok"] else
+                                 "⚠ verify.py 未通过：" + str(ver_res.get("failed"))]},
+            "02": {"body": monthly_text.splitlines(),
+                   "summary": f"流年天象 {args.start_year}–{args.end_year}：逐月月相/换座/"
+                              f"慢行星过运/火星触发 + 日月食",
+                   "data_source": "流年相位.csv / .json + 完整报告.txt",
+                   "command": cmd,
+                   "selfcheck": ["精确成相均已过滤到残余误差 < 0.05°（见产物闸门）",
+                                 "字段限制：本产物**无本命宫位列/逆行/入相出相**——"
+                                 "解读时按 `references/03` 第七节降级"]},
+            "03": {"body": prog_text.splitlines(),
+                   "summary": "次限推运：每年 1 月 1 日切片 + 次限→本命相位（3° 内）",
+                   "data_source": "完整报告.txt（次限段）",
+                   "command": cmd,
+                   "selfcheck": ["口径：引擎默认 `aspect_orb=3.0`、每年一切片、单向"]},
+            "04": {"body": rulers_lines + recept_lines,
+                   "summary": "宫主星（古典庙主 + 现代守护星）与状态；接纳/互容（存在与生效分栏）",
+                   "data_source": "chart-data.json#/classical（`lib/dignity.py`）",
+                   "command": "无（由前序数据推导）",
+                   "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分）"]},
+            "05": {"body": timing_lines,
+                   "summary": "应期节点：主星限（含月限）/法达/太阳弧/ZR/主限，附层级与叠加规则指引",
+                   "data_source": "chart-data.json#/timing（`lib/timing.py`）",
+                   "command": "无（由前序数据推导）",
+                   "selfcheck": ["口径已印在正文（整宫主星限 / 月限年÷12 等分 / 真实太阳弧）",
+                                 "劫夺盘会逐行披露「整宫 vs 引擎宫头」的差异"]},
+            "06": {"body": tpl_lines + [
+                "## ⛔ 待 agent 填写（对齐 liuyao 铁律 15 的防假读门禁）", "",
+                "- 本步必须补齐：**逐条断语**（依据：点/相位/orb/时刻）+ **成立条件** + **反证条件**",
+                "- 应期取舍按 `references/08` 第三、四节的层级（主限 ＞ 主星限 ＞ 返照盘 ＞ 行运）",
+                "- 必须按上方「已加载 references」清单**逐条摘 1–2 句关键句**；只写文件名不算",
+                "- 模板规则见 `references/09` 第四节；未接入/引擎无实现的字段不得编造"],
+                "summary": "断语与解读：依据 / 成立条件 / 反证条件（脚本落骨架 + 模板索引，agent 填）",
+                "data_source": "chart-data.json#/timing + references/08、09",
+                "command": "无（解读层由 agent 生成）",
+                "generator": layers_mod.GENERATOR_AGENT,
+                "title_note": "本节是**解读层**：脚本只落骨架与「本盘适用模板索引」，内容由 agent 补齐。",
+                "selfcheck": ["⛔ 待 agent 完成：断语依据 / 成立条件 / 反证条件 / references 关键句摘录"]},
+            "07": {"body": selfcheck_mod.render(ver_res).splitlines() + [
+                "", "## 产物闸门（运行时）", "",
+                "- 判据：文件齐全 / 结构完整 / 无占位文本 / 降级三处留痕自洽 / **分层产物齐全**",
+                "- 结论：见命令输出；未通过则任务**停在临时名**上（不会拿到终名）", "",
+                "> 独立审查（审查不可代）：对外交付前，终审必须由**独立子代理**执行，"
+                "结论追加到本节。"],
+                "summary": "独立校验：`verify.py` 五项自检 + 产物闸门判据",
+                "data_source": "自检结果（`lib/selfcheck.py`）",
+                "command": cmd,
+                "selfcheck": ["自检项与阈值见 `docs/maintenance.md` 与 `references/04`"]},
+        },
+        data={"birth": birth_info, "config": fc_params.get("config"),
+              "params": fc_params,
+              "range": {"start_year": args.start_year, "end_year": args.end_year,
+                        "events": len(events)},
+              "classical": dignity_mod.summary(NATAL),
+              "timing": timing_mod.timing_nodes(NATAL, args.start_year, args.end_year),
+              "validation": {"verify": ver_res}},
+        title=f"星盘报告 · {args.name}",
+        subtitle=f"本命 + 流年 {args.start_year}–{args.end_year} + 次限"
+                 f"（{args.date} {args.time}，{args.tz}）· astro-chart v{skill_version()}",
+        appendix=layers_mod.appendix_md(params=fc_params, kind="forecast",
+                                        version=skill_version()))
 
     try:
         chart = ChartDataFactory.create_natal_chart_data(NATAL)

@@ -32,8 +32,12 @@ astro-chart/
     product_check.py  产物完整性闸门（也接成了改名门禁）
     case.py           任务目录：新建临时夹 / 改名 / 列目录
     release_check.py  发布闸门：一致性 → 首检 → 快测 → 慢测 → 边界断言
-    check_release_consistency.py   文档数字 ↔ 代码常量（39 项）
+    check_release_consistency.py   文档数字 ↔ 代码常量（76 项）
     lib/              库层（不放 CLI 参数解析）
+      layers.py       分层交付：分步 md 模板 + 00-目录 + chart-data.json + report.html（v1.3.0）
+      dignity.py      古典技法：宫主星/尊贵/偶然状态/五档接纳与互容（v1.2.0）
+      timing.py       应期技法：主星限（含月限）/法达/太阳弧/ZR/主限（v1.2.0）
+      render_classical.py  古典技法段的报告渲染（v1.2.0）
   references/         解读用领域知识 01–06（第 5 层路由表按节加载）
   docs/               本文件 + api-notes.md（引擎 API 的坑）+ troubleshooting.md（安装/运行报错）
   tests/              141 条（112 快 / 29 慢）；baseline*/ 是逐字节基线
@@ -54,6 +58,7 @@ astro-chart/
 | 任务目录命名规则 | `lib/case_dir.py` 常量、`SKILL.md` 第 2 层示例、`tests/test_case_dir.py` | `check_release_consistency.py` + 单测 |
 | 流年 CSV 的列 | `lib/forecast_consts.py`（唯一权威）、`SKILL.md` 口径总表、`README.md` 产出表 | `check_release_consistency.py` + `test_product_check.py` |
 | 产物闸门判据（该查什么） | `lib/product_check.py`、`scripts/product_check.py`、`SKILL.md` 第 7 层表格 | `test_product_check.py`（正例必须仍通过） |
+| **分层交付的分步清单 / 文件名 / 【本节·输出】四键** | `lib/layers.py`（**单一权威**：`STEP_TITLES` / `LAYERED_STEPS_*` / `LAYERED_BLOCK_KEYS` / `DATA_SCHEMA`）、`lib/product_check.py`（导入上述常量，不另写一份）、`README.md` 产出表、`SKILL.md` 第 7 层 | `tests/test_layers.py` + `release_check.py`（产物闸门） |
 | `docs/` 里的文件改名 | `SKILL.md` 参考文档段、`scripts/setup.py` 的提示语、`check_release_consistency.py` 的读取路径 | `check_release_consistency.py` |
 | **有意的输出变化**（凯龙之外的） | 先在 `CHANGELOG` 写明「为什么可以变」，再重录 `tests/baseline/` | 人工复核 diff 后再提交 |
 

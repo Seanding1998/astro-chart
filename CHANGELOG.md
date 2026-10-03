@@ -4,6 +4,65 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.3.0 (2026-10-03，待发布)
+
+> 产出形态版（minor）：把交付物从「一切平铺进 `完整报告.txt`」改成**带层次目录的分步交付**。
+> 用户原话：「你参考下 liuyao 的 skill，要有生成的报告啊，输出也要有层次的目录，而不是你现在
+> 直接平铺」——参照物是 liuyao 的 `步骤0-自动排盘.md` … `步骤8-断后校验.md` +
+> `liuyao-data.json` + `liuyao-report.html`，以及桌面的 `卦例/` 案例文件夹。
+
+### 为什么这次可以**新增文件**（既有产物一个字节没变）
+
+新增的是**产物文件**，不是改报告内容：`完整报告.txt` / `流年相位.csv`·`.json` / `本命盘.svg` /
+`_provenance.json` **全部逐字节未变**（`tests/test_layers.py` 直接与 `tests/baseline/` 比对；
+`tests/test_output_stability.py` 的 20 条中立性测试照旧通过）。因此**本次不需要重录基线**——
+这与 v1.2.0（有意改报告段落、必须重录）是两类不同的变更，CHANGELOG 里分开记。
+
+### 新增产物（每次任务一个文件夹内）
+
+| 文件 | 内容 | 生成者 |
+|---|---|---|
+| `00-目录.md` | **层次目录**：文件清单（行数 / 生成者 / 解读时要加载的 references）+ 阅读顺序 + 口径声明 + 本版未接入与引擎无实现清单 | 脚本 |
+| `01-本命盘.md` `02-流年天象.md` `03-次限.md` | 事实层分步（正文与 `完整报告.txt` **同源同函数**） | 脚本 |
+| `04-宫主星与接纳互容.md` `05-应期节点.md` | 古典技法层分步 | 脚本 |
+| `06-断语与解读.md` | 解读层：脚本落**骨架 + 本盘适用的模板索引**，内容由 agent 按 `references/09` 补齐（依据 / 成立条件 / 反证条件） | **agent** |
+| `07-独立校验.md` | `verify.py` 五项自检结果 + 产物闸门判据；独立审查结论追加在此 | 脚本（审查由 agent 追加） |
+| `附论-精度与不确定性.md` | 口径表 / 不确定与撤回规则 / 未验证边界 / 本版未接入清单 | 脚本 |
+| `chart-data.json` | 机器可读汇总（`schema=astro-chart/data/1`；params / aspects / classical / timing / validation / files / layered） | 脚本 |
+| `report.html` | **自包含** HTML（无外部依赖）：顶部目录锚点 + 逐节内嵌 md 渲染（定宽表进 `<pre>` 保对齐） | 脚本 |
+
+**每个分步 md 的固定模板**：`# NN · 标题` + ```【本节·输出】``` 块 + `## 正文` + `## 口径与不确定`；
+输出块含四键 `本步：` / `数据来源：` / `已加载 references：` / `门禁自检：`——
+其中「已加载 references」按 `SKILL.md` 第 5 层路由表逐条列出**解读该段时必须加载的文件与节**，
+并在 agent 步（06）明确要求**逐条摘 1–2 句关键句**（对齐 liuyao 铁律 15 的防假读门禁）。
+
+### 单一权威与门控
+
+- **清单与键名的单一权威在 `lib/layers.py`**（`STEP_TITLES` / `LAYERED_STEPS_*` /
+  `LAYERED_BLOCK_KEYS` / `DATA_SCHEMA`）；`lib/product_check.py` **导入**它们，不另写一份——
+  否则渲染与闸门会漂（v1.2.0 已经吃过一次这个亏）。
+- **产物闸门新增分层判据**：公共产物齐全；**目录里登记的每个分步文件都真实存在，反之亦然**；
+  每个分步 md 必须有【本节·输出】且含四键；`chart-data.json` 合法且含必需键（`schema` 与 `kind` 必须与实际一致）；
+  `report.html` 必须有目录锚点且含可渲染内容。
+- **一致性检查 76 → 90 项**：新增分层常量、闸门导入关系、README/SKILL 登记新产物、
+  SKILL 说明四键。
+- **测试 187 → 199**（快测 169 / 慢测 30）：新增 `tests/test_layers.py`（渲染器单元测试 +
+  chart 端到端 + forecast 端到端），`test_product_check.py` 的分层 fixture 改成**调用同一个 writer**
+  生成（手写会与生产格式漂移）。
+
+### 实现要点
+
+- `chart.py` / `forecast.py` 的报告拼装**拆成命名片段**后再按原顺序拼接（
+  `base_text` / `natal_text` / `monthly_text` / `prog_text` / `rulers_lines` / `recept_lines` /
+  `timing_lines` / `tpl_lines`），既给分层文件复用，又保证 `完整报告.txt` 字节不变。
+- `forecast.py` 不产出完整 `_params.json`（只在降级时写占位），所以 `07-独立校验.md` 的自检
+  在**临时文件**上做，不往产物目录塞额外文件。
+- 分步 md 与 `chart-data.json` **不含时间戳**（确定性），因此测试可对它们做逐字节断言。
+
+### 发布状态（v1.3.0）
+
+- 待补：冻结 commit、全量闸门结果、独立终审结论、tag。
+
 ## v1.2.0 (2026-10-03，已发布)
 
 > 功能版（minor）：补上「传统推运**断具体事件**」的技法与报告能力。用户明定：要能断具体事件

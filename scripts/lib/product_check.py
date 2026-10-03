@@ -52,6 +52,77 @@ CLASSICAL_SECTIONS_CHART = (
 #: 古典技法段必须印出的口径声明（口径不许藏在代码里）
 CLASSICAL_METHOD_MARKS = ("古典庙主", "埃及界", "Lilly 互容计分", "存在", "生效")
 
+# ── v1.3.0 分层交付（00-目录 / 分步 md / JSON / HTML）───────────────────
+# 清单与键名的**单一权威在 `lib/layers.py`**（渲染层与闸门共用一份，避免两处漂移）。
+from lib.layers import (  # noqa: E402
+    DATA_REQUIRED,
+    DATA_SCHEMA,
+    LAYERED_BLOCK_KEYS,
+    LAYERED_COMMON,
+    LAYERED_STEPS_CHART,
+    LAYERED_STEPS_FORECAST,
+)
+
+
+def _check_layered(d: Path, rep: Report, steps: tuple[str, ...]) -> None:
+    """分层交付的机器判据：文件齐全 / 目录与实际一致 / 每步含四键 / JSON 合法 / HTML 有目录。"""
+    import re
+
+    from lib.layers import STEP_TITLES
+
+    want = [f"{k}-{STEP_TITLES[k]}.md" for k in steps]
+    for f in list(LAYERED_COMMON) + want:
+        p = d / f
+        if not p.is_file():
+            rep.bad(f"缺分层产物: {f}")
+        elif p.stat().st_size == 0:
+            rep.bad(f"空分层产物: {f}")
+    rep.facts["分层分步数"] = len([f for f in want if (d / f).is_file()])
+
+    toc = d / "00-目录.md"
+    if toc.is_file():
+        text = _read(toc)
+        for f in want + ["附论-精度与不确定性.md", "chart-data.json", "report.html"]:
+            if f not in text:
+                rep.bad(f"00-目录.md 未登记 {f}")
+        for m in set(re.findall(r"`(\d\d-[^`]+\.md)`", text)):
+            if not (d / m).is_file():
+                rep.bad(f"00-目录.md 登记了不存在的文件: {m}")
+
+    for f in want:
+        p = d / f
+        if not p.is_file():
+            continue
+        t = _read(p)
+        if "【本节·输出】" not in t:
+            rep.bad(f"{f} 缺【本节·输出】块")
+        for k in LAYERED_BLOCK_KEYS:
+            if k not in t:
+                rep.bad(f"{f} 的【本节·输出】缺键: {k}")
+
+    jp = d / "chart-data.json"
+    if jp.is_file():
+        try:
+            data = json.loads(_read(jp))
+        except ValueError as exc:
+            rep.bad(f"chart-data.json 不是合法 JSON: {exc}")
+            data = {}
+        for k in DATA_REQUIRED:
+            if k not in data:
+                rep.bad(f"chart-data.json 缺键: {k}")
+        if data.get("schema") != DATA_SCHEMA:
+            rep.bad(f"chart-data.json schema 应为 {DATA_SCHEMA}，实际 {data.get('schema')!r}")
+        if data.get("kind") != rep.kind:
+            rep.bad(f"chart-data.json kind 应为 {rep.kind}，实际 {data.get('kind')!r}")
+
+    hp = d / "report.html"
+    if hp.is_file():
+        h = _read(hp)
+        if 'href="#' not in h:
+            rep.bad("report.html 没有目录锚点（`href=\"#…\"`）")
+        if "<table>" not in h and "<pre>" not in h:
+            rep.bad("report.html 没有任何表格或定宽块——渲染可能失败")
+
 # _provenance.json 必需键（缺一个就是结构坏了）
 PROV_REQUIRED = ("generated_at", "birth", "config", "engines",
                  "chiron_source", "degraded", "license")
@@ -155,6 +226,9 @@ def _check_forecast(d: Path, rep: Report) -> None:
     for mark in CLASSICAL_METHOD_MARKS:
         if mark not in text:
             rep.bad(f"古典技法段缺口径声明: {mark}")
+
+    # 1c) v1.3.0 分层交付
+    _check_layered(d, rep, LAYERED_STEPS_FORECAST)
 
     # 2) 流年段：月份数与每月内容量
     if TRANSIT_HEADER not in text:
@@ -288,6 +362,8 @@ def _check_chart(d: Path, rep: Report) -> None:
         for mark in CLASSICAL_METHOD_MARKS:
             if mark not in text:
                 rep.bad(f"古典技法段缺口径声明: {mark}")
+    # v1.3.0 分层交付（chart 版：无 02/03/05）
+    _check_layered(d, rep, LAYERED_STEPS_CHART)
     for key in ("planets", "angles", "houses"):
         if not p.get(key):
             rep.bad(f"params 缺 {key}")

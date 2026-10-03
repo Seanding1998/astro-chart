@@ -229,12 +229,14 @@ def main() -> None:
     (outdir / f"{stem}_params.json").write_text(
         json.dumps(wrapped, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    text = render_text(params, aspects, degraded)
+    base_text = render_text(params, aspects, degraded)
     # v1.2.0 新增段落（追加在尾部；上面本命段一个字节未动）：
     #  宫主星与接纳互容 + 断语模板索引（本命盘不给流年范围，故不含应期节点段）
-    text = text.rstrip("\n") + "\n" + "\n".join(
-        render_classical.full_block(subject, width=66, bracket=False,
-                                    include_timing=False)) + "\n"
+    rulers_lines = render_classical.house_rulers_block(subject, width=66, bracket=False)
+    recept_lines = render_classical.receptions_block(subject, width=66, bracket=False)
+    tpl_lines = render_classical.template_index_block(subject, None, width=66, bracket=False)
+    text = base_text.rstrip("\n") + "\n" + "\n".join(
+        rulers_lines + recept_lines + tpl_lines) + "\n"
     (outdir / f"{stem}_report.txt").write_text(text, encoding="utf-8")
     print(text)
 
@@ -268,6 +270,69 @@ def main() -> None:
             print("\n" + selfcheck.render(res))
         if not res["ok"]:
             sys.exit(1)
+
+    # v1.3.0 分层交付（**新增产物**；上面报告与 params/CSV/SVG 一个字节未动）：
+    #   00-目录.md / 01-本命盘.md / 04-宫主星与接纳互容.md / 06-断语与解读.md /
+    #   07-独立校验.md / 附论-精度与不确定性.md / chart-data.json / report.html
+    from lib import dignity as dignity_mod
+    from lib import layers as layers_mod
+    from lib import selfcheck as selfcheck_mod
+    from lib.version import skill_version
+
+    ver_res = selfcheck_mod.verify_one(outdir / f"{stem}_params.json")
+    cmd = (f'venv/Scripts/python.exe scripts/chart.py --name {args.name} '
+           f'--date {args.date} --time {args.time} --lat {args.lat} --lng {args.lng} '
+           f'--tz {args.tz} --house-system {args.house_system}')
+    layers_mod.write_layered(
+        outdir, kind="chart", version=skill_version(), command=cmd,
+        steps={
+            "01": {"body": base_text.splitlines(),
+                   "summary": "本命盘：星体/虚点、宫位与四轴、本命相位（事实层，逐行可核对）",
+                   "data_source": f"{stem}_params.json + 本命报告正文",
+                   "command": cmd,
+                   "selfcheck": [
+                       "数据已过 `verify.py` 五项自检"
+                       if ver_res["ok"] else "⚠ verify.py 未通过：" + str(ver_res.get("failed")),
+                       "口径已声明（宫位制/黄道/容许度见附论口径表）"]},
+            "04": {"body": rulers_lines + recept_lines,
+                   "summary": "宫主星（古典庙主 + 现代守护星）与状态；接纳/互容（存在与生效分栏）",
+                   "data_source": "chart-data.json#/classical（`lib/dignity.py`）",
+                   "command": "无（由前序数据推导）",
+                   "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分）"]},
+            "06": {"body": tpl_lines + [
+                "## ⛔ 待 agent 填写（对齐 liuyao 铁律 15 的防假读门禁）", "",
+                "- 本步必须补齐：**逐条断语**（依据：点/相位/orb/时刻）+ **成立条件** + **反证条件**",
+                "- 必须按上方「已加载 references」清单**逐条摘 1–2 句关键句**；只写文件名不算",
+                "- 模板规则见 `references/09-断语模板与判断流程.md` 第四节（本步只给「本盘适用索引」）",
+                "- 未接入/引擎无实现的字段不得编造（清单见 `00-目录.md` 与附论）"],
+                "summary": "断语与解读：依据 / 成立条件 / 反证条件（脚本只落骨架 + 模板索引，由 agent 填）",
+                "data_source": "chart-data.json#/classical + references/09（模板）",
+                "command": "无（解读层由 agent 生成）",
+                "generator": layers_mod.GENERATOR_AGENT,
+                "title_note": "本节是**解读层**：脚本只落骨架与「本盘适用模板索引」，内容由 agent 补齐。",
+                "selfcheck": ["⛔ 待 agent 完成：断语依据 / 成立条件 / 反证条件 / references 关键句摘录"]},
+            "07": {"body": selfcheck_mod.render(ver_res).splitlines() + [
+                "", "## 产物闸门（运行时）", "",
+                "- 判据：文件齐全 / 结构完整 / 无占位文本 / 降级三处留痕自洽 / **分层产物齐全**",
+                "- 结论：见命令输出；未通过则任务**停在临时名**上（不会拿到终名）", "",
+                "> 独立审查（审查不可代）：对外交付前，终审必须由**独立子代理**执行，"
+                "结论追加到本节。"],
+                "summary": "独立校验：`verify.py` 五项自检 + 产物闸门判据（事实层复核入口）",
+                "data_source": "自检结果（`lib/selfcheck.py`）",
+                "command": cmd + " --verify",
+                "selfcheck": ["自检项与阈值见 `docs/maintenance.md` 与 `references/04`"]},
+        },
+        data={"birth": params.get("birth"), "config": params.get("config"),
+              "params": params, "aspects": aspects,
+              "classical": dignity_mod.summary(subject),
+              "validation": {"verify": ver_res}},
+        title=f"星盘报告 · {args.name}",
+        subtitle=f"本命盘（{args.date} {args.time}，{args.tz}）· astro-chart v{skill_version()}",
+        absent={"02": "只排本命盘，未生成流年天象（用 `scripts/forecast.py` 可生成）",
+                "03": "同上：本任务未包含次限",
+                "05": "同上：应期节点需要年份范围（用 `scripts/forecast.py`）"},
+        appendix=layers_mod.appendix_md(params=params, kind="chart",
+                                        version=skill_version()))
 
     # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就不改名（停在临时名上）
     chk = product_check.check_case_dir(outdir)

@@ -324,6 +324,35 @@ def collect() -> list[Check]:
                             "render_classical.py ↔ product_check.py",
                             title in rc_src and title in pc_src))
 
+    # ---- v1.3.0 分层交付：清单与键名的单一权威在 lib/layers.py，
+    #      产物闸门必须**导入**它而不是另写一份；README/SKILL 必须登记新产物。
+    layers_src = _read("scripts/lib/layers.py")
+    for decl, why in (
+        ("LAYERED_STEPS_FORECAST = STEP_ORDER", "分层：forecast 的 7 步清单"),
+        ('LAYERED_STEPS_CHART = ("01", "04", "06", "07")', "分层：chart 的 4 步清单"),
+        ('LAYERED_COMMON = (TOC_FILE, APPENDIX_FILE, DATA_FILE, HTML_FILE)', "分层：公共产物"),
+    ):
+        checks.append(_bool(f"分层 / {why}", decl, decl if decl in layers_src else None,
+                            "scripts/lib/layers.py", decl in layers_src))
+    for decl in ('OUTPUT_BLOCK_KEYS = ("本步：", "数据来源：", "已加载 references：", "门禁自检：")',
+                 'DATA_SCHEMA = SCHEMA',
+                 'SCHEMA = "astro-chart/data/1"'):
+        checks.append(_bool(f"分层 / 常量 {decl.split(' =')[0]}", decl,
+                            decl if decl in layers_src else None,
+                            "scripts/lib/layers.py", decl in layers_src))
+    pc_src2 = _read("scripts/lib/product_check.py")
+    checks.append(_bool("分层 / 产物闸门从 layers 导入清单（不另写一份）",
+                        "from lib.layers import", 
+                        "from lib.layers import" if "from lib.layers import" in pc_src2 else None,
+                        "lib/product_check.py", "from lib.layers import" in pc_src2))
+    for doc, rel in ((skill, "SKILL.md"), (readme, "README.md")):
+        for token in ("00-目录.md", "chart-data.json", "report.html"):
+            checks.append(_bool(f"分层 / {rel} 登记 {token}", "已登记",
+                                token if token in doc else None, rel, token in doc))
+    checks.append(_bool("分层 / SKILL.md 说明分步模板含四键", "【本节·输出】",
+                        "【本节·输出】" if "【本节·输出】" in skill else None,
+                        "SKILL.md 第 7 层", "【本节·输出】" in skill))
+
     return checks
 
 

@@ -111,6 +111,39 @@ def _events(y0: int = 2026) -> list[dict]:
              "流年星": "土星", "相位": "三合", "本命点": "太阳", "残余误差": 0.012}]
 
 
+def _layered(d: Path, *, kind: str, y0: int = 2026, y1: int = 2026) -> None:
+    """用**同一个 writer** 生成分层产物（v1.3.0 起产物闸门要求它齐全）。
+
+    刻意不手写这些文件：手写就会与生产格式漂移，测试也就失去意义。
+    """
+    from lib import layers
+
+    steps = {}
+    for key in (layers.LAYERED_STEPS_CHART if kind == "chart"
+                else layers.LAYERED_STEPS_FORECAST):
+        steps[key] = {
+            "body": [f"  {key} 的正文（测试桩）", "  列一      列二", "  ----      ----"],
+            "summary": f"第 {key} 步（测试桩）",
+            "command": "pytest 桩",
+            "data_source": "chart-data.json#/params",
+            "selfcheck": ["数据已过 verify.py（测试桩）"],
+        }
+    layers.write_layered(
+        d, kind=kind, version="test", command="pytest 桩", steps=steps,
+        data={"params": {"birth": {"date": "2000-04-22", "time": "21:18",
+                                   "timezone": "Asia/Shanghai", "city": "鄱阳",
+                                   "latitude": 29.0, "longitude": 116.7},
+                         "config": {"house_system": "Placidus", "zodiac_type": "Tropical"}},
+              "classical": {"house_rulers": [], "essential": [], "receptions": {},
+                            "is_diurnal": True},
+              "validation": {"verify": {"ok": True, "failed": []}}},
+        title="测试报告", subtitle="pytest 桩",
+        absent={"02": "测试桩未含", "03": "测试桩未含", "05": "测试桩未含"}
+        if kind == "chart" else None,
+        appendix=layers.appendix_md(params={"birth": {}, "config": {}}, kind=kind,
+                                    version="test"))
+
+
 def make_forecast_dir(root: Path, y0: int = 2026, y1: int = 2026,
                       degraded=None) -> Path:
     d = root / "case"
@@ -123,6 +156,7 @@ def make_forecast_dir(root: Path, y0: int = 2026, y1: int = 2026,
         encoding="utf-8-sig")
     (d / "_provenance.json").write_text(
         json.dumps(_prov(y0, y1, degraded), ensure_ascii=False), encoding="utf-8")
+    _layered(d, kind="forecast", y0=y0, y1=y1)
     if degraded:
         (d / "完整报告.txt").write_text(
             "⚠ 数据降级: Chiron（libephemeris-keplerian-fallback）\n" + _report_text(y0, y1),
@@ -249,6 +283,7 @@ def test_chart_dir_valid_and_truncated_report_fails(tmp_path):
                    "houses": {f"{i}宫": {} for i in range(1, 13)}}}), encoding="utf-8")
     (d / "张_report.txt").write_text(
         "\n".join(["x"] * 20 + _classical_chart_sections()), encoding="utf-8")
+    _layered(d, kind="chart")
     assert product_check.check_case_dir(d).ok
 
     (d / "张_report.txt").write_text("x\n", encoding="utf-8")
