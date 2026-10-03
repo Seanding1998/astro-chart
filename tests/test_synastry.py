@@ -26,17 +26,32 @@ from conftest import CHART_CMDS, SKILL_ROOT, run
 
 from lib import contexts
 
-W = Path(r"C:\Users\Cyrux\Documents\deepseek-harness\默认工作区") / "astro-out" / "数据"
-ME, YE = W / "本人_params.json", W / "叶_params.json"
+TESTS_DIR = Path(__file__).resolve().parent
 
 AXES = {"上升", "天顶"}
 
 
+PAIR_PATHS: dict[str, Path] = {}
+
+
 @pytest.fixture(scope="module")
-def pair():
-    if not (ME.exists() and YE.exists()):
-        pytest.skip("工作区参考数据不可用")
-    return contexts.load_chart(ME, "本人"), contexts.load_chart(YE, "叶")
+def pair(tmp_path_factory):
+    """用**现排的两张盘**（不是工作区里的历史产物）。
+
+    原先这里硬编码 `C:\\Users\\...\\默认工作区\\astro-out\\数据`，文件不在时
+    `pytest.skip` **静默跳过**——收集数照旧、实际没跑；换机器或清空工作区就悄悄失去覆盖
+    （终审建议 #2）。现在用 `chart.py` 现排进 tmp：无外部依赖、不可静默跳过、
+    且保证用的是当前代码 + se1 凯龙。
+    """
+    root = tmp_path_factory.mktemp("synastry_pair")
+    loaded = {}
+    for who in ("本人", "叶"):
+        out = root / who
+        r = run(["scripts/chart.py"] + CHART_CMDS[who] + ["--outdir", str(out)])
+        assert r.returncode == 0, r.stderr[-2000:]
+        PAIR_PATHS[who] = out / f"{who}_params.json"
+        loaded[who] = contexts.load_chart(PAIR_PATHS[who], who)
+    return loaded["本人"], loaded["叶"]
 
 
 def test_cross_aspect_count_is_95(pair):
@@ -106,9 +121,10 @@ def test_overlay_guard_fires_on_the_old_bug(pair):
         a, b, contexts.house_overlay(a, b)) is True
 
 
-def test_cli_outputs_and_counts(tmp_path):
+def test_cli_outputs_and_counts(tmp_path, pair):
     out = tmp_path / "合盘"
-    r = run(["scripts/synastry.py", "--a", str(ME), "--b", str(YE),
+    r = run(["scripts/synastry.py", "--a", str(PAIR_PATHS["本人"]),
+             "--b", str(PAIR_PATHS["叶"]),
              "--name-a", "本人", "--name-b", "叶", "--outdir", str(out)])
     assert r.returncode == 0, r.stderr[-2000:]
     assert "跨盘相位 95 条" in r.stdout
@@ -133,7 +149,7 @@ def test_same_chart_overlay_is_identity(pair):
 
     a, _ = pair
     ov = {r["点"]: r["落宫"] for r in contexts.house_overlay(a, a)}
-    p = json.loads(ME.read_text(encoding="utf-8"))["params"]["planets"]
+    p = json.loads(PAIR_PATHS["本人"].read_text(encoding="utf-8"))["params"]["planets"]
     for key, v in p.items():
         cn = contexts.KEY_CN[key]
         assert ov[cn] == HOUSE_NAME_TO_NUM[v["house"]], cn

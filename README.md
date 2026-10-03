@@ -3,7 +3,7 @@
 > 给一个出生时间与地点，算出本命盘、逐月流年天象、次限推运、合盘，产出一份**可交付的中文报告**。
 > 纯本地计算：不调 API、不注册账号；除首次下载星历表外不联网。
 
-当前版本：**v1.1.0**（版本权威是 `SKILL.md` frontmatter 的 `metadata.version`，本行由
+当前版本：**v1.1.1**（版本权威是 `SKILL.md` frontmatter 的 `metadata.version`，本行由
 `scripts/check_release_consistency.py` 机器校验）
 
 ---
@@ -105,9 +105,12 @@ venv\Scripts\python.exe scripts\case.py list                 # 列出任务，�
 
 ## 数据可信度（摘要）
 
-- 引擎：Kerykeion **6.0.2**（底层 libephemeris **3.2.1**）+ Swiss Ephemeris **2.10.03**。
+- 引擎：Kerykeion **6.0.2**（底层 libephemeris **3.2.1**）+ **pyswisseph 2.10.3.2**
+  （其内含的 Swiss Ephemeris 库自报版本为 2.10.03——两个号指同一件东西的不同层）。
   主行星与宫头已与 Swiss Ephemeris 独立交叉验证：**最大偏差 0.0065 角分**。
 - 主行星与宫头 ≤ 0.05 角分、凯龙 ≤ 0.5 角分；超出即 `verify.py` 退出码 1。
+  ⚠ 别拿 `verify.py` 验 `tests/baseline/` 里的 fixture——那是凯龙换 se1 之前的产物，
+  凯龙会按预期判 FAIL（−0.81′）；它用于验新排出来的盘。
 - 凯龙单独走瑞士星历表（`seas_18.se1`）：libephemeris 随包不含凯龙，会退化成
   Keplerian 近似，实测差 **0.56–3.59 角分**。
 - 星历覆盖 **1850–2150**；超出直接报错，不静默换数据源。
@@ -126,8 +129,8 @@ venv\Scripts\python.exe scripts\case.py list                 # 列出任务，�
   venv\Scripts\python.exe scripts\release_check.py
   ```
 
-  它依次跑：一致性检查 → 首检 → 快测（112 条，约 8–9 分钟）→ 慢测（29 条：输出中立性 +
-  分块一致性，约 12 分钟）→ 边界断言，全部通过才 exit 0。
+  它依次跑：一致性检查 → 首检 → 快测（112 条，实测约 11.6 分钟）→ 慢测（29 条：输出中立性 +
+  分块一致性，实测约 20.2 分钟）→ 边界断言，全部通过才 exit 0。
 - 上手改动前请先读 `SKILL.md` 的「改这个 skill 时」——那里有
   **「改了 X 必须同步 Y」矩阵**（唯一权威），本文件不复述以免两处漂移。
 
@@ -135,7 +138,7 @@ venv\Scripts\python.exe scripts\case.py list                 # 列出任务，�
 
 - [ ] `SKILL.md` frontmatter 的 `metadata.version` 已更新，且 `CHANGELOG.md` **顶部条目**同名
 - [ ] `README.md` 的「当前版本」已同步
-- [ ] `check_release_consistency.py` 通过（文档数字 ↔ 代码常量，当前 26 项）
+- [ ] `check_release_consistency.py` 通过（文档数字 ↔ 代码常量，当前 39 项）
 - [ ] `release_check.py` **全量**通过（含慢测：输出中立性 + 分块一致性）
 - [ ] 若本次**有意**改变输出：先在 `CHANGELOG` 写明「为什么可以变」，再重录 `tests/baseline/`
 - [ ] 冷装跑过一遍（删 venv → `python scripts/setup.py` → `preflight.py` exit 0）；改了依赖/星历时必须跑

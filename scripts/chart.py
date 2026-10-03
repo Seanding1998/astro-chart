@@ -176,14 +176,15 @@ def main() -> None:
     ap.add_argument("--step", type=int, default=10, metavar="MIN",
                     help="敏感性扫描步长（默认 10 分钟）")
     args = console.parse(ap)
+    # 输入校验放在首检**之前**：与 forecast.py 一致，坏参数一律给 INPUT(3)。
+    # （终审 N-N1：原先首检在前，环境没就绪时同一个「日期写错」会得到 2 ENV，契约不一致。）
+    y, mo, d = inputs.date_tuple(args.date)
+    h, mi = inputs.time_tuple(args.time)
 
     eph_mod.quiet(args.verbose)
     # 首检闸门：未过则 exit 2（除非 --allow-degraded）
     import preflight
     gate_degraded = preflight.gate(args.allow_degraded)
-
-    y, mo, d = inputs.date_tuple(args.date)
-    h, mi = inputs.time_tuple(args.time)
 
     subject = AstrologicalSubjectFactory.from_birth_data(
         name=args.name, year=y, month=mo, day=d, hour=h, minute=mi,

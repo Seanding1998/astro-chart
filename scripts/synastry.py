@@ -3,7 +3,7 @@
 
 用法:
   python scripts/synastry.py --a 本人_params.json --b 叶_params.json \
-      --name-a 本人 --name-b 叶 --outdir ./astro-out/合盘 [--chart]
+      --name-a 本人 --name-b 叶 --outdir "<任务文件夹>" [--chart]
 
 产出:
   合盘_跨盘相位.csv   p1/相位/p2/误差/运动（四轴作为独立点参与）
