@@ -8,14 +8,21 @@
 - **主星限（profection）**：年界 = 生日；从上升所在星座起算整宫；`(age mod 12) + 1` 宫；
   主星取该宫头星座的**古典庙主**。引擎 `ProfectionsFactory` 即此口径（实测 28 岁 →
   第 5 宫处女 → 水星）。
-- **月限（月主星）**：引擎不输出月级，本层自行推算 = 年宫起，每月推进一宫（生日为中点）。
-  ⚠ 口径待 R4 调研核对（希腊化与中世纪的起算差一天/一宫之说）；本函数把口径写在上方注释里，
-  改口径要同步文档与测试。
+- **月限（月主星）**：引擎只给年级，本层自算。口径（R4 调研定案，双源一致）：
+  整宫推进、**生日 = 起点**（第 1 个月与年宫同宫）、每月长 = **年 ÷ 12 等分**（不是太阴月，
+  也不是日历月）。起算点「起点派」为现代主流（Augurine 明确 "first month (birthday through
+  one month later)"；Moira 源码 `month_index=0` = 年宫）；「中点派」为异说，保留为异说。
+  ⚠ 古典一手（Valens「月光距离」法）**未取得原文**，本层不实现。
 - **法达（firdaria）**：引擎 `FirdariaFactory`。日生盘顺序 太阳10→金星8→水星13→月亮9→
-  土星11→木星12→火星7→北交3→南交2（一轮 75 年），每段含 7 个子周期；夜生盘顺序不同。
+  土星11→木星12→火星7→北交3→南交2（一轮 75 年）。
+  **本 skill 采用阿布·马谢尔版**（交点排在七星之后 = 70–75 岁），与引擎一致；
+  Bonatti 变体（夜生盘把交点插在火星之后）**不采用**，只在文档里注明存在这一分歧。
+  **交点段不分子周期**（阿布·马谢尔：交点无庙宫，不参与行星轮值）——引擎实测交点段
+  `sub_periods` 为空，与本口径一致。
 - **太阳弧（solar arc）**：引擎 `SolarArcFactory`。**实测用的是「真实太阳弧」**
-  （弧值/年龄 ≈ 1.005–1.009，10 岁 10.0658°、40 岁 40.2646°），**不是** 1°/年、
-  **也不是** Naibod 0.9856°/年 —— 报告与文档里必须声明用的是这一套。
+  （弧值/年龄 ≈ 1.005–1.009；10 岁 10.0658°、40 岁 40.2646°），**不是** 1°/年、
+  **也不是** Naibod（0.98564733°/年）——报告与文档里必须声明用的是哪一套。
+  度量空间是**黄经**；传统主限另有**赤经（RA）**度量（Makransky），那是另一套口径。
   引擎已给出 `directed_to_natal_aspects`（方向点 ↔ 本命点，含 orb）。
 - **黄道释放（ZR）**：引擎 `ZodiacalReleasingFactory`，默认福点、2 层。
 - **主限（primary directions）**：引擎 `PrimaryDirectionsFactory`，`rate_key='ptolemy'`
@@ -78,11 +85,15 @@ def profection(subject, when: str | date | datetime, *, years_before: int = 0,
     return out
 
 
-def month_lord(subject, when: str | date | datetime) -> dict:
-    """月限主星（本层自算，见模块 docstring 的口径说明）。
+def month_lord(subject, when: str | date | datetime, *,
+               policy: str = "equal_twelfths") -> dict:
+    """月限主星（本层自算；引擎只有年级）。
 
-    做法：年界起算，12 个月各占一宫——出生月为第 1 宫（即年宫），此后每月推进一宫。
-    返回月序、该月所在宫、星座与古典庙主。
+    口径（R4 调研定案）：
+    - 整宫推进：从**年宫**起，每月推 1 宫。
+    - **生日 = 起点**：生日当天到「一个月后」为第 1 个月，与年宫同宫。
+    - 每月长 = **年 ÷ 12 等分**（`policy="equal_twelfths"`，默认，调研双源一致）；
+      另留 `policy="calendar_month"` 作为对照（按日历月，规则不同，不推荐）。
     """
     from kerykeion.dignities.rulers import get_domicile_ruler
 
@@ -90,21 +101,42 @@ def month_lord(subject, when: str | date | datetime) -> dict:
 
     birth = date.fromisoformat(str(subject.iso_formatted_local_datetime)[:10])
     w = date.fromisoformat(_iso(when))
-    months = (w.year - birth.year) * 12 + (w.month - birth.month)
-    if (w.day, 0) < (birth.day, 0):      # 未过本月生日 → 仍算上一月
-        months -= 1
-    months = max(0, months)
-    year_house = (_age_at(str(subject.iso_formatted_local_datetime), when) % 12) + 1
-    house = ((year_house - 1) + months) % 12 + 1
+
+    def _anniversary(year: int) -> date:
+        try:
+            return birth.replace(year=year)
+        except ValueError:                      # 2/29 出生者在平年
+            return date(year, 3, 1)
+
+    if policy == "calendar_month":
+        months = (w.year - birth.year) * 12 + (w.month - birth.month)
+        if w.day < birth.day:
+            months -= 1
+        month_index = max(0, months) % 12
+        policy_note = "日历月推进（对照口径，不推荐）"
+    else:
+        anniv = _anniversary(w.year)
+        if w < anniv:
+            anniv = _anniversary(w.year - 1)
+        year_days = (_anniversary(anniv.year + 1) - anniv).days
+        offset = (w - anniv).days
+        month_index = min(11, int(offset / (year_days / 12.0)))
+        policy_note = "年 ÷ 12 等分，生日为起点（R4 调研定案）"
+
+    age = _age_at(str(subject.iso_formatted_local_datetime), when)
+    year_house = (age % 12) + 1
+    house = ((year_house - 1) + month_index) % 12 + 1
     sign = str(getattr(subject, CUSP_KEYS[house - 1]).sign)
     lord = get_domicile_ruler(sign)
     return {
-        "month_index": months % 12 + 1,
+        "month_index": month_index + 1,          # 对外用 1 起（第 1 个月 = 年宫）
+        "month_index0": month_index,             # 与调研/Moira 的 0 起对齐，便于对表
         "house": house,
         "sign_cn": SIGN_CN.get(sign, sign),
         "lord": lord,
         "lord_cn": cn(lord),
-        "note": "月限起算口径见 lib/timing.py docstring（生日为年界）",
+        "policy": policy,
+        "note": policy_note,
     }
 
 
@@ -154,11 +186,55 @@ def solar_arc(subject, year: int, *, orb: float = 1.0) -> dict:
     contacts.sort(key=lambda x: x["orb"])
     return {"year": year, "arc": round(float(d["solar_arc"]), 4),
             "arc_per_year": round(float(d["solar_arc"]) / max(1, year - _birth_year(subject)), 4),
-            "orb_limit": orb, "contacts": contacts, "method": "真实太阳弧"}
+            "orb_limit": orb, "contacts": contacts,
+            "method": "真实太阳弧", "method_key": SOLAR_ARC_METHOD,
+            "measured_space": "黄经"}
 
 
 def _birth_year(subject) -> int:
     return int(str(subject.iso_formatted_local_datetime)[:4])
+
+
+#: Naibod 率：太阳日均运动（360/365.2422）。数值与出处见 R4 调研（Moira 源码 / Makransky）。
+#: 本 skill **不用**它算太阳弧，只作对照与校验。
+NAIBOD_PER_YEAR = 0.98564733
+
+#: 本 skill 采用的太阳弧口径：真实太阳弧，度量空间 = 黄经。
+#: （传统主限另有赤经 RA 度量；1°/年 与 Naibod 是另两种算法，我们不用。）
+SOLAR_ARC_METHOD = "true_solar_arc_longitude"
+
+#: 法达交点段版本：本 skill 采用阿布·马谢尔版（交点排在七星之后 = 70–75 岁），与引擎一致。
+#: Bonatti 变体（夜生盘交点插在火星后）不采用，只在文档里注明分歧。
+FIRDARIA_NODE_POLICY = "abu_mashar"
+
+
+def solar_arc_variants(subject, year: int) -> dict:
+    """三种太阳弧算法并列，用于**校验**引擎并说明口径。
+
+    - `engine`：引擎给的弧值（应为真实太阳弧）
+    - `true_from_progressed_sun`：本层独立复算 = 次限太阳黄经 − 本命太阳黄经
+      （次限 = 一天折一年；取与引擎相同的目标时刻，两者应一致——一致即证明引擎确实
+      用的是真实太阳弧，而不是我们采信它的自述）
+    - `one_degree_per_year` / `naibod`：另两种算法，**本 skill 不采用**，仅作对照
+    """
+    from kerykeion.secondary_progressions import SecondaryProgressionFactory
+
+    target = f"{year}-01-01T00:00:00Z"
+    engine_arc = solar_arc(subject, year)["arc"]
+    prog = SecondaryProgressionFactory.compute(subject, target_iso_utc_datetime=target)
+    true_arc = float(prog.sun.abs_pos) - float(subject.sun.abs_pos)
+    age = _age_at(str(subject.iso_formatted_local_datetime), f"{year}-01-01")
+    return {
+        "year": year,
+        "age": age,
+        "engine": engine_arc,
+        "true_from_progressed_sun": round(true_arc, 4),
+        "one_degree_per_year": round(float(age), 4),
+        "naibod": round(NAIBOD_PER_YEAR * age, 4),
+        "engine_matches_true": abs(engine_arc - true_arc) < 0.01,
+        "method": SOLAR_ARC_METHOD,
+        "measured_space": "黄经",
+    }
 
 
 def zodiacal_releasing(subject, when: str | date | datetime, *, lot: str = "fortune",

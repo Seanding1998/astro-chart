@@ -39,21 +39,27 @@ def test_profection_year_bounds_are_birthday(ben):
     assert p["year_start"] == "2026-01-29" and p["year_end"] == "2027-01-29"
 
 
-def test_month_lord_advances_one_house_per_month(ben):
-    """月限：生日当天 = 年宫；满一个月（2026-03-01）进一宫；再满一月（2026-04-01）再进一宫。
+def test_month_lord_uses_equal_twelfths_from_birthday(ben):
+    """月限口径（R4 调研定案）：生日为起点、整宫推进、**年 ÷ 12 等分**。
 
-    注意 2026-01-29 之后「一个月」的界是 2026-03-01（2 月没有 29 日），所以 02-28 仍属第 1 个月。
+    生日 1990-01-20 → 2026 年界 2026-01-29 起：offset 0/31/62/92 天分别落在
+    第 1/2/3/4 个月（每月长 ≈ 30.4 天），宫位逐年宫顺推。
     """
     year_house = timing.profection(ben.subject, "2026-06-01")["house"]
-    first = timing.month_lord(ben.subject, "2026-01-29")
-    feb = timing.month_lord(ben.subject, "2026-02-28")
-    mar = timing.month_lord(ben.subject, "2026-03-01")
-    apr = timing.month_lord(ben.subject, "2026-04-01")
-    assert first["house"] == year_house, "生日当天月限必须等于年宫"
-    assert feb["house"] == year_house, "未满一个月仍属第一宫"
-    assert mar["house"] == year_house % 12 + 1
-    assert apr["house"] == (year_house + 1) % 12 + 1
-    assert first["month_index"] == 1 and mar["month_index"] == 2
+    cases = [("2026-01-29", 1, year_house), ("2026-02-28", 1, year_house),
+             ("2026-03-01", 2, year_house % 12 + 1),
+             ("2026-04-01", 3, (year_house + 1) % 12 + 1)]
+    for day, idx, house in cases:
+        m = timing.month_lord(ben.subject, day)
+        assert m["month_index"] == idx, (day, m)
+        assert m["house"] == house, (day, m)
+        assert m["policy"] == "equal_twelfths"
+    assert timing.month_lord(ben.subject, "2026-01-29")["month_index0"] == 0  # 与 Moira 对表
+
+
+def test_month_lord_calendar_policy_is_available_as_contrast(ben):
+    m = timing.month_lord(ben.subject, "2026-06-01", policy="calendar_month")
+    assert m["policy"] == "calendar_month" and m["house"] in range(1, 13)
 
 
 # ── 法达 ─────────────────────────────────────────────────────────
@@ -75,6 +81,39 @@ def test_firdaria_current_period(ben):
     assert f["major_lord"] == "Mercury" and f["major_cn"] == "水星"   # 18–31 岁
     assert f["major_start"] <= "2026-06-01" < f["major_end"]
     assert f["sub_lord"] and f["sub_start"] <= "2026-06-01" < f["sub_end"]
+
+
+def test_solar_arc_engine_is_true_solar_arc(ben):
+    """独立复算：真实太阳弧 = 次限太阳黄经 − 本命太阳黄经；必须与引擎弧值吻合。
+
+    这一条是**对引擎口径的证明**，不是采信它的自述：若引擎其实用 1°/年 或 Naibod，
+    这里会差 0.2°–0.7°（远超 0.01° 容差）。
+    """
+    v = timing.solar_arc_variants(ben.subject, 2026)
+    assert v["engine_matches_true"] is True, v
+    assert abs(v["engine"] - v["true_from_progressed_sun"]) < 0.01, v
+    # 另两种算法确实不同（否则这条测试没有鉴别力）
+    assert abs(v["engine"] - v["one_degree_per_year"]) > 0.05, v
+    assert abs(v["engine"] - v["naibod"]) > 0.2, v
+    assert v["method"] == "true_solar_arc_longitude" and v["measured_space"] == "黄经"
+
+
+def test_declared_policies_are_explicit(ben):
+    """口径不许藏在代码里：法达交点版本、太阳弧方法都要有可断言的常量。"""
+    assert timing.FIRDARIA_NODE_POLICY == "abu_mashar"
+    assert timing.SOLAR_ARC_METHOD == "true_solar_arc_longitude"
+    assert abs(timing.NAIBOD_PER_YEAR - 0.98564733) < 1e-8
+
+
+def test_firdaria_node_periods_have_no_sub_periods(ben):
+    """阿布·马谢尔口径：交点段不分子周期（交点无庙宫，不参与行星轮值）。"""
+    from kerykeion.firdaria import FirdariaFactory
+
+    m = FirdariaFactory.from_subject(ben.subject).model_dump()
+    nodes = [p for p in m["periods"] if "Node" in p["lord"]]
+    assert nodes, "应有交点段"
+    assert all(p["sub_periods"] == [] for p in nodes)
+    assert [(p["lord"], p["years"]) for p in nodes][:2] == [("North_Node", 3), ("South_Node", 2)]
 
 
 # ── 太阳弧 ───────────────────────────────────────────────────────
