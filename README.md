@@ -99,7 +99,7 @@ venv\Scripts\python.exe scripts\case.py list                 # 列出任务，�
 | `流年相位_日月水金细相位.csv` | 上面那张表的太阳/水星/金星子集（约 780 条） |
 | `本命盘.svg` | 星盘图 |
 | `_provenance.json` | 生成参数块：出生数据、宫位制/黄道、引擎版本、凯龙数据源、分块参数、是否降级、许可证 |
-| `_params.json` | 机器可读完整参数（可用于 `verify.py` 与合盘）；`chart.py` 还会多出 `_context.xml`（喂 LLM 的事实性 XML）与 `_llm_report.txt`（引擎自带报告） |
+| `_params.json` | **本命**的机器可读完整参数（可用于 `verify.py` 与合盘）；`chart.py` 还会多出 `_context.xml`（喂 LLM 的事实性 XML）与 `_llm_report.txt`（引擎自带报告）。⚠ **`forecast.py` 只在降级时**写一个只含 `{"degraded": ...}` 的 `_params.json`，它**不是**完整参数、也**不能**喂 `verify.py` |
 
 ---
 
@@ -126,9 +126,8 @@ venv\Scripts\python.exe scripts\case.py list                 # 列出任务，�
   venv\Scripts\python.exe scripts\release_check.py
   ```
 
-  它依次跑：一致性检查 → 首检 → 快测（约 8–9 分钟）→ 慢测（输出中立性 + 分块一致性，约 12 分钟）
-  → 边界断言，全部通过才 exit 0。
-  → 边界断言 → 一致性检查，全部通过才 exit 0。
+  它依次跑：一致性检查 → 首检 → 快测（112 条，约 8–9 分钟）→ 慢测（29 条：输出中立性 +
+  分块一致性，约 12 分钟）→ 边界断言，全部通过才 exit 0。
 - 上手改动前请先读 `SKILL.md` 的「改这个 skill 时」——那里有
   **「改了 X 必须同步 Y」矩阵**（唯一权威），本文件不复述以免两处漂移。
 

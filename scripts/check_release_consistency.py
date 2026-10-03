@@ -235,6 +235,28 @@ def collect() -> list[Check]:
                           meaning if meaning in skill else None,
                           "SKILL.md 非 0 退出码处置表"))
 
+    # ---- 产物清单：这两个产物最容易被漏写（终审 N6）
+    for token, where in (("_llm_report.txt", "chart.py 的第 5 个产物"),
+                         ("流年相位_日月水金细相位.csv", "forecast 的细相位 CSV")):
+        checks.append(_bool(f"产物清单 / SKILL.md 写明 {token}", token,
+                            token if token in skill else None,
+                            f"SKILL.md 第 3 层（{where}）", token in skill))
+
+    # ---- 本命相位实测最大 orb：文档里的三个数字必须与基线 fixture 一致
+    import json as _json
+    for who in ("本人", "叶", "张"):
+        p = SKILL_ROOT / "tests" / "baseline" / "charts" / who / f"{who}_params.json"
+        try:
+            asp = _json.loads(p.read_text(encoding="utf-8"))["aspects"]
+            mx = f"{max(a['orb'] for a in asp):.2f}"
+        except (OSError, ValueError, KeyError, TypeError):
+            mx = None
+        checks.append(_bool(
+            f"口径 / {who} 的最大 orb {mx}° 出现在 SKILL.md",
+            mx, mx if mx and mx in skill else None,
+            f"SKILL.md 口径总表 ↔ tests/baseline/charts/{who}",
+            bool(mx) and mx in skill))
+
     return checks
 
 

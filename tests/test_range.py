@@ -112,12 +112,18 @@ def test_stderr_is_quiet(tmp_path):
     assert len(res["stderr"].encode("utf-8")) < 2048, res["stderr"][:500]
 
 
-def test_bad_date_traceback_visible(tmp_path):
-    """B4 的反面：把 stderr 压掉不等于把错误也压掉。"""
+def test_bad_date_is_input_with_human_message(tmp_path):
+    """B4 的反面：把 stderr 压掉不等于把错误也压掉。
+
+    ⚠ 行为在 v1.1.0 变过：以前坏日期直接甩 `ValueError` traceback、退出码 1——那是**错的**，
+    1 的含义是「算出来了但数据/自检没过」，会让 agent 去查数据。现在调用方输入错误一律
+    `INPUT(3)` 并且只给人话（见 lib/inputs.py 与 tests/test_exit_codes.py）。
+    """
+    from lib import exitcodes
     r = run(["scripts/forecast.py", "--name", "X", "--date", "abc",
              "--time", "12:07", "--lat", "29.9", "--lng", "116.5",
              "--tz", "Asia/Shanghai", "--start-year", "2026",
              "--end-year", "2026", "--outdir", str(tmp_path / "bad")])
-    assert r.returncode != 0
-    assert "Traceback" in r.stderr
-    assert "ValueError" in r.stderr
+    assert r.returncode == exitcodes.INPUT
+    assert "Traceback" not in r.stderr
+    assert "YYYY-MM-DD" in r.stderr

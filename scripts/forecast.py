@@ -555,7 +555,8 @@ def main() -> None:
         print(f"任务文件夹已改名: {outdir.name}")
 
     print(f"\n产出 → {outdir.resolve()}")
-    print("  完整报告.txt / 流年相位.csv / 流年相位.json / 本命盘.svg")
+    print("  完整报告.txt / 流年相位.csv / 流年相位.json / "
+          "流年相位_日月水金细相位.csv / 本命盘.svg / _provenance.json")
 
 
 if __name__ == "__main__":

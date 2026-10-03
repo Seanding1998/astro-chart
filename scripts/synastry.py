@@ -123,6 +123,11 @@ def main() -> int:
         except Exception as exc:                 # 画图失败不影响 CSV/报告
             print(f"  双轮盘生成失败（不影响其它产出）: {exc}", file=sys.stderr)
 
+        # 但 `--chart` 是用户**显式要的**产物：缺了就不算交付（终审 N4）
+        if not list(outdir.glob("*双轮盘*.svg")):
+            print("你显式要了 --chart，但双轮盘 SVG 没生成出来 → 判不交付", file=sys.stderr)
+            return exitcodes.FAIL
+
     # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就不改名（停在临时名上）
     chk = product_check.check_case_dir(outdir)
     if not chk.ok:
