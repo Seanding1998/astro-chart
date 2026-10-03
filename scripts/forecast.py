@@ -28,6 +28,7 @@ from lib import ephemeris as eph_mod  # noqa: E402  (见下方 quiet/分块)
 from lib import report as report_mod  # noqa: E402
 from lib.engine import house_of as lib_house_of  # noqa: E402
 from lib import case_dir  # noqa: E402  —— ⑦ 任务目录协议
+from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门
 
 from kerykeion import (
     AstrologicalSubjectFactory,
@@ -42,10 +43,8 @@ from kerykeion import (
 
 CST = timezone(timedelta(hours=8))
 
-# 流年 CSV/JSON 的列（**唯一权威**）。SKILL.md 与 README 里的列说明必须与它一致，
-# scripts/check_release_consistency.py 会核对；改这里有测试会立刻报错。
-# 注意：这张表**没有**本命宫位、逆行、入相/出相——解读时不许假设它们存在。
-EVENT_COLUMNS = ["北京时间", "年", "月", "流年星", "相位", "本命点", "残余误差"]
+# 流年 CSV/JSON 的列：唯一权威在 lib/forecast_consts.py（产物闸门也要读它）。
+from lib.forecast_consts import EVENT_COLUMNS  # noqa: E402
 
 SIGN_CN = {
     "Ari": "白羊", "Tau": "金牛", "Gem": "双子", "Can": "巨蟹",
@@ -545,6 +544,16 @@ def main() -> None:
             output_path=str(outdir), filename=f"{args.name}_本命盘")
     except Exception as exc:                      # 画图失败不影响文字报告
         print(f"  星盘图生成失败（不影响报告）: {exc}")
+
+    # ⑧ 产物完整性闸门（对应 liuyao 的 --validate）：报告与产物都写完了才查。
+    #    不通过就**不改名**——任务会停在临时名上，一眼看出这次没交付。
+    chk = product_check.check_case_dir(outdir)
+    if not chk.ok:
+        print("\n" + product_check.render(chk))
+        print("\n产物检查未通过：**不交付**。"
+              + ("任务文件夹保持临时名。" if auto_case else "请修完再重跑。"))
+        sys.exit(exitcodes.FAIL)
+    print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
 
     if auto_case:
         # 最后一步：信息齐了、报告也生成完了，才改文件夹名

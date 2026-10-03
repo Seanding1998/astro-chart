@@ -26,6 +26,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 from lib import case_dir                        # noqa: E402  ⑦ 任务目录协议
+from lib import exitcodes, product_check        # noqa: E402  ⑧ 产物闸门
 from lib import contexts                        # noqa: E402
 from lib import ephemeris as em                 # noqa: E402
 from lib.report import write_csv                # noqa: E402
@@ -121,6 +122,16 @@ def main() -> int:
                 output_path=str(outdir), filename="合盘_双轮盘")
         except Exception as exc:                 # 画图失败不影响 CSV/报告
             print(f"  双轮盘生成失败（不影响其它产出）: {exc}", file=sys.stderr)
+
+    # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就不改名（停在临时名上）
+    chk = product_check.check_case_dir(outdir)
+    if not chk.ok:
+        print("\n" + product_check.render(chk), file=sys.stderr)
+        print("\n产物检查未通过：**不交付**。"
+              + ("任务文件夹保持临时名。" if auto_case else "请修完再重跑。"),
+              file=sys.stderr)
+        return exitcodes.FAIL
+    print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
 
     if auto_case:
         outdir = case_dir.finalize_case(

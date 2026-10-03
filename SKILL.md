@@ -93,7 +93,9 @@ metadata:
   └───────────────────────────┬────────────────────────────────────┘
                               ▼
   ┌─ 第 7 层 · 交付 ─────────────────────────────────────────────┐
-  │  报告写进任务文件夹 → **最后**把文件夹改成终名                   │
+  │  产物完整性闸门 product_check（文件齐全/结构完整/无占位/留痕自洽）│
+  │  不过 → **不改名、不交付**，任务停在临时名上                      │
+  │  过了 → 报告留在任务文件夹 → **最后**把文件夹改成终名             │
   │  ~/Desktop/26.10.03-张三-流年2026-2028/                         │
   └────────────────────────────────────────────────────────────────┘
 ```
@@ -168,6 +170,10 @@ cd ~/.agents/skills/astro-chart && python scripts/setup.py
    （报告抬头 / `_params.json` / `_provenance.json`）。 防错目的：看起来正常但其实不准。
 10. **不许把解读说成命定；高危话题一律转介**。
     防错目的：恐吓用户、越界替人做医疗/法律/财务决定。
+11. **产物不完整不得交付**：排盘脚本跑完必须过 `product_check`（文件齐全 / 结构完整 /
+    无占位文本 / 降级三处留痕自洽）。不过就**不改名**——任务停在临时名上，一眼看出没交付。
+    防错目的：空报告、截断报告、`待补充` 这类半成品拿到终名、混进成品目录。
+    （⑧ 从用户既有脚本移植：它把这件事做成运行时 `--validate`，我们做成改名门禁。）
 
 ## 第 1 层 · 交互协议（⑤）
 
@@ -334,7 +340,7 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 |---|---|---|---|
 | 本命 `_report.txt` / `_params.json` 的 `aspects` | 五种主相位（合/冲/刑/三合/六合），**无半合/梅花** | 引擎默认；实测三盘最大 orb **7.06–7.09°**（脚本未显式覆盖） | Kerykeion `ChartDataFactory` |
 | 流年 `流年相位.csv` / `.json` | 引擎默认系 | 引擎按 5–6° 扫描，但**只输出残余误差 < 0.05° 的精准成相**——这里没有「在运区间」，也不能凭它判断某主题持续多久 | `forecast.py` + 引擎 |
-| 次限段（`完整报告.txt`） | 报告写明「误差 3° 内」 | **由引擎决定**（`SecondaryProgressionFactory`）；报告照抄引擎上限，实测全部相位 ≤ 3.0°。次限文献主流用 1–1.5°，见 `references/04-次限.md` | 引擎 + `forecast.py` |
+| 次限段（`完整报告.txt`） | 五种主相位（引擎的 `PTOLEMAIC_ASPECTS`），**无半六合/梅花** | **引擎默认 `aspect_orb=3.0`**（`compute_full()` 没传 `aspect_orb`）；报告里「误差 3° 内」就是它。次限文献主流用 1–1.5° → 解读时必须重新筛选（见 `references/04-次限.md`） | 引擎 + `forecast.py` |
 | 合盘 `合盘_跨盘相位.csv` | 主相位 + 半六合 30° + 梅花 150° | **日月 8°、其余 6°** | `lib/contexts.py` |
 | 敏感性扫描输出 | 主相位 | 日月 8°、其余 6° | `lib/sensitivity.py` |
 
@@ -352,6 +358,10 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 - **合盘「运动」列只对行星行有效**：四轴行是 `—`（占位速度算出来的是假值）；行星行也只是
   一阶近似，不能当事件时间表用。原始 CSV 也不是优先级列表——实测 76–95 条里 orb ≤ 1°
   只有 8–16 条，解读前必须先分档（见 `references/05-合盘.md`）。
+- **次限每年只有一个切片**：`compute_full(natal, target_year=Y)` 是按该年 1 月 1 日 00:00 UTC
+  推一个点，一年内没有采样；而且只输出「次限 → 本命」单向相位，没有次限月相/换座/停滞事件。
+  所以「次限月亮换座」（窗口约 2 个月）这类判读**做不了**；报告里的「◆ 月相」是**流年**
+  逐月月相，不要当次限月相引用（见 `references/api-notes.md`）。
 
 ## 第 4 层 · 数据可信门禁
 
@@ -426,6 +436,31 @@ venv/Scripts/python.exe scripts/verify.py <params.json>     # 或 --all <目录>
 
 - **不过怎么办**：回退到对应层修正（缺知识回第 5 层、数据不对回第 4 层），**修正必须
   落盘到任务文件夹**，并把「未通过项 + 修正内容」如实写进报告，不许掩盖。
+
+## 第 7 层 · 交付（产物完整性闸门）
+
+脚本自己会在报告写完后跑闸门，不通过就以退出码 1 结束并且**不改名**。手工复核或想单独
+查一个目录时：
+
+```bash
+PY=venv/Scripts/python.exe
+$PY scripts/product_check.py "<任务文件夹>"          # 0 通过 / 1 不通过 / 3 路径错
+$PY scripts/product_check.py --list                 # 列出桌面任务文件夹与状态
+```
+
+它只做**结构性**检查（对齐 ⑧ 从用户既有脚本移植的 `--validate` 思路）：
+
+| 查什么 | 判据 |
+|---|---|
+| 文件齐全 | `完整报告.txt` / `流年相位.csv` / `流年相位.json` / `_provenance.json` 都在且非空（SVG 缺失只警告） |
+| 结构完整 | 本命段三个小节 + 流年段标题 + **月份小节数 = 12 × 年数** + **次限切片数 = 年数**，且每个月小节都有实质内容（防「有标题没内容」的截断） |
+| 无占位文本 | `None` / `nan` / `待补充` / `TODO` 一律不合格（第三方 `_llm_report.txt` 不扫） |
+| 留痕自洽 | `degraded` 在报告抬头 / `_params.json` / `_provenance.json` 三处**同真同假** |
+| 事件有效 | CSV 表头 = `EVENT_COLUMNS`；残余误差 < 0.05°；年份在区间内；流年星/相位/本命点非空 |
+| 合盘 | 表头固定；**四轴行的「运动」必须是 `—`**；叠宫落宫在 1–12 |
+
+> 它**不判断结论对不对**——那是 `verify.py`（两引擎偏差）与逐字节基线的职责。
+> 设计上宁可漏报也不误报：误报的代价是「正常任务永远拿不到终名」（它被挂成改名门禁）。
 
 ## 出生时间不确定时
 
@@ -517,6 +552,8 @@ venv/Scripts/python.exe scripts/release_check.py      # 发布前就这一条
 | `scripts/` 的 CLI 或产出文件名 | 本文件第 3 层命令段、`README.md` 产出表、`tests/_capture_baseline.py` | `release_check.py` |
 | 首检步骤 / 依赖清单 | `scripts/setup.py`、`requirements.txt`、`references/troubleshooting.md`、`README.md` 快速开始 | 冷装重跑一遍 |
 | 任务目录命名规则 | `lib/case_dir.py` 常量、本文件第 2 层示例、`tests/test_case_dir.py` | `check_release_consistency.py` + 单测 |
+| 流年 CSV 的列 | `lib/forecast_consts.py`（唯一权威）、本文件口径总表、`README.md` 产出表 | `check_release_consistency.py` + `test_product_check.py` |
+| 产物闸门判据（该查什么） | `lib/product_check.py`、`scripts/product_check.py`、第 7 层表格 | `test_product_check.py`（正例必须仍通过） |
 | **有意的输出变化**（凯龙之外的） | 重录 `tests/baseline/`（`python tests/_capture_baseline.py`），并在 `CHANGELOG` 写明「为什么可以变」 | 人工复核 diff 后再提交 |
 
 > 最后一行是重点：基线**不许随手重录**。重录前必须在 CHANGELOG 里写清楚变化原因，否则

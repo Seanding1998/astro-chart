@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402
 from lib import case_dir  # noqa: E402  —— ⑦ 任务目录协议
+from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门
 from lib.report import (  # noqa: E402  —— 中文字典与宽度对齐统一在 lib/report.py
     ASPECT_CN, HOUSE_CN, HOUSE_LABEL_CN, MOVEMENT_CN, POINT_CN, SIGN_CN, pad, w,
 )
@@ -259,6 +260,15 @@ def main() -> None:
             print("\n" + selfcheck.render(res))
         if not res["ok"]:
             sys.exit(1)
+
+    # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就不改名（停在临时名上）
+    chk = product_check.check_case_dir(outdir)
+    if not chk.ok:
+        print("\n" + product_check.render(chk))
+        print("\n产物检查未通过：**不交付**。"
+              + ("任务文件夹保持临时名。" if auto_case else "请修完再重跑。"))
+        sys.exit(exitcodes.FAIL)
+    print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
 
     if auto_case:
         purpose = "本命盘"

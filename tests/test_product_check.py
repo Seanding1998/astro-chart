@@ -1,0 +1,286 @@
+"""产物完整性闸门（⑧）：交付前拦「空/截断/占位/降级没留痕」。
+
+为什么值得单独一组测试：这道闸门被挂成了**改名门禁**——`forecast.py` 自动任务目录模式下
+不通过就不把文件夹改成终名。所以它**误报**的代价是「正常任务永远拿不到终名」，
+**漏报**的代价是「半成品当成品交付」。两侧都贵，判据必须被试过。
+
+这里用**合成产物**（tmp_path）测两侧边界；真实产物的通过性由另一条集成测试守。
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from conftest import run                      # noqa: E402
+
+from lib import contexts, product_check      # noqa: E402
+from lib.forecast_consts import EVENT_COLUMNS  # noqa: E402
+
+MONTHS = 12
+
+
+def _report_text(y0: int = 2026, y1: int = 2026) -> str:
+    L = ["=" * 72, "本命盘", "=" * 72,
+         "【行星与虚点】", "  太阳 摩羯 08.4°", "  月亮 双鱼 21.5°", "",
+         "【宫位 / 四轴】", "  上升 巨蟹 12.0°", "  天顶 双鱼 20.1°", "",
+         "【本命相位】", "  太阳 合 土星 误差 0.39°", "",
+         "=" * 72, f"逐 月 天 象  ({y0} - {y1})", "=" * 72]
+    for y in range(y0, y1 + 1):
+        for m in range(1, MONTHS + 1):
+            L += [f"【{y} 年 {m} 月】",
+                  "◆ 月相（看该月主题落在哪个生活领域）:",
+                  "  新月 01-18 双鱼 28.3°  落本命第9宫",
+                  "◆ 慢行星过运（长期主题）:",
+                  "  2026-01-02 流年土星 三合 本命太阳 误差 0.01°",
+                  "◆ 火星过运（当月触发）:", "  （无）", ""]
+    for y in range(y0, y1 + 1):
+        L += [f"【{y} 年次限盘】 （对应出生后第 {y - 1999} 天 = 1999-03-13）",
+              "◆ 次限与本命的关键相位（误差 3° 内，按紧密程度排序）:",
+              "     次限太阳    合    本命月亮       误差 0.13°", ""]
+    return "\n".join(L)
+
+
+def _prov(y0: int = 2026, y1: int = 2026, degraded=None) -> dict:
+    return {
+        "generated_at": "2026-10-03T04:44:32+00:00",
+        "birth": {"date": "2000-04-22", "time": "21:18"},
+        "config": {"zodiac_type": "Tropical", "house_system": "Placidus",
+                   "start_year": y0, "end_year": y1,
+                   "transit_points": ["Sun", "Saturn"], "event_count": 2,
+                   "chunking": {"block_years": 3, "block_days": 1200, "pad_days": 1}},
+        "engines": {"kerykeion": "6.0.2", "libephemeris": "3.2.1",
+                    "pyswisseph": "2.10.3.2", "python": "3.14.4"},
+        "chiron_source": "se1 (seas_18.se1)",
+        "degraded": degraded,
+        "license": {"skill": "AGPL-3.0", "license_file": "LICENSE"},
+    }
+
+
+def _events(y0: int = 2026) -> list[dict]:
+    return [{"北京时间": f"{y0}-01-02 10:19", "年": y0, "月": 1,
+             "流年星": "土星", "相位": "三合", "本命点": "太阳", "残余误差": 0.012}]
+
+
+def make_forecast_dir(root: Path, y0: int = 2026, y1: int = 2026,
+                      degraded=None) -> Path:
+    d = root / "case"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "完整报告.txt").write_text(_report_text(y0, y1), encoding="utf-8")
+    (d / "流年相位.json").write_text(
+        json.dumps(_events(y0), ensure_ascii=False), encoding="utf-8")
+    (d / "流年相位.csv").write_text(
+        ",".join(EVENT_COLUMNS) + "\n" + f"{y0}-01-02 10:19,{y0},1,土星,三合,太阳,0.012\n",
+        encoding="utf-8-sig")
+    (d / "_provenance.json").write_text(
+        json.dumps(_prov(y0, y1, degraded), ensure_ascii=False), encoding="utf-8")
+    if degraded:
+        (d / "完整报告.txt").write_text(
+            "⚠ 数据降级: Chiron（libephemeris-keplerian-fallback）\n" + _report_text(y0, y1),
+            encoding="utf-8")
+        (d / "_params.json").write_text(
+            json.dumps({"degraded": degraded}, ensure_ascii=False), encoding="utf-8")
+    return d
+
+
+# ─────────────────────────── 正例
+
+def test_valid_forecast_dir_passes(tmp_path):
+    rep = product_check.check_case_dir(make_forecast_dir(tmp_path))
+    assert rep.ok, rep.problems
+    assert rep.kind == "forecast"
+    assert rep.facts["月份小节数"] == 12
+    assert rep.facts["次限切片数"] == 1
+    assert rep.facts["流年事件数"] == 1
+
+
+def test_degraded_dir_with_traceability_passes(tmp_path):
+    d = make_forecast_dir(tmp_path, degraded={"chiron": "keplerian"})
+    rep = product_check.check_case_dir(d)
+    assert rep.ok, rep.problems
+    assert rep.facts["degraded"] is True
+
+
+# ─────────────────────────── 反例：缺文件 / 截断 / 占位
+
+def test_missing_provenance_fails(tmp_path):
+    d = make_forecast_dir(tmp_path)
+    (d / "_provenance.json").unlink()
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any("_provenance.json" in m for m in rep.problems)
+
+
+def test_truncated_report_fails(tmp_path):
+    d = make_forecast_dir(tmp_path)
+    text = (d / "完整报告.txt").read_text(encoding="utf-8")
+    (d / "完整报告.txt").write_text(text.split("【2026 年 6 月】")[0], encoding="utf-8")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any("月份小节数" in m for m in rep.problems)
+
+
+def test_thin_month_block_fails(tmp_path):
+    d = make_forecast_dir(tmp_path)
+    text = (d / "完整报告.txt").read_text(encoding="utf-8")
+    # 把一个月份小节掏空（只剩标题）——典型的「有标题没内容」截断
+    text = text.replace(
+        "【2026 年 6 月】\n◆ 月相（看该月主题落在哪个生活领域）:\n"
+        "  新月 01-18 双鱼 28.3°  落本命第9宫\n◆ 慢行星过运（长期主题）:\n"
+        "  2026-01-02 流年土星 三合 本命太阳 误差 0.01°\n◆ 火星过运（当月触发）:\n  （无）\n",
+        "【2026 年 6 月】\n\n")
+    (d / "完整报告.txt").write_text(text, encoding="utf-8")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any("内容过少" in m for m in rep.problems)
+
+
+def test_placeholder_text_fails(tmp_path):
+    d = make_forecast_dir(tmp_path)
+    with open(d / "完整报告.txt", "a", encoding="utf-8") as fh:
+        fh.write("\n  太阳 位置: 待补充\n")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any("占位串" in m for m in rep.problems)
+
+
+def test_llm_report_is_not_scanned_for_placeholders(tmp_path):
+    """第三方生成的 *_llm_report.txt 不归我们管，扫它会误报。"""
+    d = make_forecast_dir(tmp_path)
+    (d / "张_llm_report.txt").write_text("Value: None", encoding="utf-8")
+    assert product_check.check_case_dir(d).ok
+
+
+# ─────────────────────────── 反例：留痕不一致 / 表头 / orb
+
+def test_degraded_marker_without_provenance_fails(tmp_path):
+    d = make_forecast_dir(tmp_path)
+    (d / "完整报告.txt").write_text(
+        "⚠ 数据降级: Chiron\n" + _report_text(), encoding="utf-8")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any("降级留痕不一致" in m for m in rep.problems)
+
+
+def test_csv_header_mismatch_fails(tmp_path):
+    d = make_forecast_dir(tmp_path)
+    (d / "流年相位.csv").write_text("时间,星,相位\nx,y,z\n", encoding="utf-8-sig")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any("表头不对" in m for m in rep.problems)
+
+
+def test_non_exact_orb_event_fails(tmp_path):
+    d = make_forecast_dir(tmp_path)
+    (d / "流年相位.csv").write_text(
+        ",".join(EVENT_COLUMNS) + "\n2026-01-02 10:19,2026,1,土星,三合,太阳,0.42\n",
+        encoding="utf-8-sig")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any("精准成相" in m for m in rep.problems)
+
+
+def test_event_year_out_of_range_fails(tmp_path):
+    d = make_forecast_dir(tmp_path)
+    (d / "流年相位.csv").write_text(
+        ",".join(EVENT_COLUMNS) + "\n2030-01-02 10:19,2030,1,土星,三合,太阳,0.01\n",
+        encoding="utf-8-sig")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any("年份不在" in m for m in rep.problems)
+
+
+# ─────────────────────────── chart / synastry / 认不出的目录
+
+def test_chart_dir_valid_and_truncated_report_fails(tmp_path):
+    d = tmp_path / "chart"
+    d.mkdir()
+    (d / "张_params.json").write_text(json.dumps({
+        "params": {"planets": {"sun": {}}, "angles": {"ASC 上升": 1.0, "MC 天顶": 2.0},
+                   "houses": {f"{i}宫": {} for i in range(1, 13)}}}), encoding="utf-8")
+    (d / "张_report.txt").write_text("\n".join(["x"] * 30), encoding="utf-8")
+    assert product_check.check_case_dir(d).ok
+
+    (d / "张_report.txt").write_text("x\n", encoding="utf-8")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok and any("截断" in m for m in rep.problems)
+
+
+def test_synastry_axis_movement_must_be_na(tmp_path):
+    d = tmp_path / "syn"
+    d.mkdir()
+    (d / "合盘_跨盘相位.csv").write_text(
+        "p1,相位,p2,误差,角度,运动\n上升,合,太阳,0.03,0,出相\n", encoding="utf-8-sig")
+    (d / "合盘_叠宫.csv").write_text(
+        "方向,点,落宫,宫内偏移,宫宽\n本人→叶,太阳,5,3.2,28.1\n", encoding="utf-8-sig")
+    (d / "合盘_报告.txt").write_text("纯事实数据\n", encoding="utf-8")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any(contexts.MOVEMENT_NA in m for m in rep.problems)
+
+
+def test_unknown_dir_fails(tmp_path):
+    (tmp_path / "nothing.txt").write_text("x", encoding="utf-8")
+    rep = product_check.check_case_dir(tmp_path)
+    assert not rep.ok and "认不出" in rep.problems[0]
+
+
+# ─────────────────────────── CLI 退出码
+
+@pytest.mark.slow
+def test_cli_exit_codes(tmp_path):
+    good = make_forecast_dir(tmp_path / "good")
+    bad = make_forecast_dir(tmp_path / "bad")
+    (bad / "流年相位.csv").unlink()
+
+    r = run(["scripts/product_check.py", str(good)])
+    assert r.returncode == 0, r.stdout[-800:]
+    assert "✅ 通过" in r.stdout
+
+    r = run(["scripts/product_check.py", str(bad)])
+    assert r.returncode == 1
+    assert "❌ 不通过" in r.stdout
+
+    r = run(["scripts/product_check.py", str(tmp_path / "nope")])
+    assert r.returncode == 3
+
+
+# ─────────────────────────── 接线：闸门必须在改名之前跑
+
+def test_gate_is_wired_before_rename_in_all_scripts():
+    """源级守卫：三个排盘脚本都必须「先查产物、后改名」。
+
+    顺序反了就等于没闸门——半成品已经拿到终名，事后检查也救不回「名字已经交付出去」。
+    """
+    root = Path(__file__).resolve().parent.parent
+    for name in ("forecast.py", "chart.py", "synastry.py"):
+        src = (root / "scripts" / name).read_text(encoding="utf-8")
+        i_check = src.find("product_check.check_case_dir(")
+        i_rename = src.find("case_dir.finalize_case(")
+        assert i_check != -1, f"{name} 没接产物闸门"
+        assert i_rename != -1, f"{name} 没有改名步骤"
+        assert i_check < i_rename, f"{name} 先改名后检查——闸门失效"
+        assert "exitcodes.FAIL" in src, f"{name} 产物不通过时应以 FAIL 退出"
+
+
+@pytest.mark.slow
+def test_forecast_auto_case_runs_gate_then_renames(tmp_path):
+    """自动任务目录模式端到端：临时名 → 产物 → 闸门 → 终名。"""
+    from conftest import CHART_CMDS
+    from lib import case_dir
+
+    cases = tmp_path / "cases"
+    r = run(["scripts/forecast.py"] + CHART_CMDS["张"]
+            + ["--start-year", "2026", "--end-year", "2026"],
+            env={case_dir.CASES_ENV: str(cases)})
+    assert r.returncode == 0, r.stderr[-3000:]
+    dirs = [d for d in cases.iterdir() if d.is_dir()]
+    assert len(dirs) == 1, [d.name for d in dirs]
+    fin = dirs[0]
+    assert not case_dir.is_temp_case(fin), f"跑完还叫临时名: {fin.name}"
+    assert fin.name.endswith("-张-流年2026-2026"), fin.name
+    assert (fin / "完整报告.txt").is_file()
+    assert "✅ 通过" in r.stdout or "已改名" in r.stdout

@@ -40,8 +40,9 @@ from lib.version import skill_version           # noqa: E402
 PY = sys.executable
 INFRA_ERROR = 2          # 环境问题（如首检没过），不是「代码坏了」
 
-# 测试收集数的下限：防有人删测试把闸门绕过去（当前 85 条）
-MIN_TESTS = 85
+# 测试收集数的下限：防有人删测试把闸门绕过去。**加测试时要把这个数一起抬**，
+# 它是「地板」不是「等号」（当前实际 118 条）。
+MIN_TESTS = 118
 
 
 def _py(rel: str) -> list[str]:

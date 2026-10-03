@@ -1,0 +1,348 @@
+"""运行时**产物完整性闸门**（⑧ 从 liuyao 的 `--validate` 移植）。
+
+## 为什么要有它
+
+`tests/test_output_stability.py` 那套逐字节基线是 **test-time** 的：它保证「输出没变」，
+但不保证「输出是完整的」。于是在交付前存在一个真空——**空报告、截断报告、占位文本、
+降级没留痕**，全都能一路走到用户手里。liuyao 把这件事做成运行时闸门
+（`generate_report.py --validate`，11 类校验），我们照做。
+
+## 设计原则
+
+只做**结构性**检查，不做语义判断：宁可漏报，也不误报。因为误报的代价是「正常产物被
+判不通过」——`forecast.py` 拿它当改名门禁（不通过就停在临时名上），误报会让正常任务
+永远拿不到终名。
+
+检查四类（对齐 liuyao 的做法）：
+
+1. **文件齐全**：该有的产物都在，且非空
+2. **结构完整**：报告的必备小节都在、每月小节约有内容（防截断）
+3. **无占位文本**：`None` / `nan` / `待补充` / `TODO` 之类不许出现
+4. **留痕自洽**：`degraded` 必须在三处同真同假（报告抬头 / `_params.json` /
+   `_provenance.json`）；`_provenance.json` 的必需键必须闭合
+"""
+from __future__ import annotations
+
+import csv
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+__all__ = ["Report", "check_case_dir", "render", "PLACEHOLDERS"]
+
+# 占位文本黑名单。刻意保守：只放「一定不该出现在成品里」的串。
+PLACEHOLDERS = ("None", "nan", "NaN", "待补充", "TODO", "TODO:", "占位", "PLACEHOLDER")
+
+# 完整报告里必须出现的本命段小节
+NATAL_SECTIONS = ("【行星与虚点】", "【宫位 / 四轴】", "【本命相位】")
+TRANSIT_HEADER = "逐 月 天 象"
+DEGRADE_MARK = "数据降级"
+
+# _provenance.json 必需键（缺一个就是结构坏了）
+PROV_REQUIRED = ("generated_at", "birth", "config", "engines",
+                 "chiron_source", "degraded", "license")
+PROV_CONFIG_REQUIRED = ("zodiac_type", "house_system", "start_year", "end_year",
+                        "transit_points", "event_count", "chunking")
+
+
+@dataclass
+class Report:
+    path: str
+    kind: str = "unknown"
+    problems: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    facts: dict = field(default_factory=dict)
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+    def bad(self, msg: str) -> None:
+        self.problems.append(msg)
+
+    def warn(self, msg: str) -> None:
+        self.warnings.append(msg)
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def _csv_header(path: Path) -> list[str]:
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        return next(csv.reader(fh), [])
+
+
+def _csv_rows(path: Path) -> list[dict]:
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _looks_like_forecast(d: Path) -> bool:
+    return (d / "完整报告.txt").is_file() and (d / "流年相位.csv").is_file()
+
+
+def _looks_like_synastry(d: Path) -> bool:
+    return (d / "合盘_跨盘相位.csv").is_file()
+
+
+def check_case_dir(path: str | Path) -> Report:
+    """检查一个任务文件夹里的产物是否完整。"""
+    d = Path(path)
+    rep = Report(path=str(d))
+    if not d.is_dir():
+        rep.bad(f"任务文件夹不存在: {d}")
+        return rep
+
+    if _looks_like_forecast(d):
+        rep.kind = "forecast"
+        _check_forecast(d, rep)
+    elif _looks_like_synastry(d):
+        rep.kind = "synastry"
+        _check_synastry(d, rep)
+    elif list(d.glob("*_params.json")):
+        rep.kind = "chart"
+        _check_chart(d, rep)
+    else:
+        rep.bad("认不出这是什么产物目录（既没有 完整报告.txt / 合盘_跨盘相位.csv，"
+                "也没有 *_params.json）")
+
+    _check_placeholders(d, rep)
+    return rep
+
+
+# ─────────────────────────── forecast（本命+流年+次限）
+
+def _check_forecast(d: Path, rep: Report) -> None:
+    report_path = d / "完整报告.txt"
+    text = _read(report_path)
+    lines = text.splitlines()
+    rep.facts["报告行数"] = len(lines)
+
+    for fname in ("完整报告.txt", "流年相位.csv", "流年相位.json", "_provenance.json"):
+        p = d / fname
+        if not p.is_file():
+            rep.bad(f"缺文件: {fname}")
+        elif p.stat().st_size == 0:
+            rep.bad(f"空文件: {fname}")
+    if not list(d.glob("*_本命盘.svg")):
+        rep.warn("没有 *_本命盘.svg（画图失败时会这样，文字报告不受影响）")
+
+    # 1) 本命段小节
+    for sec in NATAL_SECTIONS:
+        if sec not in text:
+            rep.bad(f"完整报告.txt 缺小节: {sec}")
+
+    # 2) 流年段：月份数与每月内容量
+    if TRANSIT_HEADER not in text:
+        rep.bad(f"完整报告.txt 缺流年段标题: {TRANSIT_HEADER}")
+    import re
+    months = re.findall(r"【(\d{4}) 年 (\d{1,2}) 月】", text)
+    rep.facts["月份小节数"] = len(months)
+    if not months:
+        rep.bad("完整报告.txt 里没有任何【YYYY 年 M 月】小节")
+
+    prov_path = d / "_provenance.json"
+    if prov_path.is_file():
+        try:
+            prov = json.loads(_read(prov_path))
+        except ValueError as exc:
+            rep.bad(f"_provenance.json 不是合法 JSON: {exc}")
+            prov = {}
+        _check_provenance(prov, rep)
+        y0, y1 = prov.get("config", {}).get("start_year"), prov.get("config", {}).get("end_year")
+        if isinstance(y0, int) and isinstance(y1, int):
+            want = (y1 - y0 + 1) * 12
+            if len(months) and len(months) != want:
+                rep.bad(f"月份小节数 {len(months)} != 期望 {want}（{y0}–{y1}）")
+            # 次限每年一个切片
+            prog = re.findall(r"【(\d{4}) 年次限盘】", text)
+            rep.facts["次限切片数"] = len(prog)
+            if len(prog) != y1 - y0 + 1:
+                rep.bad(f"次限切片数 {len(prog)} != 期望 {y1 - y0 + 1}")
+            _check_degraded(prov, text, d, rep)
+            _check_events(d, y0, y1, rep)
+
+    # 3) 每个月小节都得有实质内容（防「只留标题」的截断）
+    blocks = re.split(r"(?m)^【\d{4} 年 \d{1,2} 月】", text)[1:]
+    thin = [i + 1 for i, b in enumerate(blocks)
+            if len([l for l in b.splitlines() if l.strip()]) < 3]
+    if thin:
+        rep.bad(f"有 {len(thin)} 个月份小节内容过少（可能是截断）: 第 {thin[:5]} 个")
+
+
+def _check_provenance(prov: dict, rep: Report) -> None:
+    if not prov:
+        rep.bad("_provenance.json 是空的")
+        return
+    missing = [k for k in PROV_REQUIRED if k not in prov]
+    if missing:
+        rep.bad(f"_provenance.json 缺必需键: {', '.join(missing)}")
+    cfg = prov.get("config")
+    if isinstance(cfg, dict):
+        miss_cfg = [k for k in PROV_CONFIG_REQUIRED if k not in cfg]
+        if miss_cfg:
+            rep.bad(f"_provenance.json config 缺键: {', '.join(miss_cfg)}")
+    eng = prov.get("engines")
+    if isinstance(eng, dict):
+        for k in ("kerykeion", "libephemeris", "pyswisseph", "python"):
+            if not eng.get(k):
+                rep.bad(f"_provenance.json engines.{k} 为空（版本没记上）")
+
+
+def _check_degraded(prov: dict, text: str, d: Path, rep: Report) -> None:
+    """降级必须三处同真同假（⑧ 移植点：声明要留痕的事，得由机器查真留痕）。"""
+    degraded = prov.get("degraded")
+    is_deg = bool(degraded)
+    marked = DEGRADE_MARK in text
+    if is_deg != marked:
+        rep.bad(f"降级留痕不一致: _provenance.degraded={is_deg} 但报告抬头标记={marked}")
+    params_json = d / "_params.json"
+    p_deg = False
+    if params_json.is_file():
+        try:
+            p_deg = bool(json.loads(_read(params_json)).get("degraded"))
+        except ValueError:
+            rep.bad("_params.json 不是合法 JSON")
+    if is_deg != p_deg:
+        rep.bad(f"降级留痕不一致: _provenance.degraded={is_deg} 但 _params.json.degraded={p_deg}")
+    rep.facts["degraded"] = is_deg
+
+
+def _check_events(d: Path, y0: int, y1: int, rep: Report) -> None:
+    from lib.forecast_consts import EVENT_COLUMNS, EXACT_ORB_LIMIT
+    csv_path = d / "流年相位.csv"
+    if not csv_path.is_file():
+        return
+    header = _csv_header(csv_path)
+    if header != EVENT_COLUMNS:
+        rep.bad(f"流年相位.csv 表头不对: {header}")
+        return
+    rows = _csv_rows(csv_path)
+    rep.facts["流年事件数"] = len(rows)
+    if not rows:
+        rep.bad("流年相位.csv 没有任何事件")
+        return
+    bad_orb = [r for r in rows
+               if not r.get("残余误差")
+               or abs(float(r["残余误差"])) >= EXACT_ORB_LIMIT]
+    if bad_orb:
+        rep.bad(f"{len(bad_orb)} 条事件的残余误差 ≥ {EXACT_ORB_LIMIT}°（应该是精准成相）")
+    out_of_range = [r for r in rows if not (y0 <= int(r["年"] or 0) <= y1)]
+    if out_of_range:
+        rep.bad(f"{len(out_of_range)} 条事件的年份不在 {y0}–{y1} 内")
+    empty = [r for r in rows if not (r.get("流年星") and r.get("本命点") and r.get("相位"))]
+    if empty:
+        rep.bad(f"{len(empty)} 条事件缺 流年星/相位/本命点")
+
+
+# ─────────────────────────── chart（单张本命盘）
+
+def _check_chart(d: Path, rep: Report) -> None:
+    params_files = sorted(d.glob("*_params.json"))
+    if len(params_files) > 1:
+        rep.warn(f"目录里有 {len(params_files)} 个 *_params.json，只检查第一个")
+    pf = params_files[0]
+    stem = pf.name[: -len("_params.json")]
+    report_path = d / f"{stem}_report.txt"
+
+    wrapped = json.loads(_read(pf))
+    p = wrapped.get("params", wrapped)
+    rep.facts["名字"] = stem
+    rep.facts["行星数"] = len(p.get("planets", {}))
+    if not report_path.is_file():
+        rep.bad(f"缺文件: {report_path.name}")
+    else:
+        nlines = len(_read(report_path).splitlines())
+        rep.facts["报告行数"] = nlines
+        if nlines < 20:
+            rep.bad(f"{report_path.name} 只有 {nlines} 行，像被截断")
+    for key in ("planets", "angles", "houses"):
+        if not p.get(key):
+            rep.bad(f"params 缺 {key}")
+    if len(p.get("angles", {})) < 2:
+        rep.bad("params.angles 应该有 ASC 与 MC")
+    if len(p.get("houses", {})) != 12:
+        rep.bad(f"params.houses 应该有 12 宫，实际 {len(p.get('houses', {}))}")
+    degraded = bool(wrapped.get("degraded"))
+    rep.facts["degraded"] = degraded
+    if degraded and report_path.is_file() and "数据降级" not in _read(report_path):
+        rep.bad("params 标了降级，但报告抬头没有降级标记")
+
+
+# ─────────────────────────── synastry（合盘）
+
+def _check_synastry(d: Path, rep: Report) -> None:
+    from lib import contexts
+    for fname in ("合盘_跨盘相位.csv", "合盘_叠宫.csv", "合盘_报告.txt"):
+        p = d / fname
+        if not p.is_file():
+            rep.bad(f"缺文件: {fname}")
+        elif p.stat().st_size == 0:
+            rep.bad(f"空文件: {fname}")
+
+    cross = d / "合盘_跨盘相位.csv"
+    if cross.is_file():
+        header = _csv_header(cross)
+        want = ["p1", "相位", "p2", "误差", "角度", "运动"]
+        if header != want:
+            rep.bad(f"合盘_跨盘相位.csv 表头不对: {header}")
+        rows = _csv_rows(cross)
+        rep.facts["跨盘相位条数"] = len(rows)
+        if not rows:
+            rep.bad("合盘_跨盘相位.csv 没有任何相位")
+        axes = {contexts.KEY_CN.get("asc"), contexts.KEY_CN.get("mc")}
+        wrong = [r for r in rows
+                 if (r.get("p1") in axes or r.get("p2") in axes)
+                 and r.get("运动") != contexts.MOVEMENT_NA]
+        if wrong:
+            rep.bad(f"{len(wrong)} 条四轴相位的「运动」列不是「{contexts.MOVEMENT_NA}」"
+                    "（四轴没有可靠日速，不许给方向）")
+
+    overlay = d / "合盘_叠宫.csv"
+    if overlay.is_file():
+        header = _csv_header(overlay)
+        want = ["方向", "点", "落宫", "宫内偏移", "宫宽"]
+        if header != want:
+            rep.bad(f"合盘_叠宫.csv 表头不对: {header}")
+        rows = _csv_rows(overlay)
+        rep.facts["叠宫条数"] = len(rows)
+        bad = [r for r in rows if not (1 <= int(r["落宫"] or 0) <= 12)]
+        if bad:
+            rep.bad(f"{len(bad)} 条叠宫的落宫不在 1–12")
+
+
+# ─────────────────────────── 通用：占位文本
+
+def _check_placeholders(d: Path, rep: Report) -> None:
+    hits: list[str] = []
+    for p in sorted(d.iterdir()):
+        if not p.is_file() or p.suffix.lower() not in (".txt", ".csv", ".json"):
+            continue
+        # 跳过引擎自己生成的 `_llm_report.txt`：那是第三方文本，不归我们管，
+        # 扫它会把「正常产物」误判成不通过（闸门宁可漏报也不许误报）。
+        if "llm" in p.name.lower():
+            continue
+        text = _read(p)
+        for token in PLACEHOLDERS:
+            if token in text:
+                hits.append(f"{p.name} 出现占位串「{token}」")
+    if hits:
+        rep.bad("; ".join(hits[:5]) + (f"（共 {len(hits)} 处）" if len(hits) > 5 else ""))
+
+
+def render(rep: Report) -> str:
+    line = "=" * 68
+    out = [line, f"产物完整性检查：{rep.path}", f"类型: {rep.kind}", line]
+    for k, v in rep.facts.items():
+        out.append(f"  {k}: {v}")
+    if rep.problems:
+        out += ["", f"❌ 不通过（{len(rep.problems)} 项）:"]
+        out += [f"  - {m}" for m in rep.problems]
+    else:
+        out += ["", "✅ 通过：文件齐全、结构完整、无占位文本、留痕自洽"]
+    if rep.warnings:
+        out += ["", f"⚠ 警告（{len(rep.warnings)} 项）:"]
+        out += [f"  - {m}" for m in rep.warnings]
+    out += ["", "说明：本检查只看结构，不看结论对不对（那是 verify.py 与逐字节基线的事）。"]
+    return "\n".join(out)
