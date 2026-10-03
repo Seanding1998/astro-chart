@@ -46,10 +46,10 @@
   `report.html` 必须有目录锚点且含可渲染内容。
 - **一致性检查 76 → 98 项**：新增分层常量、闸门导入关系、README/SKILL 登记新产物、
   SKILL 说明四键、**合盘分层接线**、**宫位制清单与文档一致性**。
-- **测试 187 → 209**（快测 178 / 慢测 31）：新增 `tests/test_layers.py`（渲染器单测 +
-  chart/forecast/synastry 端到端 + **跨目录确定性**）、`test_product_check.py` 的分层 fixture
-  改成**调用同一个 writer** 生成，并补 5 条**闸门回归测试**（含终审给的两个假阴性反例）、
-  `test_exit_codes.py` 补 2 条宫位制输入契约。
+- **测试 187 → 210**（快测 179 / 慢测 31）：新增 `tests/test_layers.py`（渲染器单测 +
+  chart/forecast/synastry 端到端 + **跨目录确定性** + 时间敏感扫描落盘）、
+  `test_product_check.py` 的分层 fixture 改成**调用同一个 writer** 生成，并补 5 条**闸门回归测试**
+  （含终审给的两个假阴性反例）、`test_exit_codes.py` 补 2 条宫位制输入契约。
 
 ### 实现要点
 
@@ -82,7 +82,7 @@
 | 🟠3 | `--house-system E`（文档承诺的「等分」）抛裸 `KerykeionException` + exit 1 + 零产物 | 新增 `inputs.house_system()`：合法 id 白名单（实测引擎接受 P/K/W/R/C/O/B/T/X/M/V/A/H）、`E`→`A` 别名并提示、其它值 **INPUT(3)** 并列出可选值；文档同步改正（此前**没有任何**测试覆盖这条，现已补 2 条） |
 | 🟠4 | `synastry.py` 无分层交付、闸门也不查 → 与 chart/forecast 不一致 | 合盘补 5 步分层（含合盘专属 references 指引），闸门一并检查；`test_synastry_dir_with_layers_passes` + `test_synastry_layered` |
 | 🟠5 | 交付的 `06-断语与解读.md` 是空骨架（关键句摘录 0 条）却照样 ✅ 通过 | 闸门对空骨架给**警告**（`AGENT_TODO_MARK`），并在 SKILL/CHANGELOG 明确：脚本不能替 agent 摘关键句，**对外交付前**由第 6 层独立审查把关 |
-| 🟡 | 绝对路径内嵌（跨目录不可复现）、目录阅读顺序列出不存在的节、`chart-data.json` 缺 `timing` 时目录仍写「含应期」、常量导了不用、测试手写文件名、`--time-sensitive` 结论不落盘 | 逐条修：`paths=` 统一相对化 + 跨目录确定性测试；阅读顺序与数据说明改为**按实际分步动态生成**；测试改用 `layers.step_keys()/step_filename()`；`product_check` 改用导入的常量（不再硬编码文件名） |
+| 🟡 | 绝对路径内嵌（跨目录不可复现）、目录阅读顺序列出不存在的节、`chart-data.json` 缺 `timing` 时目录仍写「含应期」、常量导了不用、测试手写文件名、`--time-sensitive` 结论不落盘 | 逐条修：`paths=` 统一相对化 + 跨目录确定性测试；阅读顺序与数据说明改为**按实际分步动态生成**；测试改用 `layers.step_keys()/step_filename()`；`product_check` 改用导入的常量（不再硬编码文件名）；**`--time-sensitive` 的扫描结论写进 `01-本命盘.md`**，生成命令也如实记录参数（`test_time_sensitive_scan_is_persisted`） |
 
 > 终审同时确认了关键声称：**既有产物字节不变属实**（chart 报告 SHA256 `B77DAF84…`、
 > forecast `完整报告.txt` `1A53E6E3…` 与基线全同）、20 条中立性测试 20 passed、

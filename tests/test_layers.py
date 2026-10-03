@@ -167,6 +167,18 @@ def test_chart_html_has_toc_and_content(chart_dir):
     assert "http://" not in h and "https://" not in h   # 自包含、无外部依赖
 
 
+def test_time_sensitive_scan_is_persisted(tmp_path):
+    """`--time-sensitive` 的结论必须落盘（v1.3.0 终审 🟡：此前只打 stdout）。"""
+    out = tmp_path / "ts"
+    r = run(["scripts/chart.py"] + CHART_CMDS["本人"] +
+            ["--time-sensitive", "20", "--step", "10", "--outdir", str(out)])
+    assert r.returncode == 0, r.stderr[-2000:]
+    step01 = (out / layers.step_filename("01", "chart")).read_text(encoding="utf-8")
+    assert "时间敏感扫描" in step01
+    toc = (out / "00-目录.md").read_text(encoding="utf-8")
+    assert "--time-sensitive 20" in toc, "生成命令必须如实记录扫描参数"
+
+
 # ── forecast.py 端到端（慢） ─────────────────────────────────────
 @pytest.mark.slow
 def test_forecast_layered_and_report_bytes(tmp_path):

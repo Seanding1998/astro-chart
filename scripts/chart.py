@@ -251,6 +251,7 @@ def main() -> None:
     except Exception as exc:
         print(f"\n星盘图生成失败（不影响其它产出）: {exc}")
 
+    sens_lines: list[str] = []
     if args.time_sensitive is not None:
         from lib import sensitivity
         res = sensitivity.scan(
@@ -259,7 +260,13 @@ def main() -> None:
             minutes=args.time_sensitive, step=args.step,
             city=args.city, nation=args.nation,
             house_system=hs)
-        print("\n" + sensitivity.render(res))
+        sens_text = sensitivity.render(res)
+        print("\n" + sens_text)
+        # v1.3.0 终审 🟡：结论此前只打到 stdout，不落盘 → 现在进 01-本命盘.md
+        sens_lines = ["", "## 时间敏感扫描（`--time-sensitive`）", "",
+                      f"- 扫描范围：±{args.time_sensitive} 分钟，步长 {args.step} 分钟",
+                      "- 用途：出生时间不准时，看哪些结论会翻面（翻面的结论一律撤回）", ""]
+        sens_lines += sens_text.splitlines()
 
     if args.verify:
         # 自检直接读刚落盘的 params.json：顺带验证「写出来的文件」本身自洽
@@ -283,12 +290,15 @@ def main() -> None:
     ver_res = selfcheck_mod.verify_one(outdir / f"{stem}_params.json")
     cmd = (f'venv/Scripts/python.exe scripts/chart.py --name {args.name} '
            f'--date {args.date} --time {args.time} --lat {args.lat} --lng {args.lng} '
-           f'--tz {args.tz} --house-system {args.house_system}')
+           f'--tz {args.tz} --house-system {args.house_system}'
+           + (f' --time-sensitive {args.time_sensitive} --step {args.step}'
+              if args.time_sensitive is not None else ''))
     layers_mod.write_layered(
         outdir, kind="chart", version=skill_version(), command=cmd,
         steps={
-            "01": {"body": base_text.splitlines(),
-                   "summary": "本命盘：星体/虚点、宫位与四轴、本命相位（事实层，逐行可核对）",
+            "01": {"body": base_text.splitlines() + sens_lines,
+                   "summary": "本命盘：星体/虚点、宫位与四轴、本命相位（事实层，逐行可核对）"
+                              + ("；含时间敏感扫描" if sens_lines else ""),
                    "data_source": f"{stem}_params.json + 本命报告正文",
                    "command": cmd,
                    "selfcheck": [
