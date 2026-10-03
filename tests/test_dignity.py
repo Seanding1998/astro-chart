@@ -62,7 +62,10 @@ def test_essential_dignity_and_harm(ben):
     venus = rows["Venus"]
     assert venus["sign_cn"] == "摩羯"
     assert "triplicity" in venus["levels"] and "term" in venus["levels"]
-    assert venus["score"] == dignity.LEVEL_WEIGHT["triplicity"] + dignity.LEVEL_WEIGHT["term"]
+    # 本质分只算尊贵档位；总分 = 本质分 + Lilly 的互容加分（金星是旺级互容 → +4）
+    assert venus["score_essential_only"] == (
+        dignity.LEVEL_WEIGHT["triplicity"] + dignity.LEVEL_WEIGHT["term"])
+    assert venus["score"] == venus["score_essential_only"] + venus["mutual_reception_bonus"]
 
 
 def test_harm_of_is_not_domicile_check():
@@ -142,6 +145,54 @@ def test_receptions_are_five_levels_and_one_way_exists(ben):
         assert item["levels"] and set(item["levels"]) <= set(dignity.LEVEL_WEIGHT)
         assert item["strongest"] in item["levels"]
         assert item["located"] != item["receiver"]
+
+
+def test_reception_exists_vs_operational_split(ben):
+    """R1 调研：接纳「存在」只看尊贵；「生效」还要两星之间有相位——必须分两栏。"""
+    rc = dignity.receptions(ben.subject)
+    items = rc["mutual"] + rc["one_way"]
+    assert all(i["exists"] is True for i in items)
+    assert all(i["operational_requires_aspect"] is True for i in items)
+    # 本人盘既有「有相位所以生效」的，也有「无相位所以不生效」的（两者都要出现才算分对了）
+    assert any(i["operational"] for i in items), "应存在生效的接纳"
+    assert any(not i["operational"] for i in items), "应存在不生效的接纳"
+    for i in items:
+        assert i["operational"] == (i["aspect_between"] is not None)
+        assert i["nature_transfers_to_receiver"] is True
+
+
+def test_lilly_mutual_reception_bonus(ben):
+    """Lilly 的互容计分：庙互容 +5、旺互容 +4（只庙/旺级加），并计入总分。"""
+    rows = {e["planet"]: e for e in dignity.essential_rows(ben.subject)}
+    # 本人盘 太阳(水瓶)↔土星(白羊) 是庙+三分性互容 → 双方各 +5
+    assert rows["Sun"]["mutual_reception_bonus"] == 5
+    assert rows["Saturn"]["mutual_reception_bonus"] == 5
+    assert rows["Sun"]["score"] == rows["Sun"]["score_essential_only"] + 5
+    # 金星是旺+面互容 → 不算庙/旺级？旺级算：+4（金星被火星以旺接纳，火星也被金星以旺接纳）
+    assert rows["Venus"]["mutual_reception_bonus"] >= 4
+    assert dignity.LILLY_MR_BONUS == {"domicile": 5, "exaltation": 4}
+
+
+def test_bonatti_outcome_ladder_upgrades_one_step():
+    """有强接纳 → 档位上浮一档；无强接纳 → 按相位本身定档。"""
+    weak = dignity.outcome_ladder("sextile", [])
+    strong = dignity.outcome_ladder("sextile", ["domicile"])
+    assert weak["base_tier"] == strong["base_tier"] == "吉相"
+    assert weak["adjusted_tier"] == "吉相" and strong["adjusted_tier"] == "吉相"
+    sq = dignity.outcome_ladder("square", [])
+    sq_rec = dignity.outcome_ladder("square", ["exaltation"])
+    assert sq["adjusted_tier"] == "凶相" and sq_rec["adjusted_tier"] == "弱相"
+    assert sq_rec["strong_reception"] is True
+    # 只有界/面级 → 不算强接纳，不上浮
+    assert dignity.outcome_ladder("square", ["term"])["adjusted_tier"] == "凶相"
+
+
+def test_declared_school_systems_are_explicit():
+    """流派口径不许藏在代码里：三分性/界/截夺宫的采用版本都要可断言。"""
+    assert dignity.TRIPLICITY_SYSTEM == "dorothean"   # 托勒密水象不同，属分歧
+    assert dignity.TERMS_SYSTEM == "egyptian"         # 引擎只有埃及界
+    assert dignity.INTERCEPTION_WEAKENS is False      # 传统文献不支持「截夺削弱说」
+    assert dignity.RECEPTION_OPERATIONAL_REQUIRES_ASPECT is True
 
 
 def test_summary_runs_on_all_three_charts():

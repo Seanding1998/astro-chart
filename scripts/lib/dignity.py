@@ -67,6 +67,27 @@ CAZIMI_DEG = 0.2833      # 17′
 COMBUST_DEG = 8.5
 UNDER_BEAMS_DEG = 15.0
 
+# ── 由 R1 调研（Lilly 1647 全文 + Bonatti/Dykes）确定的判定口径常量 ──────
+#: 接纳的「**存在**」与「**生效**」必须分开输出：
+#: 存在 = 落在对方尊贵里；生效 = **两星之间还要有相位**（Bonatti/Schoener 严格要求入相位）。
+#: 这是全篇最大分歧（中世纪 / 17C 英国 / Houlding / Brennan 四级立场），本 skill 分两栏。
+RECEPTION_OPERATIONAL_REQUIRES_ASPECT = True
+#: Lilly 把**互容**写进本质尊贵计分：按庙互容 +5、按旺互容 +4（*Christian Astrology* p.115）。
+#: 注意：其表**只给庙/旺级互容**加分，界/面级不加分。
+LILLY_MR_BONUS = {"domicile": 5, "exaltation": 4}
+#: 三分性主星体系：本 skill 采用引擎的 **Dorothean**（日/夜/参与）。
+#: [分歧] 托勒密体系的水象不同（Houlding 述为「日夜皆火星」），不采用，但要在文档里注明。
+TRIPLICITY_SYSTEM = "dorothean"
+#: 界的体系：引擎只有**埃及界**；托勒密界不同（属流派差异，必须声明）。
+TERMS_SYSTEM = "egyptian"
+#: 截夺宫「削弱说」：R1 调研指出传统文献并不支持，本 skill **不采用**。
+INTERCEPTION_WEAKENS = False
+#: Bonatti 成事阶梯：有**强接纳**时成事可能性**上浮一档**（六合有接纳 ≈ 三合无接纳，依此类推）。
+OUTCOME_TIERS = {"凶相": 1, "弱相": 2, "吉相": 3}
+ASPECT_TIER = {"opposition": "凶相", "square": "凶相", "semi-square": "凶相",
+               "sesquiquadrate": "凶相", "semi-sextile": "弱相", "quincunx": "弱相",
+               "sextile": "吉相", "trine": "吉相", "conjunction": "吉相"}
+
 
 def _sign_of(point) -> str:
     return str(getattr(point, "sign", ""))
@@ -171,9 +192,47 @@ def harm_of(name: str, sign: str) -> list[str]:
     return out
 
 
+def outcome_ladder(aspect: str, reception_levels: list[str]) -> dict:
+    """Bonatti「成事阶梯」：有强接纳时，成事可能性**上浮一档**。
+
+    只做**档位换算**，不下结论——「成不成事」还要看宫主星状态、接纳生效与否、
+    以及 08 号文件的叠加规则。庙/旺级接纳算强接纳；三分性/界/面级只作同档内的加分说明。
+
+    返回基础档、调整后档与依据（便于解读层引用，也便于测试断言）。
+    """
+    base = ASPECT_TIER.get(aspect, "弱相")
+    strong = [x for x in reception_levels if x in ("domicile", "exaltation")]
+    tiers = list(OUTCOME_TIERS)
+    idx = tiers.index(base)
+    if strong:
+        idx = min(len(tiers) - 1, idx + 1)
+    return {
+        "aspect": aspect,
+        "base_tier": base,
+        "adjusted_tier": tiers[idx],
+        "strong_reception": bool(strong),
+        "reason": ("庙/旺级接纳使成事可能性上浮一档（Bonatti 阶梯）" if strong
+                   else "无庙/旺级接纳，按相位本身定档"),
+    }
+
+
+def _mutual_bonus(subject) -> dict[str, int]:
+    """Lilly 的互容加分：庙互容 +5、旺互容 +4（只对庙/旺级）。"""
+    bonus: dict[str, int] = {}
+    for item in receptions(subject)["mutual"]:
+        strong = [x for x in item["levels"] if x in LILLY_MR_BONUS]
+        if not strong:
+            continue
+        amount = max(LILLY_MR_BONUS[x] for x in strong)
+        for who in (item["located"], item["receiver"]):
+            bonus[who] = max(bonus.get(who, 0), amount)
+    return bonus
+
+
 def essential_rows(subject) -> list[dict]:
     """古典七曜的本质尊贵明细（供报告「宫主星状态」段使用）。"""
     is_diurnal = bool(subject.is_diurnal)
+    bonus = _mutual_bonus(subject)
     rows = []
     for name in CLASSICAL_PLANETS:
         p = _point(subject, name)
@@ -182,6 +241,7 @@ def essential_rows(subject) -> list[dict]:
         sign, pos = _sign_of(p), _deg_of(p)
         levels = dignity_of(name, sign, pos, is_diurnal)
         harm = harm_of(name, sign)
+        base = sum(LEVEL_WEIGHT[x] for x in levels)
         rows.append({
             "planet": name,
             "planet_cn": POINT_CN.get(name, name),
@@ -189,7 +249,9 @@ def essential_rows(subject) -> list[dict]:
             "degree_in_sign": round(pos, 4),
             "levels": levels,
             "levels_cn": [LEVEL_CN[x] for x in levels],
-            "score": sum(LEVEL_WEIGHT[x] for x in levels),
+            "score_essential_only": base,
+            "mutual_reception_bonus": bonus.get(name, 0),
+            "score": base + bonus.get(name, 0),
             "term_ruler_cn": POINT_CN.get(term_ruler(sign, pos) or "", "—"),
             "face_ruler_cn": POINT_CN.get(face_ruler(sign, pos) or "", "—"),
             "triplicity": {k: POINT_CN.get(v, v)
@@ -275,6 +337,13 @@ def receptions(subject) -> dict:
                 "score": max(LEVEL_WEIGHT[x] for x in levels),
                 "located_sign_cn": SIGN_CN.get(_sign_of(_point(subject, located)), ""),
                 "aspect_between": _aspect_between(subject, located, receiver),
+                # 「存在」与「生效」分两栏（R1 调研：最大分歧点）
+                "exists": True,
+                "operational_requires_aspect": RECEPTION_OPERATIONAL_REQUIRES_ASPECT,
+                # 「生效」= 两星之间确有相位（本 skill 的 8° 口径；更严格的入相位要求见 07 号文件）
+                "operational": _aspect_between(subject, located, receiver) is not None,
+                # Bonatti/Dykes：接待会把「客人性质」转移给主人 —— 接纳不止有利，也会「污染」
+                "nature_transfers_to_receiver": True,
             }
             key = tuple(sorted((located, receiver))) + (item["strongest"],)
             if back:
