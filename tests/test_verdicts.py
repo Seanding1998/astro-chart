@@ -135,4 +135,4 @@ def test_forecast_report_contains_verdicts_with_windows(tmp_path):
     assert r.returncode == 0, r.stderr[-1500:]
     report = (out / "完整报告.txt").read_text(encoding="utf-8")
     assert "【断语 · 剖析】" in report
-    assert "应期：" in report
+    assert "时间线：" in report and "事件候选：" in report
