@@ -61,24 +61,53 @@ def _age_at(birth_iso: str, when: str | date | datetime) -> int:
     return w.year - b.year - ((w.month, w.day) < (b.month, b.day))
 
 
+#: 星座顺序（整宫推进用）
+SIGN_ORDER = ("Ari", "Tau", "Gem", "Can", "Leo", "Vir",
+              "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis")
+
+
 def profection(subject, when: str | date | datetime, *, years_before: int = 0,
                years_after: int = 0) -> dict:
-    """主星限：返回当期年主星，以及前后若干年（默认只当期）。"""
+    """主星限：**整宫推进**（上升所在星座 + age 星座），返回当期年主星。
+
+    ⚠ 为什么不用引擎 `ProfectionsFactory` 的 `sign`：它取的是**该宫宫头的星座**（Placidus
+    宫头）。在**有劫夺的盘**上，宫头星座 ≠ 整宫星座，于是年宫星座与年主星都会偏
+    （终审实测：10 张随机盘 4 张不一致，且年主星跟着错）。古典主星限是**整宫**口径：
+    年宫 = 上升星座顺推 `age mod 12` 个星座。本函数自己按整宫算，并把引擎的宫头口径
+    放进 `engine_cusp_sign` 供对照与披露（不一致时 `cusp_differs=True`）。
+    引擎仍用于取 `age` 与年界（生日周年）——那部分与宫位制无关。
+    """
+    from kerykeion.dignities.rulers import get_domicile_ruler
     from kerykeion.profections import ProfectionsFactory
 
     m = ProfectionsFactory.from_subject(
         subject, target_date=_iso(when),
         years_before=years_before, years_after=years_after).model_dump()
     cur = m["current"]
+    age = int(cur["age"])
+
+    asc_sign = str(getattr(subject, "first_house", None).sign)
+    idx = SIGN_ORDER.index(asc_sign) if asc_sign in SIGN_ORDER else 0
+    whole_sign = SIGN_ORDER[(idx + age) % 12]
+    lord = get_domicile_ruler(whole_sign)
+
     out = {
         "date": _iso(when),
-        "age": cur["age"],
-        "house": cur["house"],
-        "sign_cn": SIGN_CN.get(cur["sign"], cur["sign"]),
-        "lord": cur["lord"],
-        "lord_cn": cn(cur["lord"]),
+        "age": age,
+        "house": (age % 12) + 1,          # 整宫宫号（年宫）
+        "sign_cn": SIGN_CN.get(whole_sign, whole_sign),
+        "sign": whole_sign,
+        "lord": lord,
+        "lord_cn": cn(lord),
         "year_start": cur["year_start"][:10],
         "year_end": cur["year_end"][:10],
+        "method": "whole_sign",
+        "asc_sign_cn": SIGN_CN.get(asc_sign, asc_sign),
+        # 引擎（Placidus 宫头）口径，供披露：两者在劫夺盘上会不同
+        "engine_cusp_sign": cur["sign"],
+        "engine_cusp_sign_cn": SIGN_CN.get(cur["sign"], cur["sign"]),
+        "engine_cusp_lord_cn": cn(cur["lord"]),
+        "cusp_differs": cur["sign"] != whole_sign,
     }
     out["month_lord"] = month_lord(subject, when)
     out["years"] = m["years"]
@@ -96,8 +125,6 @@ def month_lord(subject, when: str | date | datetime, *,
       另留 `policy="calendar_month"` 作为对照（按日历月，规则不同，不推荐）。
     """
     from kerykeion.dignities.rulers import get_domicile_ruler
-
-    from lib.engine import CUSP_KEYS
 
     birth = date.fromisoformat(str(subject.iso_formatted_local_datetime)[:10])
     w = date.fromisoformat(_iso(when))
@@ -126,16 +153,21 @@ def month_lord(subject, when: str | date | datetime, *,
     age = _age_at(str(subject.iso_formatted_local_datetime), when)
     year_house = (age % 12) + 1
     house = ((year_house - 1) + month_index) % 12 + 1
-    sign = str(getattr(subject, CUSP_KEYS[house - 1]).sign)
-    lord = get_domicile_ruler(sign)
+    # 整宫口径：月宫 = 上升星座顺推 (age + month_index) 个星座（不取 Placidus 宫头星座）
+    asc_sign = str(getattr(subject, "first_house", None).sign)
+    idx = SIGN_ORDER.index(asc_sign) if asc_sign in SIGN_ORDER else 0
+    month_sign = SIGN_ORDER[(idx + age + month_index) % 12]
+    lord = get_domicile_ruler(month_sign)
     return {
         "month_index": month_index + 1,          # 对外用 1 起（第 1 个月 = 年宫）
         "month_index0": month_index,             # 与调研/Moira 的 0 起对齐，便于对表
         "house": house,
-        "sign_cn": SIGN_CN.get(sign, sign),
+        "sign": month_sign,
+        "sign_cn": SIGN_CN.get(month_sign, month_sign),
         "lord": lord,
         "lord_cn": cn(lord),
         "policy": policy,
+        "method": "whole_sign",
         "note": policy_note,
     }
 

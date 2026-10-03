@@ -157,8 +157,23 @@ def test_reception_direction_is_located_then_receiver(ben):
     """金星在摩羯（土星的庙、火星的旺）→ 被土星与火星接纳。"""
     assert "domicile" in dignity.reception_levels(ben.subject, located="Venus", receiver="Saturn")
     assert "exaltation" in dignity.reception_levels(ben.subject, located="Venus", receiver="Mars")
-    # 反向不成立：火星在双鱼，不是金星在摩羯的对偶
+    # 反向也成立（火星在双鱼，金星在双鱼是旺）——所以这对是互容，不是单向
     assert dignity.reception_levels(ben.subject, located="Mars", receiver="Venus") != []
+
+
+def test_harm_penalty_is_included_in_score(ben):
+    """陷 −5 / 落 −4 必须计入总分（终审 🟡：原实现只算尊贵、不扣损害）。"""
+    rows = {e["planet"]: e for e in dignity.essential_rows(ben.subject)}
+    # 本人盘：太阳在水瓶＝陷且无尊贵档位 → 本质分 −5
+    assert rows["Sun"]["harm"] == ["陷"]
+    assert rows["Sun"]["score_essential_only"] == -5
+    # 土星在白羊＝落 → −4（且无档位）
+    assert rows["Saturn"]["harm"] == ["落"]
+    assert rows["Saturn"]["score_essential_only"] == -4
+    assert dignity.LILLY_HARM_PENALTY == {"陷": -5, "落": -4}
+    # 总分 = 本质分（含扣分）＋ 互容加分
+    for r in rows.values():
+        assert r["score"] == r["score_essential_only"] + r["mutual_reception_bonus"], r
 
 
 def test_mutual_receptions_include_engine_result(ben):
@@ -209,17 +224,28 @@ def test_lilly_mutual_reception_bonus(ben):
 
 
 def test_bonatti_outcome_ladder_upgrades_one_step():
-    """有强接纳 → 档位上浮一档；无强接纳 → 按相位本身定档。"""
-    weak = dignity.outcome_ladder("sextile", [])
-    strong = dignity.outcome_ladder("sextile", ["domicile"])
-    assert weak["base_tier"] == strong["base_tier"] == "吉相"
-    assert weak["adjusted_tier"] == "吉相" and strong["adjusted_tier"] == "吉相"
-    sq = dignity.outcome_ladder("square", [])
-    sq_rec = dignity.outcome_ladder("square", ["exaltation"])
-    assert sq["adjusted_tier"] == "凶相" and sq_rec["adjusted_tier"] == "弱相"
-    assert sq_rec["strong_reception"] is True
+    """有强接纳 → 档位上浮一档，且必须落在 Bonatti 给的**等价位**上。
+
+    Bonatti 的原话是「六合有接纳 ≈ 三合无接纳」。所以档位必须把六合与三合分开、
+    刑与冲分开——初版把它们同级，这条规则就名不副实（终审 🟠1）。
+    """
+    # 六合 + 接纳 == 三合 无接纳
+    assert (dignity.outcome_ladder("sextile", ["domicile"])["adjusted_tier"]
+            == dignity.outcome_ladder("trine", [])["base_tier"])
+    # 刑 + 接纳 == 六合 无接纳
+    assert (dignity.outcome_ladder("square", ["exaltation"])["adjusted_tier"]
+            == dignity.outcome_ladder("sextile", [])["base_tier"])
+    # 冲 + 接纳 == 刑 无接纳
+    assert (dignity.outcome_ladder("opposition", ["domicile"])["adjusted_tier"]
+            == dignity.outcome_ladder("square", [])["base_tier"])
+    # 无强接纳时按相位本身定档
+    assert dignity.outcome_ladder("square", [])["adjusted_tier"] == "刑相"
+    assert dignity.outcome_ladder("trine", [])["adjusted_tier"] == "三合"
+    assert dignity.outcome_ladder("square", [])["strong_reception"] is False
     # 只有界/面级 → 不算强接纳，不上浮
-    assert dignity.outcome_ladder("square", ["term"])["adjusted_tier"] == "凶相"
+    assert dignity.outcome_ladder("square", ["term"])["adjusted_tier"] == "刑相"
+    # 三合 + 接纳 → 封顶在合相档（不越界）
+    assert dignity.outcome_ladder("trine", ["domicile"])["adjusted_tier"] == "合相"
 
 
 def test_declared_school_systems_are_explicit():

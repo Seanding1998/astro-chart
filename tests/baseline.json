@@ -7,7 +7,7 @@
     "pyswisseph": "2.10.3.2",
     "sxtwl": "2.0.7"
   },
-  "chiron_source": "libephemeris-keplerian-fallback",
+  "chiron_source": "se1 (seas_18.se1)",
   "forecast_range": [
     2026,
     2028
@@ -167,7 +167,7 @@
       "files": {
         "_provenance.json": {
           "size": 1417,
-          "sha256": "4faaa89b02153e25f49da3e99f9f9bd9e6854b41410e8a067834757c8c137a9a"
+          "sha256": "9e3b095b1e6e5b75351d537c2ec92b9ca73b024fe9e25f9252aa17d460566ae7"
         },
         "完整报告.txt": {
           "size": 64203,
@@ -216,7 +216,7 @@
       "files": {
         "_provenance.json": {
           "size": 1419,
-          "sha256": "1f319b9cb35b0f356a19fb2a6cfbdaac9ac134098a9016980d15f59c92297604"
+          "sha256": "b21f0e244c8c7649683a6739006b747f6f5fb8a8c668945de3b5f828524037ee"
         },
         "叶_本命盘.svg": {
           "size": 165869,
@@ -265,7 +265,7 @@
       "files": {
         "_provenance.json": {
           "size": 1414,
-          "sha256": "ebe107db5cd79da67a93b6edc0102b7623f35f0f5a7d05c0b7d2131a24e36a87"
+          "sha256": "402c5417f43f02310758b5ac11c9218be8e6f314b4c6ae045f09e7f0a8647407"
         },
         "完整报告.txt": {
           "size": 65135,

@@ -62,6 +62,44 @@ def test_month_lord_calendar_policy_is_available_as_contrast(ben):
     assert m["policy"] == "calendar_month" and m["house"] in range(1, 13)
 
 
+def test_profection_uses_whole_sign_not_placidus_cusp():
+    """整宫口径（终审 🔴3）：年宫 = 上升星座顺推，**不是**该宫 Placidus 宫头的星座。
+
+    用一张**有劫夺**的盘（哈尔滨 1980-06-15 14:30，45.75N/126.65E）：实测 12 年里有 6 年
+    「整宫星座 ≠ 宫头星座」——旧实现照抄引擎的宫头口径，那些年份的年主星会直接错。
+    """
+    from lib.engine import NatalChart
+
+    c = NatalChart.from_birth("劫夺测试", "1980-06-15", "14:30",
+                              lat=45.75, lng=126.65, tz="Asia/Shanghai")
+    sign_order = timing.SIGN_ORDER
+    asc = str(c.subject.first_house.sign)
+    differs, lord_differs = [], []
+    for age in range(0, 12):
+        p = timing.profection(c.subject, f"{1980 + age}-06-16")
+        want = sign_order[(sign_order.index(asc) + age) % 12]
+        assert p["sign"] == want, (age, p)          # 必须是整宫口径
+        assert p["method"] == "whole_sign"
+        if p["cusp_differs"]:
+            differs.append(age)
+            # 披露字段必须自洽：宫头口径给出的是另一个星座（主星可能碰巧相同，如
+            # 摩羯/水瓶的庙主都是土星——所以不能断言主星必不同）
+            assert p["engine_cusp_sign"] != p["sign"]
+            if p["engine_cusp_lord_cn"] != p["lord_cn"]:
+                lord_differs.append(age)
+    assert len(differs) >= 3, f"这张盘应有多个年份整宫≠宫头，实测 {differs}"
+    assert len(lord_differs) >= 3, f"其中应有多个年份年主星也不一致，实测 {lord_differs}"
+
+
+def test_month_lord_uses_whole_sign_chain(ben):
+    """月限同样按整宫链推进（不是宫头星座）。"""
+    sign_order = timing.SIGN_ORDER
+    asc = str(ben.subject.first_house.sign)
+    m = timing.month_lord(ben.subject, "2026-03-01")
+    assert m["method"] == "whole_sign"
+    assert m["sign"] == sign_order[(sign_order.index(asc) + 28 + m["month_index0"]) % 12]
+
+
 # ── 法达 ─────────────────────────────────────────────────────────
 def test_firdaria_matches_classical_day_table(ben):
     """日生盘：太阳10 → 金星8 → 水星13 → 月亮9 → 土星11 → 木星12 → 火星7 → 北交3 → 南交2。"""

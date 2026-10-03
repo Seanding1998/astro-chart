@@ -15,6 +15,8 @@ import pytest
 from conftest import CHART_CMDS, SKILL_ROOT, run, strip_chiron_lines
 
 BASELINE = SKILL_ROOT / "tests" / "baseline"
+CHARTS = {n: BASELINE / "charts" / n / f"{n}_params.json"
+          for n in ("本人", "叶", "张")}
 SECTION_RULERS = "宫主星与接纳互容（古典技法）"
 SECTION_TIMING = "应期节点（主星限·月限·法达·太阳弧·ZR·主限）"
 SECTION_TEMPLATE = "断语模板索引"
@@ -96,3 +98,24 @@ def test_template_index_points_to_references(chart_report):
     assert "references/09" in chart_report
     for topic in ("求财", "事业", "感情", "健康"):
         assert topic in chart_report
+
+
+def test_lilly_line_is_printed_even_without_mutual_reception(monkeypatch):
+    """回归测试（终审 🔴1：闸门误杀正常产物）。
+
+    `Lilly 互容计分` 被 `product_check` 列为必需口径串；如果渲染写成 `if bonus:`，
+    **没有庙/旺级互容的盘**就会缺这一行 → chart.py 自己 exit 1 拒绝交付（实测命中率约 1.7%）。
+    这里用 monkeypatch 直接构造「无互容加分」的情形，断言该行仍然印出。
+    """
+    from lib import dignity, render_classical
+    from lib.engine import NatalChart
+
+    c = NatalChart.from_params(CHARTS["本人"])
+    monkeypatch.setattr(dignity, "_mutual_bonus", lambda subject: {})
+    block = "\n".join(render_classical.receptions_block(c.subject))
+    assert "Lilly 互容计分（CA p.115，只庙/旺级）" in block
+    assert "本盘无庙/旺级互容" in block
+    # 与此同时，其余必需口径串也必须在（闸门查的就是这些）
+    for mark in ("古典庙主", "埃及界", "存在", "生效"):
+        assert mark in "\n".join(render_classical.full_block(
+            c.subject, width=66, bracket=False, include_timing=False))

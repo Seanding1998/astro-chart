@@ -40,7 +40,8 @@ def house_rulers_block(subject, *, width: int = 66, bracket: bool = False) -> li
     L.append("  口径：宫主星取「宫头所在星座」的古典庙主；现代守护星仅作说明（断事以古典为准）")
     L.append("  宫  宫头   古典主星  现代守护星  主星落座 落宫  主星尊贵/损害        主星状态")
     for r in rows:
-        dig = "+".join(r["ruler_dignity_cn"]) or "—"
+        # 尊贵与损害合并一栏（终审 🟠2：原来只印尊贵，土星在白羊的「落」显示成「—」）
+        dig = "+".join(r["ruler_dignity_cn"] + r["ruler_harm_cn"]) or "—"
         modern = r["modern_cn"] + ("（同）" if r["same_ruler"] else "")
         state = "、".join(r["ruler_accidental"]) or "—"
         L.append("  " + pad(str(r["house"]), 3, ">")
@@ -51,8 +52,8 @@ def house_rulers_block(subject, *, width: int = 66, bracket: bool = False) -> li
                  + "  " + pad(f"{r['ruler_house']}宫", 6)
                  + "  " + pad(dig, 17)
                  + "  " + state)
-    L.append("  说明：主星尊贵/损害按本质尊贵（庙5/旺4/三分性3/界2/面1，埃及界）；"
-             "状态按角/续/果宫、逆行、燃煋、太阳光束内（燃烧与光束内阈值见 references/07）")
+    L.append("  说明：主星尊贵/损害按本质尊贵（庙5/旺4/三分性3/界2/面1，埃及界；"
+             "陷/落另计并计入总分）；状态按角/续/果宫、逆行、燃烧、太阳光束内（阈值见 references/07）")
     return L
 
 
@@ -75,9 +76,14 @@ def receptions_block(subject, *, width: int = 66, bracket: bool = False) -> list
     n_op = sum(1 for i in rc["mutual"] + rc["one_way"] if i["operational"])
     n_all = len(rc["mutual"]) + len(rc["one_way"])
     L.append(f"  生效统计：{n_op}/{n_all} 条有相位（生效）；其余只算存在")
+    # ⚠ 这一行**必须无条件输出**：product_check 把「Lilly 互容计分」列为必需口径串，
+    #   若写成 `if bonus:`，无庙/旺级互容的盘就会缺这行 → 闸门误杀正常产物（终审 🔴1：
+    #   实测 1950-11-24 那类盘命中率约 1.7%，chart.py 会自己 exit 1 拒绝交付）。
     if bonus:
         pairs = "、".join(f"{dignity.POINT_CN.get(k, k)}+{v}" for k, v in sorted(bonus.items()))
-        L.append(f"  Lilly 互容计分（CA p.115，只庙/旺级）：{pairs}")
+    else:
+        pairs = "本盘无庙/旺级互容（界/面级不计分）"
+    L.append(f"  Lilly 互容计分（CA p.115，只庙/旺级）：{pairs}")
     L.append("  提醒：接待会把「客人性质」转移给主人（Bonatti/Dykes）——接纳不止有利，也会污染")
     return L
 
@@ -87,9 +93,10 @@ def timing_block(subject, start_year: int, end_year: int, *,
     """应期节点：主星限（含月限）+ 法达 + 太阳弧 + ZR + 主限。"""
     nodes = timing.timing_nodes(subject, start_year, end_year)
     L = _head(TITLE_TIMING, width, bracket)
-    L.append("  口径：月限=整宫推进/生日起点/年÷12 等分；"
-             "法达=阿布·马谢尔版（交点 70–75，不分子周期）；")
-    L.append("        太阳弧=真实太阳弧·黄经度量（非 1°/年、非 Naibod）；主限 rate_key=ptolemy")
+    L.append("  口径：主星限/月限=**整宫推进**（上升星座顺推，非 Placidus 宫头星座）；"
+             "月限生日为起点、年÷12 等分；")
+    L.append("        法达=阿布·马谢尔版（交点 70–75，不分子周期）；"
+             "太阳弧=真实太阳弧·黄经度量（非 1°/年、非 Naibod）；主限 rate_key=ptolemy")
     L.append(f"  ── 主星限（年界=生日，{start_year}–{end_year}）──")
     for p in nodes["profection"]:
         m = p["month_lord"]
@@ -100,6 +107,11 @@ def timing_block(subject, start_year: int, end_year: int, *,
                  + pad(f"年主星 {p['lord_cn']}", 12)
                  + pad(f"{p['year_start']}→{p['year_end']}", 25)
                  + f"月限({m['month_index']:>2}) {m['sign_cn']} {m['lord_cn']}")
+        if p.get("cusp_differs"):
+            # 劫夺盘：整宫与 Placidus 宫头会给出不同星座 → 必须披露（终审 🔴3）
+            L.append(f"      ⚠ 本盘有劫夺：该年年宫的 Placidus 宫头在 {p['engine_cusp_sign_cn']}"
+                     f"（主星 {p['engine_cusp_lord_cn']}），与整宫口径的 {p['sign_cn']}"
+                     f"（主星 {p['lord_cn']}）不同——本条按**整宫**口径")
     L.append("  ── 法达（主周期 / 子周期）──")
     for f in nodes["firdaria"]:
         L.append(f"    {f['year']}  主周期 {f.get('major_cn', '—')}"

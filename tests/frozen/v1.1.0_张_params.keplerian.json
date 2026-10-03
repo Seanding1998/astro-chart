@@ -1,0 +1,443 @@
+{
+  "params": {
+    "birth": {
+      "name": "张",
+      "city": "鄱阳",
+      "nation": "CN",
+      "local_datetime": "2000-04-22T21:18:00+08:00",
+      "utc_datetime": "2000-04-22T13:18:00+00:00",
+      "julian_day": 2451224.054167,
+      "latitude": 29.005,
+      "longitude": 116.7,
+      "timezone": "Asia/Shanghai"
+    },
+    "config": {
+      "zodiac_type": "Tropical",
+      "house_system": "Placidus",
+      "perspective": "Apparent Geocentric"
+    },
+    "angles": {
+      "ASC 上升": 189.0613,
+      "MC 天顶": 99.4836
+    },
+    "planets": {
+      "sun": {
+        "name": "Sun",
+        "name_cn": "太阳",
+        "sign": "Aqu",
+        "sign_cn": "水瓶",
+        "degree_in_sign": 25.3928,
+        "absolute_degree": 325.3928,
+        "house": "Fifth_House",
+        "retrograde": false,
+        "speed": 1.010918,
+        "declination": -13.0558,
+        "precision_class": "ephemeris"
+      },
+      "moon": {
+        "name": "Moon",
+        "name_cn": "月亮",
+        "sign": "Aqu",
+        "sign_cn": "水瓶",
+        "degree_in_sign": 4.0135,
+        "absolute_degree": 304.0135,
+        "house": "Fourth_House",
+        "retrograde": false,
+        "speed": 13.146808,
+        "declination": -17.6461,
+        "precision_class": "ephemeris"
+      },
+      "mercury": {
+        "name": "Mercury",
+        "name_cn": "水星",
+        "sign": "Pis",
+        "sign_cn": "双鱼",
+        "degree_in_sign": 3.4976,
+        "absolute_degree": 333.4976,
+        "house": "Fifth_House",
+        "retrograde": false,
+        "speed": 1.834088,
+        "declination": -11.6367,
+        "precision_class": "ephemeris"
+      },
+      "venus": {
+        "name": "Venus",
+        "name_cn": "金星",
+        "sign": "Pis",
+        "sign_cn": "双鱼",
+        "degree_in_sign": 20.9643,
+        "absolute_degree": 350.9643,
+        "house": "Sixth_House",
+        "retrograde": false,
+        "speed": 1.237889,
+        "declination": -4.7483,
+        "precision_class": "ephemeris"
+      },
+      "mars": {
+        "name": "Mars",
+        "name_cn": "火星",
+        "sign": "Sco",
+        "sign_cn": "天蝎",
+        "degree_in_sign": 6.8534,
+        "absolute_degree": 216.8534,
+        "house": "First_House",
+        "retrograde": false,
+        "speed": 0.303555,
+        "declination": -11.769,
+        "precision_class": "ephemeris"
+      },
+      "jupiter": {
+        "name": "Jupiter",
+        "name_cn": "木星",
+        "sign": "Ari",
+        "sign_cn": "白羊",
+        "degree_in_sign": 0.3286,
+        "absolute_degree": 0.3286,
+        "house": "Sixth_House",
+        "retrograde": false,
+        "speed": 0.22032,
+        "declination": -0.9021,
+        "precision_class": "ephemeris"
+      },
+      "saturn": {
+        "name": "Saturn",
+        "name_cn": "土星",
+        "sign": "Ari",
+        "sign_cn": "白羊",
+        "degree_in_sign": 28.7175,
+        "absolute_degree": 28.7175,
+        "house": "Seventh_House",
+        "retrograde": false,
+        "speed": 0.079163,
+        "declination": 8.8276,
+        "precision_class": "ephemeris"
+      },
+      "uranus": {
+        "name": "Uranus",
+        "name_cn": "天王星",
+        "sign": "Aqu",
+        "sign_cn": "水瓶",
+        "degree_in_sign": 13.4852,
+        "absolute_degree": 313.4852,
+        "house": "Fifth_House",
+        "retrograde": false,
+        "speed": 0.057428,
+        "declination": -17.3779,
+        "precision_class": "ephemeris"
+      },
+      "neptune": {
+        "name": "Neptune",
+        "name_cn": "海王星",
+        "sign": "Aqu",
+        "sign_cn": "水瓶",
+        "degree_in_sign": 2.7189,
+        "absolute_degree": 302.7189,
+        "house": "Fourth_House",
+        "retrograde": false,
+        "speed": 0.035682,
+        "declination": -19.2665,
+        "precision_class": "ephemeris"
+      },
+      "pluto": {
+        "name": "Pluto",
+        "name_cn": "冥王星",
+        "sign": "Sag",
+        "sign_cn": "射手",
+        "degree_in_sign": 10.2824,
+        "absolute_degree": 250.2824,
+        "house": "Third_House",
+        "retrograde": false,
+        "speed": 0.015617,
+        "declination": -10.5616,
+        "precision_class": "ephemeris"
+      },
+      "chiron": {
+        "name": "Chiron",
+        "name_cn": "凯龙星",
+        "sign": "Sag",
+        "sign_cn": "射手",
+        "degree_in_sign": 3.099,
+        "absolute_degree": 243.099,
+        "house": "Second_House",
+        "retrograde": false,
+        "speed": 0.052664,
+        "declination": -17.6271,
+        "precision_class": "approximate"
+      },
+      "true_north_lunar_node": {
+        "name": "True_North_Lunar_Node",
+        "name_cn": "北交点",
+        "sign": "Leo",
+        "sign_cn": "狮子",
+        "degree_in_sign": 22.1584,
+        "absolute_degree": 142.1584,
+        "house": "Eleventh_House",
+        "retrograde": false,
+        "speed": 0.003841,
+        "declination": 14.1234,
+        "precision_class": "analytical"
+      }
+    },
+    "houses": {
+      "1宫": {
+        "label": "ASC",
+        "sign": "Lib",
+        "sign_cn": "天秤",
+        "cusp_absolute_degree": 189.0613
+      },
+      "2宫": {
+        "label": "",
+        "sign": "Sco",
+        "sign_cn": "天蝎",
+        "cusp_absolute_degree": 217.3827
+      },
+      "3宫": {
+        "label": "",
+        "sign": "Sag",
+        "sign_cn": "射手",
+        "cusp_absolute_degree": 247.8631
+      },
+      "4宫": {
+        "label": "",
+        "sign": "Cap",
+        "sign_cn": "摩羯",
+        "cusp_absolute_degree": 279.4836
+      },
+      "5宫": {
+        "label": "",
+        "sign": "Aqu",
+        "sign_cn": "水瓶",
+        "cusp_absolute_degree": 311.2007
+      },
+      "6宫": {
+        "label": "",
+        "sign": "Pis",
+        "sign_cn": "双鱼",
+        "cusp_absolute_degree": 341.5756
+      },
+      "7宫": {
+        "label": "",
+        "sign": "Ari",
+        "sign_cn": "白羊",
+        "cusp_absolute_degree": 9.0613
+      },
+      "8宫": {
+        "label": "",
+        "sign": "Tau",
+        "sign_cn": "金牛",
+        "cusp_absolute_degree": 37.3827
+      },
+      "9宫": {
+        "label": "",
+        "sign": "Gem",
+        "sign_cn": "双子",
+        "cusp_absolute_degree": 67.8631
+      },
+      "10宫": {
+        "label": "MC",
+        "sign": "Can",
+        "sign_cn": "巨蟹",
+        "cusp_absolute_degree": 99.4836
+      },
+      "11宫": {
+        "label": "",
+        "sign": "Leo",
+        "sign_cn": "狮子",
+        "cusp_absolute_degree": 131.2007
+      },
+      "12宫": {
+        "label": "",
+        "sign": "Vir",
+        "sign_cn": "处女",
+        "cusp_absolute_degree": 161.5756
+      }
+    },
+    "diurnal": false
+  },
+  "aspects": [
+    {
+      "aspect": "sextile",
+      "aspect_degrees": 60,
+      "p1": "Neptune",
+      "p2": "Chiron",
+      "orb": 0.3801,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "square",
+      "aspect_degrees": 90,
+      "p1": "Mercury",
+      "p2": "Chiron",
+      "orb": 0.3986,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "square",
+      "aspect_degrees": 90,
+      "p1": "Ascendant",
+      "p2": "Medium_Coeli",
+      "orb": 0.4223,
+      "movement": "Static"
+    },
+    {
+      "aspect": "sextile",
+      "aspect_degrees": 60,
+      "p1": "Moon",
+      "p2": "Chiron",
+      "orb": 0.9145,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "sextile",
+      "aspect_degrees": 60,
+      "p1": "Pluto",
+      "p2": "Ascendant",
+      "orb": 1.2211,
+      "movement": "Applying"
+    },
+    {
+      "aspect": "conjunction",
+      "aspect_degrees": 0,
+      "p1": "Moon",
+      "p2": "Neptune",
+      "orb": 1.2945,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "sextile",
+      "aspect_degrees": 60,
+      "p1": "Jupiter",
+      "p2": "Neptune",
+      "orb": 2.3903,
+      "movement": "Applying"
+    },
+    {
+      "aspect": "trine",
+      "aspect_degrees": 120,
+      "p1": "Mars",
+      "p2": "Medium_Coeli",
+      "orb": 2.6302,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "trine",
+      "aspect_degrees": 120,
+      "p1": "Jupiter",
+      "p2": "Chiron",
+      "orb": 2.7704,
+      "movement": "Applying"
+    },
+    {
+      "aspect": "square",
+      "aspect_degrees": 90,
+      "p1": "Moon",
+      "p2": "Mars",
+      "orb": 2.8399,
+      "movement": "Applying"
+    },
+    {
+      "aspect": "sextile",
+      "aspect_degrees": 60,
+      "p1": "Uranus",
+      "p2": "Pluto",
+      "orb": 3.2028,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "opposition",
+      "aspect_degrees": 180,
+      "p1": "Sun",
+      "p2": "True_North_Lunar_Node",
+      "orb": 3.2344,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "sextile",
+      "aspect_degrees": 60,
+      "p1": "Sun",
+      "p2": "Saturn",
+      "orb": 3.3247,
+      "movement": "Applying"
+    },
+    {
+      "aspect": "trine",
+      "aspect_degrees": 120,
+      "p1": "Mercury",
+      "p2": "Mars",
+      "orb": 3.3558,
+      "movement": "Applying"
+    },
+    {
+      "aspect": "sextile",
+      "aspect_degrees": 60,
+      "p1": "Moon",
+      "p2": "Jupiter",
+      "orb": 3.6848,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "square",
+      "aspect_degrees": 90,
+      "p1": "Saturn",
+      "p2": "Neptune",
+      "orb": 4.0014,
+      "movement": "Applying"
+    },
+    {
+      "aspect": "square",
+      "aspect_degrees": 90,
+      "p1": "Mars",
+      "p2": "Neptune",
+      "orb": 4.1345,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "trine",
+      "aspect_degrees": 120,
+      "p1": "Uranus",
+      "p2": "Ascendant",
+      "orb": 4.4239,
+      "movement": "Applying"
+    },
+    {
+      "aspect": "sextile",
+      "aspect_degrees": 60,
+      "p1": "Mercury",
+      "p2": "Saturn",
+      "orb": 4.7801,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "trine",
+      "aspect_degrees": 120,
+      "p1": "Moon",
+      "p2": "Ascendant",
+      "orb": 5.0478,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "square",
+      "aspect_degrees": 90,
+      "p1": "Moon",
+      "p2": "Saturn",
+      "orb": 5.296,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "trine",
+      "aspect_degrees": 120,
+      "p1": "Mercury",
+      "p2": "Medium_Coeli",
+      "orb": 5.986,
+      "movement": "Separating"
+    },
+    {
+      "aspect": "sextile",
+      "aspect_degrees": 60,
+      "p1": "Moon",
+      "p2": "Pluto",
+      "orb": 6.269,
+      "movement": "Applying"
+    }
+  ]
+}

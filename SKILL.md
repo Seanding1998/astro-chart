@@ -434,9 +434,10 @@ venv/Scripts/python.exe scripts/verify.py <params.json>     # 或 --all <目录>
 五项自检：宫位一致性、四柱（立春日界）、时区/夏令时、两引擎偏差、降级标记。
 偏差判据：主行星/宫头 ≤ 0.05 角分，凯龙 ≤ 0.5 角分；不过 → 退出码 1，**不许继续解读**。
 
-> ⚠ **别拿 `verify.py` 去验 `tests/baseline/` 里的 fixture**：那是「凯龙换 se1 之前」的产物，
-> 凯龙会按预期判 FAIL（实测 −0.81′）。它用来验**新排出来的盘**。这条提醒是第三轮复核
-> 差点把预期行为误判成回归之后补的。
+> ⚠ **v1.2.0 起基线已重录为 se1 产物**（因为报告新增了段落），所以 `verify.py` 现在**能**验现行
+> `tests/baseline/` 的 fixture（实测 PASS）。要验「凯龙换 se1 之前」的旧产物请用
+> `tests/frozen/v1.1.0_*_params.json`——那三份会按预期判 FAIL（本人 −0.81′、叶 +3.59′、张 −0.56′），
+> 这正是阈值鉴别力测试的对象（`test_legacy_chiron_fails_threshold`）。
 
 - 引擎 Kerykeion 6.0.2（底层 `libephemeris` 3.2.1），主行星与宫位已与 Swiss Ephemeris
   2.10.3.2 独立交叉验证：**主行星与宫头最大偏差 0.0065 角分**。
@@ -611,10 +612,11 @@ venv/Scripts/python.exe scripts/release_check.py      # 发布前就这一条
 
 ### 两条判据（改动前先读 `tests/test_output_stability.py` 的说明）
 
-1. **输出中立性**：`tests/baseline/` 固定的是「凯龙换 se1 之前」的产物。除含「凯龙」
-   的行外，报告必须逐字节不变；`_params.json` 除 `planets.chiron` 外逐字段不变；
-   流年事件的非凯龙条目逐条不变。凯龙差异要能只用「换星历源」解释（三盘实测
-   −0.81 / +3.59 / −0.56 角分）。
+1. **输出中立性**：`tests/baseline/` 固定的是**当前代码**的产物（v1.2.0 起基线含 se1 凯龙与新
+   增段落）。除含「凯龙」的行外，报告必须逐字节不变；`_params.json` 除 `planets.chiron` 外
+   逐字段不变；流年事件的非凯龙条目逐条不变。凯龙差异要能只用「换星历源」解释（三盘实测
+   −0.81 / +3.59 / −0.56 角分）。**新增段落只许追加**——`tests/frozen/v1.1.0_*` 是 v1.2.0 之前的
+   快照（永不重录），`test_appended_sections_do_not_touch_old_lines` 用它证明「旧行未动」。
 2. **分块一致性**：4 年区间跑出的 2026–2028 段，必须与单独跑 2026–2028 逐条一致。
    所以分块边界固定在每年 1 月 1 日，且每块多探一天（`pad_days`）——探出来那天要按
    **北京时间**的年份筛掉（`refine_exact_moments` 在区间最后一天不外推，不补这一天，

@@ -75,6 +75,9 @@ RECEPTION_OPERATIONAL_REQUIRES_ASPECT = True
 #: Lilly 把**互容**写进本质尊贵计分：按庙互容 +5、按旺互容 +4（*Christian Astrology* p.115）。
 #: 注意：其表**只给庙/旺级互容**加分，界/面级不加分。
 LILLY_MR_BONUS = {"domicile": 5, "exaltation": 4}
+#: 损害的扣分：陷 −5、落 −4（Lilly 同一张表）。**必须计入总分**，否则「陷/落」在分数上
+#: 体现不出来（终审 🟡：「score 未扣陷/落」）。
+LILLY_HARM_PENALTY = {"陷": -5, "落": -4}
 #: 三分性主星体系：本 skill 采用引擎的 **Dorothean**（日/夜/参与）。
 #: [分歧] 托勒密体系的水象不同（Houlding 述为「日夜皆火星」），不采用，但要在文档里注明。
 TRIPLICITY_SYSTEM = "dorothean"
@@ -83,10 +86,12 @@ TERMS_SYSTEM = "egyptian"
 #: 截夺宫「削弱说」：R1 调研指出传统文献并不支持，本 skill **不采用**。
 INTERCEPTION_WEAKENS = False
 #: Bonatti 成事阶梯：有**强接纳**时成事可能性**上浮一档**（六合有接纳 ≈ 三合无接纳，依此类推）。
-OUTCOME_TIERS = {"凶相": 1, "弱相": 2, "吉相": 3}
-ASPECT_TIER = {"opposition": "凶相", "square": "凶相", "semi-square": "凶相",
-               "sesquiquadrate": "凶相", "semi-sextile": "弱相", "quincunx": "弱相",
-               "sextile": "吉相", "trine": "吉相", "conjunction": "吉相"}
+#: ⚠ 档位必须分得够细：六合与三合不能同级、刑与冲不能同级，否则「上浮一档」就落不到
+#: Bonatti 说的等价位（终审 🟠1 指出过初版把六合与三合同级，导致该规则名不副实）。
+OUTCOME_TIERS = {"弱相": 1, "冲相": 2, "刑相": 3, "六合": 4, "三合": 5, "合相": 6}
+ASPECT_TIER = {"opposition": "冲相", "square": "刑相", "semi-square": "刑相",
+               "sesquiquadrate": "刑相", "semi-sextile": "弱相", "quincunx": "弱相",
+               "sextile": "六合", "trine": "三合", "conjunction": "合相"}
 
 
 def _sign_of(point) -> str:
@@ -228,7 +233,8 @@ def outcome_ladder(aspect: str, reception_levels: list[str]) -> dict:
         "base_tier": base,
         "adjusted_tier": tiers[idx],
         "strong_reception": bool(strong),
-        "reason": ("庙/旺级接纳使成事可能性上浮一档（Bonatti 阶梯）" if strong
+        "reason": ("庙/旺级接纳使成事可能性上浮一档（Bonatti 阶梯："
+                   "刑有接纳≈六合无接纳、六合有接纳≈三合无接纳）" if strong
                    else "无庙/旺级接纳，按相位本身定档"),
     }
 
@@ -264,7 +270,7 @@ def essential_rows(subject) -> list[dict]:
         sign, pos = _sign_of(p), _deg_of(p)
         levels = dignity_of(name, sign, pos, is_diurnal)
         harm = harm_of(name, sign)
-        base = sum(LEVEL_WEIGHT[x] for x in levels)
+        base = sum(LEVEL_WEIGHT[x] for x in levels) + sum(LILLY_HARM_PENALTY[h] for h in harm)
         rows.append({
             "planet": name,
             "planet_cn": POINT_CN.get(name, name),
@@ -386,8 +392,14 @@ def receptions(subject) -> dict:
     return {"mutual": mutual, "one_way": one_way}
 
 
-#: 引擎本命相位表的缓存（键 = subject id）：`frozenset({p1, p2}) -> (aspect, orb)`
-_ASPECT_CACHE: dict[int, dict[frozenset, tuple[str, float]]] = {}
+#: 引擎本命相位表的缓存：`(名字, 本地时间) -> {frozenset({p1, p2}) -> (aspect, orb)}`
+#: ⚠ 键**不能用 `id(subject)`**：对象被回收后 id 会被复用，缓存可能张冠李戴（终审 🟡）。
+_ASPECT_CACHE: dict[tuple, dict[frozenset, tuple[str, float]]] = {}
+
+
+def _cache_key(subject) -> tuple:
+    return (str(getattr(subject, "name", "")),
+            str(getattr(subject, "iso_formatted_local_datetime", "")))
 
 
 def _engine_aspects(subject) -> dict[frozenset, tuple[str, float]]:
@@ -397,7 +409,7 @@ def _engine_aspects(subject) -> dict[frozenset, tuple[str, float]]:
     「报告没印这条相位，而接纳判定说两者有相位」这种自相矛盾；二是自算容易踩单位坑
     （见 `_abs_lon` 的历史 bug）。
     """
-    key = id(subject)
+    key = _cache_key(subject)
     cached = _ASPECT_CACHE.get(key)
     if cached is None:
         from kerykeion import ChartDataFactory
@@ -451,6 +463,7 @@ def house_rulers(subject) -> list[dict]:
             "ruler_sign_cn": SIGN_CN.get(rsign, rsign),
             "ruler_house": _house_number(rp),
             "ruler_dignity_cn": [LEVEL_CN[x] for x in dignity_of(classical, rsign, rpos, is_diurnal)],
+            "ruler_harm_cn": harm_of(classical, rsign),
             "ruler_accidental": accidental_tags(subject, classical),
             "ruler_in_own_house": _house_number(rp) == i,
         })

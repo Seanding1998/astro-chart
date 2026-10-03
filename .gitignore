@@ -18,3 +18,6 @@ astro-out/
 *_context.xml
 *_llm_report.txt
 *_natal.svg
+
+# 冻结的旧产物（tests/frozen/）必须入库：它们证明「新增段落是纯追加」与凯龙阈值有鉴别力
+!tests/frozen/**

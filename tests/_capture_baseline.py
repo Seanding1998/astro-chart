@@ -96,7 +96,10 @@ def main() -> int:
             "pyswisseph": pkg_version("pyswisseph"),
             "sxtwl": pkg_version("sxtwl"),
         },
-        "chiron_source": "libephemeris-keplerian-fallback",
+        # ⚠ v1.2.0 起基线由**当前代码**重录，凯龙走 se1 —— 这里必须写实际来源，
+        #    否则标签会撒谎（重录前写的是 keplerian-fallback，那是 v1.0.0 时代的事实）。
+        #    se1 之前的旧产物冻结在 tests/frozen/v1.1.0_*，供阈值鉴别力测试使用。
+        "chiron_source": "se1 (seas_18.se1)",
         "forecast_range": [args.start_year, args.end_year],
         "charts": {},
         "forecast": {},

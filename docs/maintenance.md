@@ -59,7 +59,8 @@ astro-chart/
 
 ## 4. 输出中立性：这条底线怎么守
 
-`tests/baseline/` 固定的是「凯龙换 se1 之前」的产物。判据是：
+`tests/baseline/` 固定的是**当前代码**的产物（v1.2.0 重录后含 se1 凯龙与新增段落）。
+判据是：
 
 1. **报告**：除含「凯龙」的行外逐字节不变；
 2. **`_params.json`**：除 `planets.chiron` 外逐字段不变；
@@ -89,8 +90,11 @@ $PY scripts\release_check.py
 - `pytest.ini` 里有 `addopts=-q`。你自己写脚本调 pytest 时若再加 `-q` 会叠成 `-qq`，
   汇总行「N tests collected」会被抑制——`release_check.py` 曾经因此把收集数读成 `-1`，
   导致**发布闸门永远 exit 1**。解决办法是加 `-o addopts=`（脚本里已经这么做了）。
-- `verify.py` **不能**用来验 `tests/baseline/` 里的 fixture：那是凯龙换 se1 之前的产物，
-  凯龙会按预期判 FAIL（−0.81′）。它用于验新排出来的盘。
+- `verify.py` **不能**用来验 `tests/frozen/` 里的旧产物：那是「凯龙换 se1 之前」的 fixture，
+  会按预期判 FAIL（−0.81′）；现行 `tests/baseline/` 已经是 se1 产物，验它没问题。
+  **「新增段落只许追加」的证据在 `tests/frozen/`**：`test_appended_sections_do_not_touch_old_lines`
+  用 v1.2.0 之前的快照逐行比对追加点之前的内容——冻结副本**永不重录**，这是它与 `tests/baseline/`
+  的分工。
 
 ## 6. 冷装验证（改了依赖或星历时必须做）
 

@@ -1,8 +1,12 @@
 """B5：verify.py 五项自检 + chart.py --verify。
 
 负面对照是重点：故意改错一个 `house` 字段，必须 FAIL 并且**点名**是哪个星体。
-另外验证凯龙阈值真的有鉴别力 —— 旧基线（凯龙走 Keplerian 回退）必须 FAIL，
+另外验证凯龙阈值真的有鉴别力 —— **se1 之前**的产物（凯龙走 Keplerian 回退）必须 FAIL，
 当前代码（凯龙走 se1）必须 PASS。
+
+⚠ v1.2.0 起基线**已重录为 se1 产物**（因为报告新增了段落），所以「旧产物」不再在
+`tests/baseline/` 里，而是冻结在 `tests/frozen/v1.1.0_*_params.json`（自 v1.1.2 标签
+字节级取出）。三盘差异实测：本人 −0.81′、叶 +3.59′、张 −0.56′ —— 与文档记载一致。
 """
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ from conftest import CHART_CMDS, SKILL_ROOT, run
 from lib import selfcheck
 
 BASE = SKILL_ROOT / "tests" / "baseline"
+FROZEN = SKILL_ROOT / "tests" / "frozen"
 
 
 @pytest.fixture(scope="module")
@@ -57,13 +62,41 @@ def test_tampered_house_fails_and_names_body(current_params, tmp_path):
 
 
 def test_legacy_chiron_fails_threshold():
-    """旧基线（凯龙=Keplerian 回退）必须被判 FAIL —— 这是阈值存在的理由。"""
-    res = selfcheck.verify_one(BASE / "charts" / "本人" / "本人_params.json")
+    """se1 之前的产物（凯龙=Keplerian 回退）必须被判 FAIL —— 这是阈值存在的理由。
+
+    对象是 `tests/frozen/` 的冻结副本（v1.2.0 重录基线后，旧产物不再在 baseline 里）。
+    """
+    res = selfcheck.verify_one(FROZEN / "v1.1.0_本人_params.keplerian.json")
     assert not res["ok"]
     assert "两引擎偏差" in res["failed"]
     ch = dict(res["checks"])["两引擎偏差"]["chiron"]
     # 实测 -0.81 角分，远大于 0.5 阈值
     assert abs(ch) > 0.5, ch
+
+
+def test_current_baseline_chiron_passes_threshold():
+    """现行基线（se1 产物）必须 PASS —— 说明重录后的基线自身是自洽的。"""
+    res = selfcheck.verify_one(BASE / "charts" / "本人" / "本人_params.json")
+    assert res["ok"], res["failed"]
+
+
+# ── 冻结产物必须存在且入库（终审 🔴4：params 曾命中 .gitignore，悄悄没入库） ──
+
+def test_frozen_artifacts_exist_and_are_tracked():
+    import subprocess
+
+    files = sorted(p.name for p in FROZEN.glob("*") if p.is_file())
+    assert len(files) >= 5, files
+    assert any("报告" in f for f in files) and any("keplerian" in f for f in files), files
+    r = subprocess.run(["git", "ls-files", "tests/frozen"], cwd=SKILL_ROOT,
+                       capture_output=True, text=True, encoding="utf-8")
+    tracked = [l for l in r.stdout.splitlines() if l.strip()]
+    assert len(tracked) == len(files), (
+        f"冻结产物必须全部入库（否则「纯追加」与阈值鉴别力的证据会悄悄消失）：\n"
+        f"  目录里有 {files}\n  git 跟踪 {tracked}")
+    # 三个盘各有一份 keplerian 旧 params（阈值鉴别力的对照物）
+    for n in ("本人", "叶", "张"):
+        assert (FROZEN / f"v1.1.0_{n}_params.keplerian.json").is_file(), n
 
 
 def test_verify_cli_json_and_exit_code(tmp_path):
