@@ -6,7 +6,7 @@
   python chart.py --name 张三 --date 1990-01-20 --time 12:07 \
       --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN
 
-产出（默认当前目录，可用 --outdir 改）:
+产出（默认写进桌面的任务文件夹，可用 --outdir 指定别处）:
   <名字>_params.json   机器可读的完整参数
   <名字>_report.txt    中文文本报告
   <名字>_context.xml   事实性 XML，喂 LLM 用（不含解读）
@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402
+from lib import case_dir  # noqa: E402  —— ⑦ 任务目录协议
 from lib.report import (  # noqa: E402  —— 中文字典与宽度对齐统一在 lib/report.py
     ASPECT_CN, HOUSE_CN, HOUSE_LABEL_CN, MOVEMENT_CN, POINT_CN, SIGN_CN, pad, w,
 )
@@ -145,7 +146,9 @@ def render_text(params: dict, aspects: list[dict],
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="排出西方占星本命盘参数")
+    from lib import console
+    console.utf8_console()
+    ap = console.parser("排出西方占星本命盘参数")
     ap.add_argument("--name", default="命盘")
     ap.add_argument("--date", required=True, help="YYYY-MM-DD")
     ap.add_argument("--time", required=True, help="当地钟表时间 HH:MM")
@@ -155,7 +158,8 @@ def main() -> None:
     ap.add_argument("--city", default=None, help="仅标注用")
     ap.add_argument("--nation", default=None, help="仅标注用")
     ap.add_argument("--house-system", default="P", help="P=Placidus")
-    ap.add_argument("--outdir", default=".")
+    ap.add_argument("--outdir", default=None,
+                    help="不给我就在桌面建任务文件夹（临时名→跑完改终名）")
     ap.add_argument("--verbose", action="store_true",
                     help="恢复星历库的降级警告")
     ap.add_argument("--allow-degraded", action="store_true",
@@ -204,8 +208,13 @@ def main() -> None:
         key=lambda x: x["orb"],
     )
 
-    outdir = Path(args.outdir)
-    outdir.mkdir(parents=True, exist_ok=True)
+    auto_case = not args.outdir
+    if auto_case:
+        outdir = case_dir.create_temp_case(label=args.name)
+        print(f"任务文件夹（临时名，跑完自动改名）: {outdir}")
+    else:
+        outdir = Path(args.outdir)
+        outdir.mkdir(parents=True, exist_ok=True)
     stem = args.name.replace(" ", "_")
 
     wrapped: dict = {"params": params, "aspects": aspects}
@@ -250,6 +259,13 @@ def main() -> None:
             print("\n" + selfcheck.render(res))
         if not res["ok"]:
             sys.exit(1)
+
+    if auto_case:
+        purpose = "本命盘"
+        if args.time_sensitive is not None:
+            purpose += f"+敏感性±{args.time_sensitive}分"
+        outdir = case_dir.finalize_case(outdir, args.name, purpose)
+        print(f"任务文件夹已改名: {outdir.name}")
 
     print(f"\n产出目录: {outdir.resolve()}")
 

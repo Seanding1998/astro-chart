@@ -32,6 +32,9 @@ MAJOR = [("conjunction", 0), ("sextile", 60), ("square", 90),
 MINOR = [("semi-sextile", 30), ("quincunx", 150)]
 
 LUMINARIES = {"sun", "moon"}
+# 四轴没有可靠日速：load_chart 里的 360°/天 只是占位，用它算入相/出相会给出假值。
+AXIS_KEYS = {"asc", "mc"}
+MOVEMENT_NA = "—"
 ORB_LUM = 8.0
 ORB_OTHER = 6.0
 
@@ -120,14 +123,23 @@ def cross_aspects(a: Chart, b: Chart) -> list[dict]:
                 orb = abs(s - angle)
                 if orb > limit:
                     continue
-                # 近似应用/分离：误差正在变小 = 入相
-                rate = abs(_orb_rate(p1, p2, a.speeds.get(k1, 0.0),
-                                     b.speeds.get(k2, 0.0), angle))
+                if k1 in AXIS_KEYS or k2 in AXIS_KEYS:
+                    # 四轴参与时不给方向：占位速度算出来的是假值，
+                    # 宁可标「—」也不给一条错的「出相」。
+                    movement = MOVEMENT_NA
+                else:
+                    # 误差正在变小 = 入相。
+                    # ⚠ 这里**不能**取绝对值再判符号——上一版写成
+                    # `rate = abs(_orb_rate(...))` 后判 `rate < 0`，恒为假，
+                    # 95 条跨盘相位的「运动」列全是「出相」（静默全错）。
+                    rate = _orb_rate(p1, p2, a.speeds.get(k1, 0.0),
+                                     b.speeds.get(k2, 0.0), angle)
+                    movement = "入相" if rate < 0 else "出相"
                 out.append({
                     "A点": a.cn(k1), "B点": b.cn(k2),
                     "相位": ASPECT_CN.get(name, name),
                     "角度": angle, "误差": round(orb, 4),
-                    "运动": "入相" if rate < 0 else "出相",
+                    "运动": movement,
                     "_key": (round(orb, 4), k1, name, k2),
                 })
     out.sort(key=lambda r: r["_key"])
@@ -160,8 +172,11 @@ def house_overlay(src: Chart, dst: Chart) -> list[dict]:
         h, off, span = dst.house_of_lon(src.points[k])
         out.append({"点": src.cn(k), "落宫": h, "落宫中文": f"第{HOUSE_CN[h - 1]}宫",
                     "宫内偏移": round(off, 2), "宫宽": round(span, 2)})
-    assert overlay_is_self_consistent(src, dst, out), \
-        "叠宫自检失败：疑似用错源盘黄经（跨盘叠宫不能用目标盘自己的点位）"
+    if not overlay_is_self_consistent(src, dst, out):
+        # 用显式 raise 而不是 assert：生产脚本跑在 `python -O` 下时 assert 会被剥掉，
+        # 这道防线就静默消失了（⑧ 从用户既有脚本学到的：生产脚本不用 assert）。
+        raise RuntimeError(
+            "叠宫自检失败：疑似用错源盘黄经（跨盘叠宫不能用目标盘自己的点位）")
     return out
 
 

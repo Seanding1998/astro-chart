@@ -7,7 +7,7 @@
       --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai \
       --city Pengze --nation CN --start-year 2026 --end-year 2028
 
-产出到 --outdir （默认 ./astro-out/<名字>/）:
+产出到 --outdir （不给就在**桌面**建一个任务文件夹，见下）:
   完整报告.txt          本命盘 + 逐月天象 + 次限，直接读这个
   流年相位.csv/.json    全部精准相位，机器处理用
   本命盘.svg            星盘图
@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402  (见下方 quiet/分块)
 from lib import report as report_mod  # noqa: E402
 from lib.engine import house_of as lib_house_of  # noqa: E402
+from lib import case_dir  # noqa: E402  —— ⑦ 任务目录协议
 
 from kerykeion import (
     AstrologicalSubjectFactory,
@@ -40,6 +41,11 @@ from kerykeion import (
 )
 
 CST = timezone(timedelta(hours=8))
+
+# 流年 CSV/JSON 的列（**唯一权威**）。SKILL.md 与 README 里的列说明必须与它一致，
+# scripts/check_release_consistency.py 会核对；改这里有测试会立刻报错。
+# 注意：这张表**没有**本命宫位、逆行、入相/出相——解读时不许假设它们存在。
+EVENT_COLUMNS = ["北京时间", "年", "月", "流年星", "相位", "本命点", "残余误差"]
 
 SIGN_CN = {
     "Ari": "白羊", "Tau": "金牛", "Gem": "双子", "Can": "巨蟹",
@@ -411,6 +417,9 @@ def export_events(events: list, outdir: Path) -> None:
         })
     if not rows:
         return
+    if list(rows[0].keys()) != EVENT_COLUMNS:
+        raise RuntimeError(
+            "流年 CSV 的列与 EVENT_COLUMNS 不一致——必须同步 SKILL.md/README 的列说明")
 
     (outdir / "流年相位.json").write_text(
         json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -419,7 +428,7 @@ def export_events(events: list, outdir: Path) -> None:
                           ("流年相位_日月水金细相位.csv",
                            [r for r in rows if r["流年星"] in ("太阳", "金星", "水星")])):
         with open(outdir / fname, "w", encoding="utf-8-sig", newline="") as fh:
-            wr = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+            wr = csv.DictWriter(fh, fieldnames=EVENT_COLUMNS)
             wr.writeheader()
             wr.writerows(subset)
 
@@ -429,7 +438,9 @@ def export_events(events: list, outdir: Path) -> None:
 def main() -> None:
     global NATAL, NATAL_CUSPS
 
-    ap = argparse.ArgumentParser(
+    from lib import console
+    console.utf8_console()
+    ap = console.parser(
         description="本命盘 + 逐月流年天象 + 次限推运")
     ap.add_argument("--name", default="命盘")
     ap.add_argument("--date", required=True, help="出生日期 YYYY-MM-DD")
@@ -472,9 +483,15 @@ def main() -> None:
     degraded = gate_degraded or eph_mod.apply_chiron(NATAL)
     NATAL_CUSPS = [getattr(NATAL, k).abs_pos for k in CUSP_KEYS]
 
-    outdir = Path(args.outdir) if args.outdir else \
-        Path.cwd() / "astro-out" / f"{args.name}_{args.date}"
-    outdir.mkdir(parents=True, exist_ok=True)
+    # ⑦ 任务目录协议：不给 --outdir 就**先在桌面建临时文件夹**，本次全部产物
+    #    写进去；报告与图都落盘之后（本函数末尾）才把文件夹改成终名。
+    auto_case = not args.outdir
+    if auto_case:
+        outdir = case_dir.create_temp_case(label=args.name)
+        print(f"任务文件夹（临时名，跑完自动改名）: {outdir}")
+    else:
+        outdir = Path(args.outdir)
+        outdir.mkdir(parents=True, exist_ok=True)
 
     print(f"流年范围 {args.start_year}-{args.end_year}（约 20 秒）...")
     events = compute_transits(args.start_year, args.end_year)
@@ -528,6 +545,12 @@ def main() -> None:
             output_path=str(outdir), filename=f"{args.name}_本命盘")
     except Exception as exc:                      # 画图失败不影响文字报告
         print(f"  星盘图生成失败（不影响报告）: {exc}")
+
+    if auto_case:
+        # 最后一步：信息齐了、报告也生成完了，才改文件夹名
+        outdir = case_dir.finalize_case(
+            outdir, args.name, f"流年{args.start_year}-{args.end_year}")
+        print(f"任务文件夹已改名: {outdir.name}")
 
     print(f"\n产出 → {outdir.resolve()}")
     print("  完整报告.txt / 流年相位.csv / 流年相位.json / 本命盘.svg")

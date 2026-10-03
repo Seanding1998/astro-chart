@@ -31,7 +31,7 @@ POINT_CN = {
 ASPECT_CN = {
     "conjunction": "合", "opposition": "冲", "square": "刑",
     "trine": "三合", "sextile": "六合", "quincunx": "梅花",
-    "semi-sextile": "半合", "semi-square": "半刑",
+    "semi-sextile": "半六合", "semi-square": "半刑",
     "sesquiquadrate": "补八分", "quintile": "五分", "biquintile": "双五分",
 }
 

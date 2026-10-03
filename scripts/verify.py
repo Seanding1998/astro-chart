@@ -42,12 +42,14 @@ def collect(args) -> list[Path]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="astro-chart 五项自检")
+    from lib import console, exitcodes
+    console.utf8_console()
+    ap = console.parser("astro-chart 五项自检")
     ap.add_argument("paths", nargs="*", help="params.json 文件或目录")
     ap.add_argument("--all", metavar="DIR",
                     help="目录下的全部 *_params.json")
     ap.add_argument("--json", action="store_true", help="机读输出")
-    args = ap.parse_args()
+    args = console.parse(ap)
 
     if args.all:
         args.paths.append(args.all)
@@ -59,11 +61,11 @@ def main() -> int:
     files = collect(args)
     if not files:
         print("没有找到 *_params.json", file=sys.stderr)
-        return 2
+        return exitcodes.INPUT
     missing = [str(f) for f in files if not f.exists()]
     if missing:
         print("文件不存在: " + ", ".join(missing), file=sys.stderr)
-        return 2
+        return exitcodes.INPUT
 
     results = [selfcheck.verify_one(f) for f in files]
 

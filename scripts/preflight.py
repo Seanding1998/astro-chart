@@ -199,11 +199,13 @@ def gate(allow_degraded: bool = False, verbose: bool = False) -> dict | None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="astro-chart 环境首检")
+    from lib import console
+    console.utf8_console()
+    ap = console.parser("astro-chart 环境首检")
     ap.add_argument("--fetch", action="store_true",
                     help="星历缺失时自动下载")
     ap.add_argument("--json", action="store_true", help="机读输出")
-    args = ap.parse_args()
+    args = console.parse(ap)
 
     from lib import ephemeris as em
     em.quiet()

@@ -88,9 +88,17 @@ def test_verify_cli_json_and_exit_code(tmp_path):
     assert orig not in r2.stdout
 
 
-def test_verify_missing_file_exit_code_2():
+def test_verify_missing_file_exit_code_is_input_not_env():
+    """退出码语义（⑧）：文件/参数问题 = 3 INPUT，**不是** 2 ENV。
+
+    2 是「环境没就绪」（preflight 的语义）。上一版两个脚本都用 2，agent 见到 2 不知道
+    该去修环境还是改参数。这里把两者钉开。
+    """
+    from lib import exitcodes
     r = run(["scripts/verify.py", "nope.json"])
-    assert r.returncode == 2
+    assert r.returncode == exitcodes.INPUT == 3
+    assert r.returncode != exitcodes.ENV
+    assert "文件不存在" in r.stderr
 
 
 def test_chart_verify_flag():

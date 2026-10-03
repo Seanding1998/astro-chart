@@ -52,6 +52,14 @@ def has_module(mod: str) -> bool:
 
 
 def main() -> int:
+    # 这个脚本要用**系统 Python** 跑（它负责建 venv），所以不能依赖 lib/：
+    # UTF-8 出口就地处理，避免 GBK 控制台把中文进度误判成异常。
+    if sys.platform == "win32":
+        for stream in (sys.stdout, sys.stderr):
+            try:
+                stream.reconfigure(encoding="utf-8")     # type: ignore[union-attr]
+            except (AttributeError, ValueError, OSError):
+                pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--mirror", action="store_true",
                     help="强制使用清华 PyPI 镜像")

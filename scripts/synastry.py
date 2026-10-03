@@ -25,6 +25,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
+from lib import case_dir                        # noqa: E402  ⑦ 任务目录协议
 from lib import contexts                        # noqa: E402
 from lib import ephemeris as em                 # noqa: E402
 from lib.report import write_csv                # noqa: E402
@@ -34,7 +35,9 @@ GOLD_14 = 14
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="两张盘的合盘")
+    from lib import console
+    console.utf8_console()
+    ap = console.parser("两张盘的合盘")
     ap.add_argument("--a", required=True, help="A 的 _params.json")
     ap.add_argument("--b", required=True, help="B 的 _params.json")
     ap.add_argument("--name-a", default="A")
@@ -68,9 +71,13 @@ def main() -> int:
     ov_ab = contexts.house_overlay(a, b)
     ov_ba = contexts.house_overlay(b, a)
 
-    outdir = Path(args.outdir) if args.outdir else \
-        Path.cwd() / "astro-out" / f"合盘_{args.name_a}x{args.name_b}"
-    outdir.mkdir(parents=True, exist_ok=True)
+    auto_case = not args.outdir
+    if auto_case:
+        outdir = case_dir.create_temp_case(label=f"{args.name_a}x{args.name_b}")
+        print(f"任务文件夹（临时名，跑完自动改名）: {outdir}")
+    else:
+        outdir = Path(args.outdir)
+        outdir.mkdir(parents=True, exist_ok=True)
 
     write_csv(outdir / "合盘_跨盘相位.csv",
               [{"p1": r["A点"], "相位": r["相位"], "p2": r["B点"],
@@ -114,6 +121,11 @@ def main() -> int:
                 output_path=str(outdir), filename="合盘_双轮盘")
         except Exception as exc:                 # 画图失败不影响 CSV/报告
             print(f"  双轮盘生成失败（不影响其它产出）: {exc}", file=sys.stderr)
+
+    if auto_case:
+        outdir = case_dir.finalize_case(
+            outdir, f"{args.name_a}x{args.name_b}", "合盘")
+        print(f"任务文件夹已改名: {outdir.name}")
 
     print(f"\n产出 → {outdir.resolve()}")
     print(f"  跨盘相位 {len(fwd)} 条（单向）/ {len(rev)} 条（反向）；"

@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import date as _date, timedelta
 
 from lib.engine import NatalChart, house_of
+from lib.contexts import ORB_LUM, ORB_OTHER   # 容许度唯一权威在这里（别在别处再抄一份）
 
 SIGN_CN_LIST = ["白羊", "金牛", "双子", "巨蟹", "狮子", "处女",
                 "天秤", "天蝎", "射手", "摩羯", "水瓶", "双鱼"]
@@ -140,7 +141,8 @@ def _planet_aspects(positions: dict[str, float]) -> list[tuple]:
         for b in keys[i + 1:]:
             sep = abs(positions[a] - positions[b]) % 360
             sep = min(sep, 360 - sep)
-            orb_allowed = 8.0 if ("sun" in (a, b) or "moon" in (a, b)) else 6.0
+            orb_allowed = (ORB_LUM if ("sun" in (a, b) or "moon" in (a, b))
+                           else ORB_OTHER)
             for name, angle in MAJOR_ASPECTS:
                 orb = abs(sep - angle)
                 if orb <= orb_allowed:
