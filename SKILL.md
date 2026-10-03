@@ -52,6 +52,7 @@ metadata:
 
   一致性检查 → 首检 → 快测 → 慢测（输出中立性 + 分块一致性）→ 边界断言，全过才 exit 0。
   （一致性检查放最前是**故意的**：文档漂移是几秒钟就能查出来的事，先失败先止损。）
+  v1.1.0 的实测全量耗时约 **32 分钟**（快测 112 条 ≈ 11.6 分钟 + 慢测 29 条 ≈ 20.2 分钟）。
 - 改版本号的完整动作：改 frontmatter → 改 CHANGELOG 顶部条目 → 改 README「当前版本」
   → 跑 `check_release_consistency.py` → 跑 `release_check.py` → `git tag vX.Y.Z`。
 
