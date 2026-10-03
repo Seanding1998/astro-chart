@@ -47,6 +47,42 @@ def time_tuple(text: str) -> tuple[int, int]:
     return h, mi
 
 
+#: 引擎（kerykeion 6.0.2）真正接受的宫位制 id（实测逐个试出来的）。
+HOUSE_SYSTEMS = {
+    "P": "Placidus", "K": "Koch", "W": "equal/whole sign", "R": "Regiomontanus",
+    "C": "Campanus", "O": "Porphyry", "B": "Alcabitius", "T": "Polich/Page",
+    "X": "axial rotation system/Meridian", "M": "Morinus", "V": "equal/Vehlow",
+    "A": "equal", "H": "horizon/azimut",
+}
+#: 常见别名（用户/旧文档里的写法）→ 引擎 id。`E` 在引擎里**不存在**，但它是很多软件的
+#: 「Equal House」惯用写法，所以映射到 `A`（equal）而不是报错——同时打印一行说明。
+HOUSE_SYSTEM_ALIAS = {"E": "A"}
+
+
+def house_system(value: str) -> str:
+    """宫位制参数校验 → 引擎 id。非法值 → INPUT(3)，**不抛裸 traceback**。
+
+    为什么要有这个函数（v1.3.0 终审 🟠3）：此前 `--house-system E` 会让引擎抛
+    `KerykeionException('E' is not a valid house system)`，脚本以退出码 1 + traceback 结束，
+    与「参数错误一律 INPUT(3)」的契约不符，而且文档还写着支持 `E`（等分）。
+    """
+    from lib.report import SIGN_CN  # noqa: F401  （仅为保持与同目录模块一致的导入习惯）
+
+    raw = str(value or "").strip()
+    key = raw.upper()
+    if key in HOUSE_SYSTEM_ALIAS:
+        mapped = HOUSE_SYSTEM_ALIAS[key]
+        print(f"提示：--house-system {raw} 已按 {mapped}（{HOUSE_SYSTEMS[mapped]}）处理"
+              f"——引擎（kerykeion 6.0.2）没有 id `{raw}`；等分制请用 A 或 V，整宫用 W。")
+        return mapped
+    if key not in HOUSE_SYSTEMS:
+        listing = "、".join(f"{k}={v}" for k, v in HOUSE_SYSTEMS.items())
+        _bad(f"宫位制 id 不认识：{value!r}\n"
+             f"  引擎接受的 id：{listing}\n"
+             f"  常用：P=Placidus（默认）、W=整宫、A=等分、K=Koch、R=Regiomontanus")
+    return key
+
+
 def year_range(start: int, end: int) -> tuple[int, int]:
     """起止年校验：反了就 INPUT；星历覆盖范围另有 gate（那是 ENV/FAIL 的事）。"""
     if end < start:

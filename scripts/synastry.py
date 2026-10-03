@@ -53,7 +53,7 @@ def main() -> int:
 
     em.quiet(args.verbose)
     import preflight
-    preflight.gate(args.allow_degraded)
+    gate_degraded = preflight.gate(args.allow_degraded)
 
     pa, pb = Path(args.a), Path(args.b)
     for p in (pa, pb):
@@ -98,6 +98,91 @@ def main() -> int:
     report = contexts.render_report(a, b, fwd, ov_ab, ov_ba, args.orb_keep)
     (outdir / "合盘_报告.txt").write_text(report, encoding="utf-8")
     print(report)
+
+    # v1.3.0 分层交付（**新增产物**；上面 CSV/报告一个字节未动）：
+    #   00-目录.md / 01-跨盘相位.md / 02-叠宫.md / 03-合盘报告.md / 04-断语与解读.md /
+    #   05-独立校验.md / 附论-精度与不确定性.md / chart-data.json / report.html
+    from lib import layers as layers_mod
+    from lib import selfcheck as selfcheck_mod
+    from lib.version import skill_version
+
+    def _split_report(text: str) -> tuple[list[str], list[str]]:
+        """按报告的节标记切开（事实层复用同一份文本，不重写一份实现）。"""
+        i1, i3 = text.find("【一】"), text.find("【三】")
+        if i1 < 0 or i3 <= i1:
+            raise RuntimeError("合盘报告的节标记变了（【一】/【三】）：分层交付需要它们来切分")
+        return text[i1:i3].splitlines(), text[i3:].splitlines()
+
+    cross_lines, overlay_lines = _split_report(report)
+    ver = {"a": selfcheck_mod.verify_one(pa), "b": selfcheck_mod.verify_one(pb)}
+    both_ok = ver["a"]["ok"] and ver["b"]["ok"]
+    pa_params = json.loads(pa.read_text(encoding="utf-8"))
+    pa_params = pa_params.get("params", pa_params)
+    cmd = (f'venv/Scripts/python.exe scripts/synastry.py --a "{pa}" --b "{pb}" '
+           f'--name-a {args.name_a} --name-b {args.name_b}')
+    layers_mod.write_layered(
+        outdir, kind="synastry", version=skill_version(), command=cmd,
+        steps={
+            "01": {"body": cross_lines,
+                   "summary": f"跨盘相位：{args.name_a} → {args.name_b}（含紧密相位筛选）",
+                   "data_source": "合盘_跨盘相位.csv（同一份数据）",
+                   "command": cmd,
+                   "selfcheck": [
+                       "数据已过 `verify.py`（两张盘各五项）" if both_ok
+                       else "⚠ verify.py 未通过：" + str([k for k, v in ver.items() if not v["ok"]]),
+                       "四轴相位的「运动」列一律为 `—`（四轴无可靠日速）"]},
+            "02": {"body": overlay_lines,
+                   "summary": "叠宫：双方行星落在对方哪一宫（双向各一张表）",
+                   "data_source": "合盘_叠宫.csv（同一份数据）",
+                   "command": "无（由前序数据推导）",
+                   "selfcheck": ["落宫均在 1–12", "叠宫**不**用于判断吉凶（只有领域侧重）"]},
+            "03": {"body": report.splitlines(),
+                   "summary": "合盘事实层全文（跨盘相位 + 紧密相位 + 双向叠宫）",
+                   "data_source": "合盘_报告.txt（本文件即其副本）",
+                   "command": cmd,
+                   "selfcheck": ["口径已声明（跨盘相位沿用本命容许度；只给事实与功能触发）"]},
+            "04": {"body": [
+                "## 本盘适用的断语模板（合盘）", "",
+                "1. **关系主题**：按 `references/05-合盘.md` 第三节的跨盘相位分层——"
+                "先看**光体与四轴**的跨盘相位，再看**内行星**，最后看外行星与虚点",
+                "2. **领域侧重**：叠宫只说明「对方的行星落在你哪一宫」（注意力/领域），"
+                "**不许**据此断吉凶（第四条纪律）",
+                "3. **措辞**：按第六节——说「你们之间在 X 上容易……」，不说「你注定……」", "",
+                "## ⛔ 待 agent 填写（对齐 liuyao 铁律 15 的防假读门禁）", "",
+                "- 本步必须补齐：**逐条断语**（依据：点/相位/orb）+ **成立条件** + **反证条件**",
+                "- 必须按上方「已加载 references」清单**逐条摘 1–2 句关键句**；只写文件名不算",
+                "- 单盘结论（本命尊贵、宫主星）不在本产物里：见双方各自的本命任务"],
+                "summary": "断语与解读：依据 / 成立条件 / 反证条件（脚本落骨架，由 agent 填）",
+                "data_source": "chart-data.json + references/05、09",
+                "command": "无（解读层由 agent 生成）",
+                "generator": layers_mod.GENERATOR_AGENT,
+                "title_note": "本节是**解读层**：脚本只落骨架与「本盘适用模板索引」，内容由 agent 补齐。",
+                "selfcheck": ["⛔ 待 agent 完成：断语依据 / 成立条件 / 反证条件 / references 关键句摘录"]},
+            "05": {"body": selfcheck_mod.render(ver["a"]).splitlines() + [
+                "", f"## 另一张盘（{args.name_b}）"] + selfcheck_mod.render(ver["b"]).splitlines() + [
+                "", "## 产物闸门（运行时）", "",
+                "- 判据：CSV/报告齐全 / 四轴运动列为 `—` / 叠宫落宫 1–12 / **分层产物齐全**",
+                "- 结论：见命令输出；未通过则任务**停在临时名**上（不会拿到终名）", "",
+                "> 独立审查（审查不可代）：对外交付前，终审必须由**独立子代理**执行，"
+                "结论追加到本节。"],
+                "summary": "独立校验：两张盘各五项自检 + 合盘产物闸门判据",
+                "data_source": "自检结果（`lib/selfcheck.py`）",
+                "command": cmd,
+                "selfcheck": ["自检项与阈值见 `docs/maintenance.md`"]},
+        },
+        data={"birth": {"a": pa.name, "b": pb.name},
+              "params": pa_params,
+              "classical": {"note": "合盘不计算单盘古典尊贵；见双方各自的本命任务"},
+              "cross_aspects": {"forward": len(fwd), "reverse": len(rev)},
+              "overlays": {"a_to_b": len(ov_ab), "b_to_a": len(ov_ba)},
+              "validation": {"verify": ver}},
+        title=f"合盘报告 · {args.name_a} × {args.name_b}",
+        subtitle=f"跨盘相位 + 双向叠宫 · astro-chart v{skill_version()}",
+        appendix=layers_mod.appendix_md(params=pa_params, kind="synastry",
+                                        version=skill_version(),
+                                        degraded=gate_degraded),
+        degraded=gate_degraded,
+        paths=(pa, pb))
 
     if args.chart:
         try:

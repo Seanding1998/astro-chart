@@ -55,22 +55,60 @@ CLASSICAL_METHOD_MARKS = ("古典庙主", "埃及界", "Lilly 互容计分", "�
 # ── v1.3.0 分层交付（00-目录 / 分步 md / JSON / HTML）───────────────────
 # 清单与键名的**单一权威在 `lib/layers.py`**（渲染层与闸门共用一份，避免两处漂移）。
 from lib.layers import (  # noqa: E402
+    APPENDIX_FILE,
+    DATA_FILE,
     DATA_REQUIRED,
     DATA_SCHEMA,
+    HTML_FILE,
     LAYERED_BLOCK_KEYS,
     LAYERED_COMMON,
-    LAYERED_STEPS_CHART,
-    LAYERED_STEPS_FORECAST,
+    LAYERED_STEPS_BY_KIND,
+    TOC_FILE,
 )
 
 
-def _check_layered(d: Path, rep: Report, steps: tuple[str, ...]) -> None:
-    """分层交付的机器判据：文件齐全 / 目录与实际一致 / 每步含四键 / JSON 合法 / HTML 有目录。"""
-    import re
+def _toc_rows(text: str) -> set[str]:
+    """取出 `00-目录.md` **文件清单表**里第一列登记的文件名。
 
-    from lib.layers import STEP_TITLES
+    为什么不用「整文件子串匹配」：终审实测——只把表里 `07` 那行删掉、保留阅读顺序里对它
+    的提及，子串匹配照样通过（假阴性）。所以必须**按表格行**解析。
+    """
+    rows: set[str] = set()
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s.startswith("|"):
+            continue
+        first = s.strip("|").split("|")[0].strip()
+        if first.startswith("`") and first.endswith("`"):
+            rows.add(first.strip("`"))
+    return rows
 
-    want = [f"{k}-{STEP_TITLES[k]}.md" for k in steps]
+
+def _output_block(text: str) -> str:
+    """取出 `【本节·输出】` 所在的**围栏代码块**内容（只查块内，不查全文）。"""
+    lines = text.splitlines()
+    for i, ln in enumerate(lines):
+        if ln.strip().startswith("```"):
+            for j in range(i + 1, len(lines)):
+                if lines[j].strip().startswith("```"):
+                    block = "\n".join(lines[i + 1:j])
+                    if "【本节·输出】" in block:
+                        return block
+                    break
+    # 没有围栏时退回：从标题到下一个二级标题
+    idx = text.find("【本节·输出】")
+    if idx < 0:
+        return ""
+    return text[idx:text.find("\n## ", idx) if text.find("\n## ", idx) > 0 else len(text)]
+
+
+def _check_layered(d: Path, rep: Report, kind: str) -> None:
+    """分层交付的机器判据：文件齐全 / 目录表↔磁盘双向一致 / **块内**四键 / JSON / HTML。"""
+    from lib.layers import (AGENT_TODO_MARK, DATA_SCHEMA, LAYERED_BLOCK_KEYS,
+                            LAYERED_COMMON, step_filename, step_keys)
+
+    keys = step_keys(kind)
+    want = [step_filename(k, kind) for k in keys]
     for f in list(LAYERED_COMMON) + want:
         p = d / f
         if not p.is_file():
@@ -79,26 +117,33 @@ def _check_layered(d: Path, rep: Report, steps: tuple[str, ...]) -> None:
             rep.bad(f"空分层产物: {f}")
     rep.facts["分层分步数"] = len([f for f in want if (d / f).is_file()])
 
-    toc = d / "00-目录.md"
+    toc = d / TOC_FILE
     if toc.is_file():
         text = _read(toc)
-        for f in want + ["附论-精度与不确定性.md", "chart-data.json", "report.html"]:
-            if f not in text:
-                rep.bad(f"00-目录.md 未登记 {f}")
-        for m in set(re.findall(r"`(\d\d-[^`]+\.md)`", text)):
-            if not (d / m).is_file():
-                rep.bad(f"00-目录.md 登记了不存在的文件: {m}")
+        rows = _toc_rows(text)
+        for f in want + [APPENDIX_FILE, DATA_FILE, HTML_FILE]:
+            if f not in rows:
+                rep.bad(f"{TOC_FILE} 的文件清单表**没有登记** {f}")
+        for name in rows:
+            if name.endswith(".md") and not (d / name).is_file():
+                rep.bad(f"{TOC_FILE} 登记了不存在的文件: {name}")
 
-    for f in want:
+    for k in keys:
+        f = step_filename(k, kind)
         p = d / f
         if not p.is_file():
             continue
         t = _read(p)
-        if "【本节·输出】" not in t:
+        block = _output_block(t)
+        if "【本节·输出】" not in block:
             rep.bad(f"{f} 缺【本节·输出】块")
-        for k in LAYERED_BLOCK_KEYS:
-            if k not in t:
-                rep.bad(f"{f} 的【本节·输出】缺键: {k}")
+            continue
+        for key in LAYERED_BLOCK_KEYS:
+            if key not in block:
+                rep.bad(f"{f} 的【本节·输出】块内缺键: {key}")
+        if k == "06" and AGENT_TODO_MARK in t:
+            rep.warn(f"{f} 仍是**空骨架**（{AGENT_TODO_MARK}）：对外交付前必须由 agent 补齐"
+                     f"断语依据 / 成立条件 / 反证条件 / references 关键句摘录（第 6 层独立审查把关）")
 
     jp = d / "chart-data.json"
     if jp.is_file():
@@ -107,13 +152,16 @@ def _check_layered(d: Path, rep: Report, steps: tuple[str, ...]) -> None:
         except ValueError as exc:
             rep.bad(f"chart-data.json 不是合法 JSON: {exc}")
             data = {}
-        for k in DATA_REQUIRED:
-            if k not in data:
-                rep.bad(f"chart-data.json 缺键: {k}")
+        for key in DATA_REQUIRED:
+            if key not in data:
+                rep.bad(f"chart-data.json 缺键: {key}")
         if data.get("schema") != DATA_SCHEMA:
             rep.bad(f"chart-data.json schema 应为 {DATA_SCHEMA}，实际 {data.get('schema')!r}")
-        if data.get("kind") != rep.kind:
-            rep.bad(f"chart-data.json kind 应为 {rep.kind}，实际 {data.get('kind')!r}")
+        if data.get("kind") != kind:
+            rep.bad(f"chart-data.json kind 应为 {kind}，实际 {data.get('kind')!r}")
+        steps_in_json = data.get("layered", {}).get("steps")
+        if steps_in_json != list(keys):
+            rep.bad(f"chart-data.json layered.steps 应为 {list(keys)}，实际 {steps_in_json!r}")
 
     hp = d / "report.html"
     if hp.is_file():
@@ -228,7 +276,7 @@ def _check_forecast(d: Path, rep: Report) -> None:
             rep.bad(f"古典技法段缺口径声明: {mark}")
 
     # 1c) v1.3.0 分层交付
-    _check_layered(d, rep, LAYERED_STEPS_FORECAST)
+    _check_layered(d, rep, "forecast")
 
     # 2) 流年段：月份数与每月内容量
     if TRANSIT_HEADER not in text:
@@ -363,7 +411,7 @@ def _check_chart(d: Path, rep: Report) -> None:
             if mark not in text:
                 rep.bad(f"古典技法段缺口径声明: {mark}")
     # v1.3.0 分层交付（chart 版：无 02/03/05）
-    _check_layered(d, rep, LAYERED_STEPS_CHART)
+    _check_layered(d, rep, "chart")
     for key in ("planets", "angles", "houses"):
         if not p.get(key):
             rep.bad(f"params 缺 {key}")
@@ -417,6 +465,9 @@ def _check_synastry(d: Path, rep: Report) -> None:
         bad = [r for r in rows if not (1 <= int(r["落宫"] or 0) <= 12)]
         if bad:
             rep.bad(f"{len(bad)} 条叠宫的落宫不在 1–12")
+
+    # v1.3.0 分层交付：合盘与排盘/推运同形态（终审 🟠4）
+    _check_layered(d, rep, "synastry")
 
 
 # ─────────────────────────── 通用：占位文本

@@ -108,6 +108,24 @@ def test_forecast_reversed_years_is_input():
     assert "--end-year" in (r.stderr or r.stdout)
 
 
+def test_bad_house_system_is_input(tmp_path):
+    """非法宫位制 id → INPUT(3) 且列出可选值（v1.3.0 终审 🟠3：此前抛裸 traceback + exit 1）。"""
+    r = run(["scripts/chart.py"] + CHART_CMDS["本人"] +
+            ["--house-system", "Q", "--outdir", str(tmp_path / "hs")])
+    assert r.returncode == INPUT, (r.returncode, r.stderr[-800:])
+    assert "Traceback" not in (r.stderr or "")
+    assert "宫位制 id 不认识" in (r.stderr or "") and "P=Placidus" in (r.stderr or "")
+
+
+def test_house_system_alias_e_maps_to_a(tmp_path):
+    """`E` 作为「等分」的旧写法要能跑（映射到引擎的 `A`）并给出提示，而不是报错。"""
+    r = run(["scripts/chart.py"] + CHART_CMDS["本人"] +
+            ["--house-system", "E", "--outdir", str(tmp_path / "hs")])
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert "已按 A（equal）处理" in r.stdout
+    assert "宫位制: equal" in r.stdout
+
+
 def test_chart_bad_date_is_input():
     r = run(["scripts/chart.py", "--name", "x", "--date", "1999/02/14",
              "--time", "12:07", "--lat", "30", "--lng", "120",

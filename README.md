@@ -189,9 +189,14 @@ venv\Scripts\python.exe scripts\synastry.py `
   --name-a 张三 --name-b 小李 --outdir "<任务文件夹>" --chart
 ```
 
+产出同样是分层交付：`00-目录.md` / `01-跨盘相位.md` / `02-叠宫.md` / `03-合盘报告.md` /
+`04-断语与解读.md` / `05-独立校验.md` + `附论-精度与不确定性.md` + `chart-data.json` + `report.html`，
+外加 `合盘_跨盘相位.csv` / `合盘_叠宫.csv` / `合盘_报告.txt`（逐行可查）。
+
 产出跨盘相位表、叠宫表（我的星落在你第几宫）、事实层报告，加 `--chart` 再出一张双轮盘图。
 
-**④ 换宫位制**：默认 `P`（Placidus，现代主流）。加 `--house-system W`（整宫）或 `E`（等分）。
+**④ 换宫位制**：默认 `P`（Placidus，现代主流）。整宫制用 `--house-system W`，等分制用 `--house-system A`
+（写 `E` 也能跑：脚本会提示并自动按 `A` 处理——引擎没有 `E` 这个 id）。
 
 **⑤ 想自己控制文件夹名字**（比如要把两个人的盘放一起）
 

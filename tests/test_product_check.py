@@ -119,14 +119,18 @@ def _layered(d: Path, *, kind: str, y0: int = 2026, y1: int = 2026) -> None:
     from lib import layers
 
     steps = {}
-    for key in (layers.LAYERED_STEPS_CHART if kind == "chart"
-                else layers.LAYERED_STEPS_FORECAST):
+    for key in layers.step_keys(kind):
+        body = [f"  {key} 的正文（测试桩）", "  列一      列二", "  ----      ----"]
+        if key == "06":
+            body = body + ["", f"## {layers.AGENT_TODO_MARK}（对齐 liuyao 铁律 15 的防假读门禁）"]
         steps[key] = {
-            "body": [f"  {key} 的正文（测试桩）", "  列一      列二", "  ----      ----"],
+            "body": body,
             "summary": f"第 {key} 步（测试桩）",
             "command": "pytest 桩",
             "data_source": "chart-data.json#/params",
             "selfcheck": ["数据已过 verify.py（测试桩）"],
+            "generator": (layers.GENERATOR_AGENT if key == "06"
+                          else layers.GENERATOR_SCRIPT),
         }
     layers.write_layered(
         d, kind=kind, version="test", command="pytest 桩", steps=steps,
@@ -291,14 +295,70 @@ def test_chart_dir_valid_and_truncated_report_fails(tmp_path):
     assert not rep.ok and any("截断" in m for m in rep.problems)
 
 
-def test_synastry_axis_movement_must_be_na(tmp_path):
-    d = tmp_path / "syn"
-    d.mkdir()
+def _synastry_dir(root: Path, *, with_layers: bool = True) -> Path:
+    d = root / "syn"
+    d.mkdir(parents=True, exist_ok=True)
     (d / "合盘_跨盘相位.csv").write_text(
-        "p1,相位,p2,误差,角度,运动\n上升,合,太阳,0.03,0,出相\n", encoding="utf-8-sig")
+        "p1,相位,p2,误差,角度,运动\n太阳,合,月亮,0.03,0,入相\n", encoding="utf-8-sig")
     (d / "合盘_叠宫.csv").write_text(
         "方向,点,落宫,宫内偏移,宫宽\n本人→叶,太阳,5,3.2,28.1\n", encoding="utf-8-sig")
     (d / "合盘_报告.txt").write_text("纯事实数据\n", encoding="utf-8")
+    if with_layers:
+        _layered(d, kind="synastry")
+    return d
+
+
+def test_synastry_dir_with_layers_passes(tmp_path):
+    """合盘也要有分层交付（v1.3.0 终审 🟠4）：四轴不留方向、分层齐备 → 通过。"""
+    rep = product_check.check_case_dir(_synastry_dir(tmp_path))
+    assert rep.ok, rep.problems
+
+
+def test_gate_rejects_toc_row_removed(tmp_path):
+    """回归测试（终审 🟠1 的假阴性）：只删文件清单表里那一行，闸门必须红。"""
+    d = make_forecast_dir(tmp_path)
+    toc = d / "00-目录.md"
+    lines = [l for l in toc.read_text(encoding="utf-8").splitlines()
+             if not (l.startswith("|") and "07-独立校验.md" in l)]
+    toc.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any("没有登记" in m for m in rep.problems), rep.problems
+
+
+def test_gate_rejects_block_key_moved_into_body(tmp_path):
+    """回归测试（终审 🟠1 的假阴性）：把「门禁自检：」挪出【本节·输出】块，闸门必须红。"""
+    d = make_forecast_dir(tmp_path)
+    f = d / "05-应期节点.md"
+    text = f.read_text(encoding="utf-8").replace("- 门禁自检：", "- 门禁自检说明：")
+    f.write_text(text + "\n门禁自检：（挪到正文里）\n", encoding="utf-8")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok
+    assert any("块内缺键" in m for m in rep.problems), rep.problems
+
+
+def test_gate_warns_on_unfilled_agent_step(tmp_path):
+    """`06-断语与解读.md` 还是空骨架时只给**警告**（脚本不能替 agent 摘 references 关键句）。"""
+    rep = product_check.check_case_dir(make_forecast_dir(tmp_path))
+    assert rep.ok, rep.problems
+    assert any("空骨架" in w for w in rep.warnings), rep.warnings
+
+
+def test_gate_rejects_kind_mismatch(tmp_path):
+    """chart-data.json 的 kind 与实际产物类型不符 → 红。"""
+    d = make_forecast_dir(tmp_path)
+    data = json.loads((d / "chart-data.json").read_text(encoding="utf-8"))
+    data["kind"] = "chart"
+    (d / "chart-data.json").write_text(json.dumps(data, ensure_ascii=False),
+                                       encoding="utf-8")
+    rep = product_check.check_case_dir(d)
+    assert not rep.ok and any("kind" in m for m in rep.problems), rep.problems
+
+
+def test_synastry_axis_movement_must_be_na(tmp_path):
+    d = _synastry_dir(tmp_path)
+    (d / "合盘_跨盘相位.csv").write_text(
+        "p1,相位,p2,误差,角度,运动\n上升,合,太阳,0.03,0,出相\n", encoding="utf-8-sig")
     rep = product_check.check_case_dir(d)
     assert not rep.ok
     assert any(contexts.MOVEMENT_NA in m for m in rep.problems)

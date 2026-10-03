@@ -181,6 +181,7 @@ def main() -> None:
     # （终审 N-N1：原先首检在前，环境没就绪时同一个「日期写错」会得到 2 ENV，契约不一致。）
     y, mo, d = inputs.date_tuple(args.date)
     h, mi = inputs.time_tuple(args.time)
+    hs = inputs.house_system(args.house_system)   # 非法 id → INPUT(3)，不抛裸 traceback
 
     eph_mod.quiet(args.verbose)
     # 首检闸门：未过则 exit 2（除非 --allow-degraded）
@@ -192,7 +193,7 @@ def main() -> None:
         lng=args.lng, lat=args.lat, tz_str=args.tz,
         city=args.city, nation=args.nation,
         online=False,
-        houses_system_identifier=args.house_system,
+        houses_system_identifier=hs,
     )
 
     # 凯龙：libephemeris 缺 body 15，退化成 Keplerian 近似（实测差 0.56~3.59 角分）。
@@ -257,7 +258,7 @@ def main() -> None:
             lat=args.lat, lng=args.lng, tz=args.tz,
             minutes=args.time_sensitive, step=args.step,
             city=args.city, nation=args.nation,
-            house_system=args.house_system)
+            house_system=hs)
         print("\n" + sensitivity.render(res))
 
     if args.verify:
@@ -332,7 +333,10 @@ def main() -> None:
                 "03": "同上：本任务未包含次限",
                 "05": "同上：应期节点需要年份范围（用 `scripts/forecast.py`）"},
         appendix=layers_mod.appendix_md(params=params, kind="chart",
-                                        version=skill_version()))
+                                        version=skill_version(),
+                                        degraded=degraded),
+        degraded=degraded,
+        paths=(outdir / f"{stem}_params.json",))
 
     # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就不改名（停在临时名上）
     chk = product_check.check_case_dir(outdir)

@@ -27,7 +27,7 @@ from pathlib import Path
 SCHEMA = "astro-chart/data/1"
 DATA_SCHEMA = SCHEMA
 
-#: 分步编号 → 标题（文件名 = `NN-标题.md`）
+#: 分步编号 → 标题（文件名 = `NN-标题.md`）。**按任务类型分**：合盘的分步与排盘/推运不同。
 STEP_TITLES = {
     "01": "本命盘",
     "02": "流年天象",
@@ -36,6 +36,18 @@ STEP_TITLES = {
     "05": "应期节点",
     "06": "断语与解读",
     "07": "独立校验",
+}
+STEP_TITLES_SYNASTRY = {
+    "01": "跨盘相位",
+    "02": "叠宫",
+    "03": "合盘报告",
+    "04": "断语与解读",
+    "05": "独立校验",
+}
+STEP_TITLES_BY_KIND: dict[str, dict[str, str]] = {
+    "chart": STEP_TITLES,
+    "forecast": STEP_TITLES,
+    "synastry": STEP_TITLES_SYNASTRY,
 }
 STEP_ORDER = tuple(STEP_TITLES)
 TOC_FILE = "00-目录.md"
@@ -49,7 +61,8 @@ GENERATOR_AGENT = "agent"
 #: 各步「解读时必须加载」的 references（内容与 `SKILL.md` 第 5 层路由表一致）。
 #: 脚本步的事实层**不加载**解读 references，但必须在【本节·输出】里写明解读该段时的加载要求——
 #: 这就是防「假读」的第一道门：加载要求是可核对的，而不是「我读了」。
-REF_GUIDE: dict[str, list[tuple[str, str]]] = {
+#: **按任务类型分**：合盘的分步与排盘/推运不同，引的 references 也不同。
+REF_GUIDE_COMMON: dict[str, list[tuple[str, str]]] = {
     "01": [("references/01-行星星座宫位.md", "第三、四节（最小必读）；第五节（要声明流派分歧）"),
            ("references/06-报告口径与边界.md", "第三、四、七节（任何对外解读无条件）")],
     "02": [("references/03-行运.md", "第三、四节；第七节为字段限制（本产物无本命宫位列）"),
@@ -65,11 +78,31 @@ REF_GUIDE: dict[str, list[tuple[str, str]]] = {
     "07": [],
 }
 
+REF_GUIDE_SYNASTRY: dict[str, list[tuple[str, str]]] = {
+    "01": [("references/05-合盘.md", "第三节（跨盘相位分层）+ 第四节（优先级）+ 第六节（措辞规范）"),
+           ("references/06-报告口径与边界.md", "第三、四、七节")],
+    "02": [("references/05-合盘.md", "第三节后段（叠宫）+ 第四节（该不该用叠宫）+ 第六节"),
+           ("references/06-报告口径与边界.md", "第三、四、七节")],
+    "03": [("references/05-合盘.md", "第三节 + 第四节（组合与优先级）")],
+    "04": [("references/09-断语模板与判断流程.md", "第三节 + 第七节；合盘措辞见 `references/05` 第六节"),
+           ("references/06-报告口径与边界.md", "第三、四、七节")],
+    "05": [],
+}
+REF_GUIDE_BY_KIND: dict[str, dict[str, list[tuple[str, str]]]] = {
+    "chart": REF_GUIDE_COMMON,
+    "forecast": REF_GUIDE_COMMON,
+    "synastry": REF_GUIDE_SYNASTRY,
+}
+
+
+def ref_guide(kind: str, key: str) -> list[tuple[str, str]]:
+    return REF_GUIDE_BY_KIND.get(kind, REF_GUIDE_COMMON).get(key, [])
+
 #: 未验证边界（与 README / SKILL.md 一致；改动要同步）
 UNVERIFIED = (
     "macOS / Linux 未在非 Windows 实机运行过（`pyswisseph` / `sxtwl` 需编译）",
     "南半球与高纬度（>66°，Placidus 在极圈内会退化）未排过盘",
-    "Sidereal 黄道与 Placidus 以外的宫位制（W/E）只测了很少",
+    "Sidereal 黄道与 Placidus 以外的宫位制（W/A）只测了很少",
     "夏令时地区的整套流年实盘只验证了偏移换算",
     "1850 年前 / 2150 年后未测（预期报错而非降级）",
     "**中国时区历史**（1949 年前地方时、1986–1991 夏令时、新疆/西藏作息）未核实",
@@ -94,15 +127,29 @@ OUTPUT_BLOCK_KEYS = ("本步：", "数据来源：", "已加载 references：", 
 #: 报告渲染与产物闸门都按同一份清单判定，避免两处漂移）
 LAYERED_STEPS_FORECAST = STEP_ORDER                       # 01..07 全有
 LAYERED_STEPS_CHART = ("01", "04", "06", "07")            # 本命盘无 02/03/05
+LAYERED_STEPS_SYNASTRY = ("01", "02", "03", "04", "05")   # 合盘：跨盘相位/叠宫/报告/解读/校验
+LAYERED_STEPS_BY_KIND = {
+    "chart": LAYERED_STEPS_CHART,
+    "forecast": LAYERED_STEPS_FORECAST,
+    "synastry": LAYERED_STEPS_SYNASTRY,
+}
 LAYERED_COMMON = (TOC_FILE, APPENDIX_FILE, DATA_FILE, HTML_FILE)
 LAYERED_BLOCK_KEYS = OUTPUT_BLOCK_KEYS
 #: `chart-data.json` 必需键
 DATA_REQUIRED = ("schema", "skill_version", "kind", "params", "classical", "validation",
                  "files", "layered")
+#: 骨架标记：`06-断语与解读.md` 未由 agent 补齐时会出现它（产物闸门据此**给警告**，
+#: 独立审查据此**拒绝交付**——脚本自己不能替 agent 摘 references 关键句）
+AGENT_TODO_MARK = "⛔ 待 agent 填写"
 
 
-def step_filename(key: str) -> str:
-    return f"{key}-{STEP_TITLES[key]}.md"
+def step_filename(key: str, kind: str = "forecast") -> str:
+    titles = STEP_TITLES_BY_KIND.get(kind, STEP_TITLES)
+    return f"{key}-{titles[key]}.md"
+
+
+def step_keys(kind: str) -> tuple[str, ...]:
+    return LAYERED_STEPS_BY_KIND.get(kind, LAYERED_STEPS_FORECAST)
 
 
 def _fence(lines: list[str]) -> list[str]:
@@ -116,16 +163,18 @@ def _plain(s: str) -> str:
 
 def step_md(key: str, *, body: list[str], command: str, data_source: str,
             selfcheck: list[str], generator: str = GENERATOR_SCRIPT,
-            title_note: str = "", extra_refs: list[str] | None = None) -> str:
+            title_note: str = "", extra_refs: list[str] | None = None,
+            kind: str = "forecast") -> str:
     """渲染一个分步 md：标题 + 【本节·输出】块 + 正文 + 口径与不确定。"""
-    title = f"# {key} · {STEP_TITLES[key]}"
+    title_cn = STEP_TITLES_BY_KIND.get(kind, STEP_TITLES)[key]
+    title = f"# {key} · {title_cn}"
     L = [title, ""]
     if title_note:
         L += [f"> {title_note}", ""]
     L += [f"> 本节由 `{generator}` 生成；数据来源：`{_plain(data_source)}`；"
           f"口径见 `SKILL.md` 第 3 层与 `references/`。", ""]
 
-    refs = REF_GUIDE.get(key, [])
+    refs = ref_guide(kind, key)
     if refs:
         ref_lines = [f"- 已加载 references：解读本段时**必须**按 `SKILL.md` 第 5 层路由表加载："]
         ref_lines += [f"  - `{f}` · {where}" for f, where in refs]
@@ -141,7 +190,7 @@ def step_md(key: str, *, body: list[str], command: str, data_source: str,
         ref_lines += [f"  - {x}" for x in extra_refs]
 
     out = ["【本节·输出】",
-           f"- 本步：{STEP_TITLES[key]}",
+           f"- 本步：{title_cn}",
            f"- 命令：{_plain(command)}",
            f"- 数据来源：{data_source}",
            *ref_lines,
@@ -156,35 +205,48 @@ def step_md(key: str, *, body: list[str], command: str, data_source: str,
 
 
 def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str, str],
-               command: str, appendix_lines: int = 0) -> str:
+               command: str, appendix_lines: int = 0, degraded: dict | None = None) -> str:
     """`00-目录.md`：层次目录 + 阅读顺序 + 口径与未接入清单。"""
+    present = {e["key"] for e in entries}
     L = ["# 00 · 目录（分层交付）", "",
          f"> 本任务类型：**{kind}**；skill 版本 `{version}`；数据汇总见 `{DATA_FILE}`；"
-         f"可交付 HTML 见 `{HTML_FILE}`。", "",
-         "## 文件清单", "",
-         "| 文件 | 内容（一句话） | 行数 | 生成者 | 解读时加载的 references |",
-         "|---|---|---|---|---|"]
+         f"可交付 HTML 见 `{HTML_FILE}`。", ""]
+    if degraded:
+        L += ["", "> ⚠ **本次为降级运行**（未过环境首检，使用了 `--allow-degraded`）："
+                  f"受影响点位 `{degraded.get('affected_points') or degraded.get('chiron') or '见报告抬头'}`；"
+                  "凯龙走的是 Keplerian 近似而非 se1 星历，精度类结论请按降级处理。", ""]
+    L += ["## 文件清单", "",
+          "| 文件 | 内容（一句话） | 行数 | 生成者 | 解读时加载的 references |",
+          "|---|---|---|---|---|"]
     for e in entries:
-        refs = "、".join(f"`{f}`" for f, _ in REF_GUIDE.get(e["key"], [])) or "—"
+        refs = "、".join(f"`{f}`" for f, _ in ref_guide(kind, e["key"])) or "—"
         L.append(f"| `{e['file']}` | {e['summary']} | {e['lines']} | {e['generator']} | {refs} |")
-    for e in entries:
-        pass
+    has_timing = "05" in present
+    data_desc = ("机器可读汇总（params/aspects/古典技法"
+                 + ("/应期" if has_timing else "") + "/校验/文件清单）")
     L += [f"| `{APPENDIX_FILE}` | 口径表、未验证边界、本版未接入清单 | "
           f"{appendix_lines} | {GENERATOR_SCRIPT} | — |",
-          f"| `{DATA_FILE}` | 机器可读汇总（params/aspects/古典技法/应期/校验/文件清单） | — | "
-          f"{GENERATOR_SCRIPT} | — |",
+          f"| `{DATA_FILE}` | {data_desc} | — | {GENERATOR_SCRIPT} | — |",
           f"| `{HTML_FILE}` | 自包含 HTML：顶部目录 + 逐节内嵌上述 md 全文 | — | "
           f"{GENERATOR_SCRIPT} | — |", ""]
 
     L += ["## 建议阅读顺序", "",
-          f"1. 本文件（`{TOC_FILE}`）——先看有哪些节、口径是什么、本版没接入什么",
-          "2. 事实层：本命盘 → 流年天象 → 次限 → 宫主星与接纳互容 → 应期节点",
-          "3. 解读层：`06-断语与解读.md`（依据 / 成立条件 / 反证条件）",
-          "4. 复核：`07-独立校验.md` → `附论-精度与不确定性.md` → `完整报告.txt`（逐行可查）", ""]
+          f"1. 本文件（`{TOC_FILE}`）——先看有哪些节、口径是什么、本版没接入什么"]
+    order = [k for k in ("01", "02", "03", "04", "05") if k in present]
+    if order:
+        names = " → ".join(STEP_TITLES_BY_KIND.get(kind, STEP_TITLES)[k] for k in order)
+        L.append(f"2. 事实层与技法层：{names}")
+    if "06" in present:
+        L.append("3. 解读层：`" + step_filename("06", kind) + "`（依据 / 成立条件 / 反证条件）")
+    if "07" in present:
+        L.append("4. 复核：`" + step_filename("07", kind) + "` → `" + APPENDIX_FILE
+                 + "` → 原始产物（`完整报告.txt` / CSV 逐行可查）")
+    L.append("")
 
     if absent:
+        titles = STEP_TITLES_BY_KIND.get(kind, STEP_TITLES)
         L += ["## 本任务未包含的节", ""]
-        L += [f"- `{k}` {STEP_TITLES.get(k, '')}：{v}" for k, v in sorted(absent.items())]
+        L += [f"- `{k}` {titles.get(k, '')}：{v}" for k, v in sorted(absent.items())]
         L += [""]
 
     L += ["## 口径声明（本产物实际使用）", "",
@@ -205,10 +267,21 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
     return "\n".join(L) + "\n"
 
 
-def appendix_md(*, params: dict, kind: str, version: str) -> str:
-    """`附论-精度与不确定性.md`：口径表 + 未验证边界 + 未接入清单。"""
+def appendix_md(*, params: dict, kind: str, version: str,
+                degraded: dict | None = None) -> str:
+    """`附论-精度与不确定性.md`：口径表 + 未验证边界 + 未接入清单。
+
+    `degraded` 非空时，凯龙数据源一行必须写**实际**来源（Keplerian 近似 + 受影响点位），
+    否则就会出现「本次并未用 se1，附论却断言 se1」的自相矛盾（v1.3.0 终审 🟠2）。
+    """
     birth = params.get("birth", {})
     config = params.get("config", {})
+    if degraded:
+        points = degraded.get("affected_points") or degraded.get("chiron") or "见报告抬头"
+        chiron_row = (f"| 凯龙数据源 | ⚠ **本次降级**：未过环境首检，凯龙走 Keplerian 近似"
+                      f"（非 se1）；受影响点位：{points} |")
+    else:
+        chiron_row = "| 凯龙数据源 | se1（`seas_18.se1`） |"
     L = ["# 附论 · 精度与不确定性", "",
          "> 本节由 `脚本` 生成；数据来源：`chart-data.json#/params`。", "", "## 口径表", "",
          "| 项 | 值 |", "|---|---|",
@@ -219,7 +292,7 @@ def appendix_md(*, params: dict, kind: str, version: str) -> str:
          f"| 相位种类 | 7 种（合/冲/刑/三合/六合 + 半六合 30° + 梅花 150°；**无 45°/135°**） |",
          f"| 出生时间 | {birth.get('local_datetime', '—')}（{birth.get('timezone', '—')}） |",
          f"| 出生地 | {birth.get('city') or '—'}（纬 {birth.get('latitude')}，经 {birth.get('longitude')}） |",
-         f"| 凯龙数据源 | se1（`seas_18.se1`）；未过首检时退化为 Keplerian 近似并在报告留痕 |",
+         chiron_row,
          f"| 主星限 / 月限 | **整宫推进**；月限生日为起点、年 ÷ 12 等分（劫夺盘会披露与引擎宫头口径的差异） |",
          f"| 三分性 / 界 | **Dorothean 三分性**（日/夜/参与）＋**埃及界**（引擎只有这套；托勒密界属流派差异，未采用） |",
          f"| 法达 | **阿布·马谢尔版**（交点排在七星之后 = 70–75 岁，一轮 75 年；交点段不分子周期） |",
@@ -441,53 +514,84 @@ def render_html(*, title: str, subtitle: str, steps: list[tuple[str, str, str]],
 """
 
 
+def _relativize(data, paths: tuple = ()):
+    """把内嵌的**绝对路径**换成文件名，保证分层产物跨目录可复现（v1.3.0 终审 🟡）。
+
+    `selfcheck.verify_one()` 会回传被测文件的绝对路径；直接写进 JSON/正文会让
+    `chart-data.json` / `07-独立校验.md` / `report.html` 在不同目录下逐字节不同。
+    调用方把「可能会出现在文本里的绝对路径」通过 `paths=` 传进来，这里统一替换
+    （递归处理任意层级，包括容器里的字符串）。
+    """
+    if isinstance(data, dict):
+        return {k: _relativize(v, paths) for k, v in data.items()}
+    if isinstance(data, list):
+        return [_relativize(x, paths) for x in data]
+    if isinstance(data, str):
+        for p in paths:
+            if p and str(p) in data:
+                data = data.replace(str(p), Path(str(p)).name)
+        return data
+    return data
+
+
 def write_layered(outdir: str | Path, *, kind: str, version: str, command: str,
                   steps: dict[str, dict], data: dict, title: str, subtitle: str,
                   absent: dict[str, str] | None = None,
-                  appendix: str | None = None) -> dict:
+                  appendix: str | None = None,
+                  degraded: dict | None = None,
+                  paths: tuple = ()) -> dict:
     """写出全部分层产物，返回清单（写入 `chart-data.json#/files`）。
 
     `steps[key]` = {"body": list[str], "summary": str, "command": str, "data_source": str,
                     "selfcheck": list[str], "generator": str, "title_note": str}
+    `paths` = 可能出现在文本里的绝对路径（会统一替换成文件名，保证跨目录可复现）。
     """
     outdir = Path(outdir)
     absent = dict(absent or {})
     entries: list[dict] = []
     payload: list[tuple[str, str, str]] = []
+    titles = STEP_TITLES_BY_KIND.get(kind, STEP_TITLES)
 
-    for key in STEP_ORDER:
+    def _rel(lines):
+        return [_relativize(x, paths) for x in lines]
+
+    for key in step_keys(kind):
         if key not in steps:
             absent.setdefault(key, "本任务未包含该节")
             continue
         s = steps[key]
-        md = step_md(key, body=s["body"], command=s.get("command", command),
-                     data_source=s.get("data_source", DATA_FILE),
-                     selfcheck=s.get("selfcheck", ["数据已过 `scripts/verify.py`"]),
+        md = step_md(key, body=_rel(s["body"]), command=_relativize(s.get("command", command), paths),
+                     data_source=_relativize(s.get("data_source", DATA_FILE), paths),
+                     selfcheck=_rel(s.get("selfcheck", ["数据已过 `scripts/verify.py`"])),
                      generator=s.get("generator", GENERATOR_SCRIPT),
-                     title_note=s.get("title_note", ""),
-                     extra_refs=s.get("extra_refs"))
-        path = outdir / step_filename(key)
+                     title_note=_relativize(s.get("title_note", ""), paths),
+                     extra_refs=s.get("extra_refs"), kind=kind)
+        path = outdir / step_filename(key, kind)
         path.write_text(md, encoding="utf-8")
         entries.append({"key": key, "file": path.name, "summary": s["summary"],
                         "lines": len(md.splitlines()),
                         "generator": s.get("generator", GENERATOR_SCRIPT)})
-        payload.append((key, f"{key} · {STEP_TITLES[key]}", md))
+        payload.append((key, f"{key} · {titles[key]}", md))
 
     appendix_lines = 0
     if appendix is not None:
+        appendix = _relativize(appendix, paths)
         (outdir / APPENDIX_FILE).write_text(appendix, encoding="utf-8")
         appendix_lines = len(appendix.splitlines())
         payload.append(("appendix", "附论 · 精度与不确定性", appendix))
 
-    toc = outline_md(entries, kind=kind, version=version, absent=absent, command=command,
-                     appendix_lines=appendix_lines)
+    toc = outline_md(entries, kind=kind, version=version, absent=absent,
+                     command=_relativize(command, paths),
+                     appendix_lines=appendix_lines, degraded=degraded)
     (outdir / TOC_FILE).write_text(toc, encoding="utf-8")
     payload.insert(0, ("toc", "00 · 目录（分层交付）", toc))
 
-    data = {**data, "schema": SCHEMA, "skill_version": version, "kind": kind,
-            "files": {e["file"]: {"lines": e["lines"], "generator": e["generator"]}
-                      for e in entries},
-            "layered": {"steps": [e["key"] for e in entries], "absent": absent}}
+    data = _relativize({**data, "schema": SCHEMA, "skill_version": version, "kind": kind,
+                        "degraded": degraded,
+                        "files": {e["file"]: {"lines": e["lines"], "generator": e["generator"]}
+                                  for e in entries},
+                        "layered": {"steps": [e["key"] for e in entries], "absent": absent}},
+                       paths)
     (outdir / DATA_FILE).write_text(
         json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 

@@ -459,6 +459,7 @@ def main() -> None:
     inputs.year_range(args.start_year, args.end_year)
     y, mo, d = inputs.date_tuple(args.date)
     h, mi = inputs.time_tuple(args.time)
+    hs = inputs.house_system(args.house_system)   # 非法 id → INPUT(3)，不抛裸 traceback
 
     eph_mod.quiet(args.verbose)
     # 首检闸门：未过则 exit 2（除非 --allow-degraded）
@@ -470,7 +471,7 @@ def main() -> None:
         lng=args.lng, lat=args.lat, tz_str=args.tz,
         city=args.city, nation=args.nation,
         online=False,
-        houses_system_identifier=args.house_system,
+        houses_system_identifier=hs,
     )
     # 凯龙换 se1（详见 lib/ephemeris.py 顶部说明）；不可用则留降级标记
     degraded = gate_degraded or eph_mod.apply_chiron(NATAL)
@@ -634,7 +635,10 @@ def main() -> None:
         subtitle=f"本命 + 流年 {args.start_year}–{args.end_year} + 次限"
                  f"（{args.date} {args.time}，{args.tz}）· astro-chart v{skill_version()}",
         appendix=layers_mod.appendix_md(params=fc_params, kind="forecast",
-                                        version=skill_version()))
+                                        version=skill_version(),
+                                        degraded=degraded),
+        degraded=degraded,
+        paths=(tmp_params.name,))
 
     try:
         chart = ChartDataFactory.create_natal_chart_data(NATAL)

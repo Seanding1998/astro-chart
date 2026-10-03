@@ -44,11 +44,12 @@
 - **产物闸门新增分层判据**：公共产物齐全；**目录里登记的每个分步文件都真实存在，反之亦然**；
   每个分步 md 必须有【本节·输出】且含四键；`chart-data.json` 合法且含必需键（`schema` 与 `kind` 必须与实际一致）；
   `report.html` 必须有目录锚点且含可渲染内容。
-- **一致性检查 76 → 90 项**：新增分层常量、闸门导入关系、README/SKILL 登记新产物、
-  SKILL 说明四键。
-- **测试 187 → 199**（快测 169 / 慢测 30）：新增 `tests/test_layers.py`（渲染器单元测试 +
-  chart 端到端 + forecast 端到端），`test_product_check.py` 的分层 fixture 改成**调用同一个 writer**
-  生成（手写会与生产格式漂移）。
+- **一致性检查 76 → 98 项**：新增分层常量、闸门导入关系、README/SKILL 登记新产物、
+  SKILL 说明四键、**合盘分层接线**、**宫位制清单与文档一致性**。
+- **测试 187 → 209**（快测 178 / 慢测 31）：新增 `tests/test_layers.py`（渲染器单测 +
+  chart/forecast/synastry 端到端 + **跨目录确定性**）、`test_product_check.py` 的分层 fixture
+  改成**调用同一个 writer** 生成，并补 5 条**闸门回归测试**（含终审给的两个假阴性反例）、
+  `test_exit_codes.py` 补 2 条宫位制输入契约。
 
 ### 实现要点
 
@@ -57,11 +58,40 @@
   `timing_lines` / `tpl_lines`），既给分层文件复用，又保证 `完整报告.txt` 字节不变。
 - `forecast.py` 不产出完整 `_params.json`（只在降级时写占位），所以 `07-独立校验.md` 的自检
   在**临时文件**上做，不往产物目录塞额外文件。
-- 分步 md 与 `chart-data.json` **不含时间戳**（确定性），因此测试可对它们做逐字节断言。
+- **跨目录可复现**：分步 md / `chart-data.json` / `report.html` 里不出现绝对路径——
+  `selfcheck.render()` 会回传被测文件的绝对路径，`write_layered(paths=…)` 统一把它们换成文件名
+  （`tests/test_layers.py::test_layered_output_is_deterministic_across_dirs` 用两个不同目录逐字节比对）。
+  ⚠ 修正一处**初版过强的声称**：此前 CHANGELOG 写「可做逐字节断言」只在**同目录**成立；
+  修掉路径泄漏后才跨目录成立。
+- **合盘（`synastry.py`）也分层**（终审 🟠4 后补）：`01-跨盘相位` / `02-叠宫` / `03-合盘报告` /
+  `04-断语与解读` / `05-独立校验`，`references` 引 `references/05-合盘.md` 的第三节（跨盘相位分层）、
+  第四节（优先级）、第六节（措辞规范）——与排盘/推运同形态，产物闸门一并检查。
+- **降级留痕贯穿到新产物**（终审 🟠2）：`degraded` 会写进 `chart-data.json` 顶层、`00-目录.md`
+  的显式告警、以及附论口径表的「凯龙数据源」一行（写**实际**来源，不再无条件断言 se1）；
+  `06-断语与解读.md` 仍是空骨架时，产物闸门给**警告**（脚本不能替 agent 摘关键句），
+  由第 6 层独立审查把关「对外交付前必须补齐」。
+
+### 独立终审（v1.3.0）与修复
+
+独立子代理只读终审结论 **通过**（无阻断），但列了 5 项 🟠 与 8 项 🟡。全部为真，逐条处理：
+
+| # | 问题（终审原话要点） | 修法 |
+|---|---|---|
+| 🟠1 | 分层闸门判据是**整文件子串匹配**：只把文件清单表里 `07` 那行删掉（保留阅读顺序提及）、或把「门禁自检：」挪出【本节·输出】块，都能 `exit 0` 通过——而 SKILL.md 声称的是逐文件登记 + 块内四键 | 闸门改为**结构化**判据：按**表格行**解析登记（`_toc_rows`）、四键只在**围栏块内**查（`_output_block`）；并加两条**反例回归测试**（`test_gate_rejects_toc_row_removed` / `test_gate_rejects_block_key_moved_into_body`） |
+| 🟠2 | 降级路径新产物自相矛盾：附论仍断言「凯龙数据源 se1」、目录对降级沉默、JSON 无 `degraded`，而同一产物里 `07` 写「结论：FAIL」 | `degraded` 贯穿：JSON 顶层 + 目录显式告警 + 附论按**实际**来源写；单元测试钉住（`test_appendix_marks_degraded_source`） |
+| 🟠3 | `--house-system E`（文档承诺的「等分」）抛裸 `KerykeionException` + exit 1 + 零产物 | 新增 `inputs.house_system()`：合法 id 白名单（实测引擎接受 P/K/W/R/C/O/B/T/X/M/V/A/H）、`E`→`A` 别名并提示、其它值 **INPUT(3)** 并列出可选值；文档同步改正（此前**没有任何**测试覆盖这条，现已补 2 条） |
+| 🟠4 | `synastry.py` 无分层交付、闸门也不查 → 与 chart/forecast 不一致 | 合盘补 5 步分层（含合盘专属 references 指引），闸门一并检查；`test_synastry_dir_with_layers_passes` + `test_synastry_layered` |
+| 🟠5 | 交付的 `06-断语与解读.md` 是空骨架（关键句摘录 0 条）却照样 ✅ 通过 | 闸门对空骨架给**警告**（`AGENT_TODO_MARK`），并在 SKILL/CHANGELOG 明确：脚本不能替 agent 摘关键句，**对外交付前**由第 6 层独立审查把关 |
+| 🟡 | 绝对路径内嵌（跨目录不可复现）、目录阅读顺序列出不存在的节、`chart-data.json` 缺 `timing` 时目录仍写「含应期」、常量导了不用、测试手写文件名、`--time-sensitive` 结论不落盘 | 逐条修：`paths=` 统一相对化 + 跨目录确定性测试；阅读顺序与数据说明改为**按实际分步动态生成**；测试改用 `layers.step_keys()/step_filename()`；`product_check` 改用导入的常量（不再硬编码文件名） |
+
+> 终审同时确认了关键声称：**既有产物字节不变属实**（chart 报告 SHA256 `B77DAF84…`、
+> forecast `完整报告.txt` `1A53E6E3…` 与基线全同）、20 条中立性测试 20 passed、
+> 目录↔磁盘双向一致、8/8 行数精确、references 节号逐条真实、用词纪律合规、
+> HTML 自包含且 363 行定宽对齐行**全部**进 `<pre>`。
 
 ### 发布状态（v1.3.0）
 
-- 待补：冻结 commit、全量闸门结果、独立终审结论、tag。
+- 待补：冻结 commit、全量闸门结果、tag。
 
 ## v1.2.0 (2026-10-03，已发布)
 

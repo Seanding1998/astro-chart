@@ -77,15 +77,37 @@ def chart_dir(tmp_path_factory):
     return out
 
 
+@pytest.fixture(scope="module")
+def two_chart_dirs(tmp_path_factory):
+    """两张盘排两遍（不同目录）→ 用于跨目录确定性比对。"""
+    roots = []
+    for tag in ("a", "b"):
+        d = tmp_path_factory.mktemp(f"det_{tag}")
+        r = run(["scripts/chart.py"] + CHART_CMDS["本人"] + ["--outdir", str(d)])
+        assert r.returncode == 0, r.stderr[-2000:]
+        roots.append(d)
+    return roots[0], roots[1]
+
+
+@pytest.fixture(scope="module")
+def corpus_a(two_chart_dirs):
+    return two_chart_dirs[0]
+
+
+@pytest.fixture(scope="module")
+def corpus_b(two_chart_dirs):
+    return two_chart_dirs[1]
+
+
 def test_chart_layered_files_exist(chart_dir):
     from lib.layers import APPENDIX_FILE, DATA_FILE, HTML_FILE, TOC_FILE, step_filename
     for f in (TOC_FILE, APPENDIX_FILE, DATA_FILE, HTML_FILE):
         assert (chart_dir / f).is_file(), f
     for k in layers.LAYERED_STEPS_CHART:
-        assert (chart_dir / step_filename(k)).is_file(), k
+        assert (chart_dir / step_filename(k, "chart")).is_file(), k
     # 本命盘任务里不该出现 02/03/05
     for k in ("02", "03", "05"):
-        assert not (chart_dir / step_filename(k)).is_file(), k
+        assert not (chart_dir / step_filename(k, "chart")).is_file(), k
 
 
 def test_chart_report_bytes_unchanged(chart_dir):
@@ -95,11 +117,33 @@ def test_chart_report_bytes_unchanged(chart_dir):
 def test_chart_toc_registers_every_step(chart_dir):
     toc = (chart_dir / "00-目录.md").read_text(encoding="utf-8")
     for k in layers.LAYERED_STEPS_CHART:
-        assert layers.step_filename(k) in toc
+        assert layers.step_filename(k, "chart") in toc
     for f in ("附论-精度与不确定性.md", "chart-data.json", "report.html"):
         assert f in toc
     # 未包含的节必须写明原因，而不是悄悄没有
     assert "本任务未包含的节" in toc and "02" in toc
+    # 阅读顺序不许列出并不存在的节（终审 🟡）
+    order = toc.split("## 建议阅读顺序")[1].split("##")[0]
+    assert "流年天象" not in order and "次限" not in order and "应期节点" not in order
+
+
+def test_layered_output_is_deterministic_across_dirs(corpus_a, corpus_b):
+    """分层产物必须**跨目录**逐字节可复现（终审 🟡：曾把绝对路径写进 JSON/07/HTML）。"""
+    from lib.layers import DATA_FILE
+    for f in (DATA_FILE, "00-目录.md", layers.step_filename("01", "chart"),
+              layers.step_filename("07", "chart")):
+        a = (corpus_a / f).read_bytes()
+        b = (corpus_b / f).read_bytes()
+        assert a == b, f"{f} 在不同目录下不一致（内嵌了绝对路径？）"
+
+
+def test_appendix_marks_degraded_source():
+    """降级运行时附论必须写**实际**来源，不许再断言 se1（终审 🟠2）。"""
+    md = layers.appendix_md(params={"birth": {}, "config": {}}, kind="chart",
+                            version="test",
+                            degraded={"reason": "首检未过", "affected_points": ["Chiron"]})
+    assert "本次降级" in md and "Keplerian" in md
+    assert "凯龙数据源 | se1" not in md
 
 
 def test_chart_data_json_schema(chart_dir):
@@ -132,7 +176,7 @@ def test_forecast_layered_and_report_bytes(tmp_path):
     assert r.returncode == 0, r.stderr[-2000:]
     from lib.layers import DATA_FILE, step_filename
     for k in layers.LAYERED_STEPS_FORECAST:
-        assert (out / step_filename(k)).is_file(), k
+        assert (out / step_filename(k, "forecast")).is_file(), k
     # 报告字节：2026 单年不在基线里，用「追加点之前的报告前缀」比对不可行——
     # 改为比对分层交付前的 2026–2028 基线中同一套段落是否一致（此处只验主要约束：
     # 一旦 --start-year/--end-year 与基线不同，报告必然不同，故只做结构断言）
@@ -142,3 +186,25 @@ def test_forecast_layered_and_report_bytes(tmp_path):
     assert data["kind"] == "forecast"
     assert data["timing"]["profection"], "应期节点数据不能为空"
     assert data["layered"]["absent"] == {}
+
+
+@pytest.mark.slow
+def test_synastry_layered(tmp_path):
+    """合盘与排盘/推运同形态（v1.3.0 终审 🟠4）：01-跨盘相位 / 02-叠宫 / 03-合盘报告 / 04 / 05。"""
+    a, b = tmp_path / "a", tmp_path / "b"
+    for name, d in (("本人", a), ("叶", b)):
+        assert run(["scripts/chart.py"] + CHART_CMDS[name] +
+                   ["--outdir", str(d)]).returncode == 0
+    out = tmp_path / "syn"
+    r = run(["scripts/synastry.py", "--a", str(a / "本人_params.json"),
+             "--b", str(b / "叶_params.json"), "--name-a", "本人", "--name-b", "叶",
+             "--outdir", str(out)])
+    assert r.returncode == 0, r.stderr[-2000:]
+    for k in layers.LAYERED_STEPS_SYNASTRY:
+        p = out / layers.step_filename(k, "synastry")
+        assert p.is_file(), k
+        assert "【本节·输出】" in p.read_text(encoding="utf-8")
+    toc = (out / "00-目录.md").read_text(encoding="utf-8")
+    assert layers.step_filename("01", "synastry") in toc
+    # 合盘的 references 引的必须是 05-合盘，而不是本命那套
+    assert "references/05-合盘.md" in toc

@@ -353,6 +353,43 @@ def collect() -> list[Check]:
                         "【本节·输出】" if "【本节·输出】" in skill else None,
                         "SKILL.md 第 7 层", "【本节·输出】" in skill))
 
+    # ---- v1.3.0 终审后追加：合盘也要分层（否则与排盘/推运不一致）
+    checks.append(_bool("分层 / 合盘分步清单（LAYERED_STEPS_SYNASTRY）",
+                        'LAYERED_STEPS_SYNASTRY = ("01", "02", "03", "04", "05")',
+                        None, "scripts/lib/layers.py",
+                        'LAYERED_STEPS_SYNASTRY = ("01", "02", "03", "04", "05")' in layers_src))
+    checks.append(_bool("分层 / 合盘用哪套 references（REF_GUIDE_SYNASTRY）",
+                        "REF_GUIDE_SYNASTRY",
+                        "REF_GUIDE_SYNASTRY" if "REF_GUIDE_SYNASTRY" in layers_src else None,
+                        "scripts/lib/layers.py", "REF_GUIDE_SYNASTRY" in layers_src))
+    checks.append(_bool("分层 / 产物闸门也查合盘分层",
+                        '_check_layered(d, rep, "synastry")',
+                        None, "lib/product_check.py",
+                        '_check_layered(d, rep, "synastry")' in pc_src2))
+    checks.append(_bool("分层 / 跨目录可复现（paths 统一相对化）",
+                        "paths: tuple = ()",
+                        "paths: tuple = ()" if "paths: tuple = ()" in layers_src else None,
+                        "scripts/lib/layers.py", "paths: tuple = ()" in layers_src))
+
+    # ---- 宫位制：文档承诺的 id 必须与引擎实际接受的一致（终审 🟠3）
+    inputs_src = _read("scripts/lib/inputs.py")
+    checks.append(_bool("宫位制 / 有校验函数（非法 id → INPUT 而非裸 traceback）",
+                        "def house_system(", "def house_system(" if "def house_system(" in inputs_src else None,
+                        "scripts/lib/inputs.py", "def house_system(" in inputs_src))
+    # 只解析 HOUSE_SYSTEMS 那个字典（别名的 `E` 不算清单成员）
+    m = re.search(r"HOUSE_SYSTEMS\s*=\s*\{(.*?)\}", inputs_src, re.S)
+    listed_ids = re.findall(r'"([A-Z])":', m.group(1)) if m else []
+    checks.append(_bool("宫位制 / 清单里没有引擎不认的 E（E 只能做别名）",
+                        "E 不在 HOUSE_SYSTEMS 里",
+                        f"清单={listed_ids}" if "E" not in listed_ids else f"❌ 含 E：{listed_ids}",
+                        "scripts/lib/inputs.py",
+                        bool(listed_ids) and "E" not in listed_ids))
+    for doc, rel in ((skill, "SKILL.md"), (readme, "README.md")):
+        bad = re.search(r"等分\s*[（(]?\s*E", doc) or re.search(r"等分 E", doc)
+        checks.append(_bool(f"宫位制 / {rel} 不再把等分写成 E",
+                            "等分用 A（E 为别名）", "❌ 仍写等分 E" if bad else "无",
+                            rel, bad is None))
+
     return checks
 
 
