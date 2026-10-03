@@ -16,7 +16,7 @@ SKILL.md 里写死了 `0.0065 角分`、`3 年分块`、`1200 天`、`日月 8°
 - 点位：`十大行星 + 凯龙 + 北交点 + 上升 + 天顶` ↔ `len(lib.contexts.KEY_CN) == 14`
 - 相位：`主相位 + 半六合/梅花` ↔ `lib.contexts.MAJOR/MINOR`
 - 星历：`docs/troubleshooting.md` 里的字节数 ↔ `lib.ephemeris.EPHE_FILES`
-- 任务目录协议：SKILL.md 里的临时名示例 ↔ `lib.case_dir.TEMP_LABEL/TEMP_SUFFIX`
+- 产物目录：三个入口脚本必须要求显式 --outdir（脚本不许自己往桌面建文件夹）
 - 许可证：frontmatter `license` ↔ `lib.report.provenance()` 里的 license 段 ↔ `LICENSE` 文件
 
 **只读，不改任何文件。** 退出码 0 = 全过，1 = 有漂移（`scripts/release_check.py`
@@ -34,7 +34,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
-from lib import SKILL_ROOT, case_dir              # noqa: E402
+from lib import SKILL_ROOT                          # noqa: E402
 from lib import contexts, ephemeris, report       # noqa: E402
 from lib import selfcheck                         # noqa: E402
 from lib.version import skill_version, skill_license   # noqa: E402
@@ -164,18 +164,34 @@ def collect() -> list[Check]:
                           _search(rf"{re.escape(fname)}\s+(\d+)\s*B", trouble),
                           "docs/troubleshooting.md 冷装段"))
 
-    # ---- 任务目录协议（⑦）：文档里的示例必须和常量同形
-    example = _search(r"(\d{2}\.\d{2}\.\d{2}-[\u4e00-\u9fa5]+-[\u4e00-\u9fa5]+)", skill)
-    checks.append(_bool(
-        "任务目录 / 临时名示例（SKILL.md ↔ case_dir 常量）",
-        f"<YY.MM.DD>-{case_dir.TEMP_LABEL}-{case_dir.TEMP_SUFFIX}",
-        example, "SKILL.md 任务目录协议段",
-        bool(example) and example.endswith(f"-{case_dir.TEMP_LABEL}-{case_dir.TEMP_SUFFIX}")))
-    checks.append(_bool(
-        "任务目录 / 说明里给出改名动作（临时名→终名）",
-        "SKILL.md 提到「改名」与「临时」",
-        "改名" if "改名" in skill else None,
-        "SKILL.md 任务目录协议段", "改名" in skill and "临时" in skill))
+    # ---- 产物目录：三个入口脚本必须**要求**显式 --outdir（脚本不许自己往桌面建文件夹）
+    for script, rel in ((_read("scripts/chart.py"), "scripts/chart.py"),
+                        (_read("scripts/forecast.py"), "scripts/forecast.py"),
+                        (_read("scripts/synastry.py"), "scripts/synastry.py")):
+        checks.append(_bool(
+            f"产物目录 / {rel} 的 --outdir 是必填",
+            'ap.add_argument("--outdir", required=True',
+            'ap.add_argument("--outdir", required=True'
+            if 'ap.add_argument("--outdir", required=True' in script else None,
+            rel, 'ap.add_argument("--outdir", required=True' in script))
+        checks.append(_bool(
+            f"产物目录 / {rel} 不再引用已删除的任务目录协议",
+            "无 case_dir / create_temp_case / finalize_case",
+            "clean" if not any(t in script for t in
+                               ("case_dir", "create_temp_case", "finalize_case")) else "❌ 仍有残留",
+            rel, not any(t in script for t in
+                         ("case_dir", "create_temp_case", "finalize_case"))))
+    for dead in ("scripts/case.py", "scripts/lib/case_dir.py", "tests/test_case_dir.py"):
+        checks.append(_bool(f"产物目录 / 已删除的协议文件 {dead} 不该复活",
+                            "文件不存在", "缺失" if not (SKILL_ROOT / dead).exists() else "❌ 又出现了",
+                            dead, not (SKILL_ROOT / dead).exists()))
+    for doc, rel in ((skill, "SKILL.md"), (readme, "README.md")):
+        # 允许一行**解释为什么删掉**的说明（含「旧版」字样），其余一律不许再提这套协议
+        body = "\n".join(ln for ln in doc.splitlines() if "旧版" not in ln)
+        bad = re.search(r"临时名|任务文件夹协议", body)
+        checks.append(_bool(f"产物目录 / {rel} 不再提「临时名/任务文件夹协议」",
+                            "无这类说法（解释性的一行除外）", "❌ 仍提到" if bad else "clean",
+                            rel, bad is None))
 
     # ---- 许可证三方一致
     prov_license = report.provenance({}, {}, None, {})["license"]["skill"]
@@ -389,6 +405,46 @@ def collect() -> list[Check]:
         checks.append(_bool(f"宫位制 / {rel} 不再把等分写成 E",
                             "等分用 A（E 为别名）", "❌ 仍写等分 E" if bad else "无",
                             rel, bad is None))
+
+    # ---- v1.4.0 城市 → 经纬度/时区（数据有来源、可复现；查不到要反问）
+    cities_src = _read("scripts/lib/cities.py")
+    data_tsv = SKILL_ROOT / "scripts" / "lib" / "city_data.tsv"
+    checks.append(_bool("城市 / 数据文件存在", "scripts/lib/city_data.tsv",
+                        "存在" if data_tsv.is_file() else None, "scripts/lib/city_data.tsv",
+                        data_tsv.is_file()))
+    if data_tsv.is_file():
+        head = data_tsv.read_text(encoding="utf-8", errors="replace")[:800]
+        rows = [l for l in data_tsv.read_text(encoding="utf-8", errors="replace").splitlines()
+                if l and not l.startswith("#")]
+        checks.append(_bool("城市 / 数据署名 GeoNames + CC BY 4.0", "头部写明来源与许可",
+                            "GeoNames" if "GeoNames" in head else "❌ 缺", "city_data.tsv 头部",
+                            "GeoNames" in head and "CC BY 4.0" in head))
+        checks.append(_bool("城市 / 数据量 ≥ 3000 行", f"实际 {len(rows)}", f"{len(rows)} 行",
+                            "city_data.tsv", len(rows) >= 3000))
+    gen = SKILL_ROOT / "scripts" / "build_city_data.py"
+    checks.append(_bool("城市 / 有可复现的生成脚本", "scripts/build_city_data.py",
+                        "存在" if gen.is_file() else None, "scripts/build_city_data.py",
+                        gen.is_file()))
+    for token, why in (("def resolve(", "城市/经纬度/时区的合成入口"),
+                       ("def lookup(", "查表入口"),
+                       ("class NeedInput", "查不到时的反问通道"),
+                       ("BEIJING_TZ", "北京时间假定的常量")):
+        checks.append(_bool(f"城市 / {why}", token,
+                            token if token in cities_src else None,
+                            "scripts/lib/cities.py", token in cities_src))
+    for rel in ("scripts/chart.py", "scripts/forecast.py"):
+        src = _read(rel)
+        checks.append(_bool(f"城市 / {rel} 支持只给 --city（--lat/--lng/--tz 可选）",
+                            'ap.add_argument("--lat", type=float, default=None',
+                            None, rel,
+                            'ap.add_argument("--lat", type=float, default=None' in src))
+        checks.append(_bool(f"城市 / {rel} 支持 --assume-beijing-time",
+                            "--assume-beijing-time",
+                            None, rel, "--assume-beijing-time" in src))
+    for doc, rel in ((skill, "SKILL.md"), (readme, "README.md")):
+        checks.append(_bool(f"城市 / {rel} 说明「只给 --city 即可」",
+                            "--city", "--city" if "--city" in doc else None, rel,
+                            "--city" in doc and "GeoNames" in doc))
 
     return checks
 

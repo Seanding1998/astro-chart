@@ -28,7 +28,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-__all__ = ["Report", "check_case_dir", "render", "PLACEHOLDERS"]
+__all__ = ["Report", "check_products", "render", "PLACEHOLDERS"]
 
 # 占位文本黑名单。刻意保守：只放「一定不该出现在成品里」的串。
 PLACEHOLDERS = ("None", "nan", "NaN", "待补充", "TODO", "TODO:", "占位", "PLACEHOLDER")
@@ -219,7 +219,7 @@ def _looks_like_synastry(d: Path) -> bool:
     return (d / "合盘_跨盘相位.csv").is_file()
 
 
-def check_case_dir(path: str | Path) -> Report:
+def check_products(path: str | Path) -> Report:
     """检查一个任务文件夹里的产物是否完整。"""
     d = Path(path)
     rep = Report(path=str(d))

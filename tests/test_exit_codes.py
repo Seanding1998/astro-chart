@@ -65,22 +65,6 @@ def test_product_check_missing_dir_is_input():
     assert r.returncode == INPUT
 
 
-def test_case_rename_without_name_is_input(tmp_path):
-    r = _bad_args("scripts/case.py", "rename", str(tmp_path), "--base", str(tmp_path))
-    assert r.returncode == INPUT
-
-
-def test_case_show_missing_dir_is_input(tmp_path):
-    r = _bad_args("scripts/case.py", "show", str(tmp_path / "nope"))
-    assert r.returncode == INPUT
-
-
-def test_case_bad_date_is_input(tmp_path):
-    r = _bad_args("scripts/case.py", "new", "--base", str(tmp_path),
-                  "--date", "10/03/2026")
-    assert r.returncode == INPUT
-
-
 def test_forecast_bad_date_is_input_not_traceback():
     """回归：`--date abc` 曾给 rc=1 + ValueError traceback（误导成数据问题）。"""
     r = run(["scripts/forecast.py", "--name", "x", "--date", "abc",
@@ -137,8 +121,8 @@ def test_chart_bad_date_is_input():
 # ─────────────────────────── help 仍然是 0（别把 --help 也改成 3）
 
 def test_help_still_exits_zero():
-    for script in ("scripts/verify.py", "scripts/case.py",
-                   "scripts/product_check.py", "scripts/synastry.py"):
+    for script in ("scripts/verify.py", "scripts/product_check.py",
+                   "scripts/synastry.py", "scripts/chart.py", "scripts/forecast.py"):
         r = run([script, "--help"], timeout=60)
         assert r.returncode == 0, (script, r.returncode)
 

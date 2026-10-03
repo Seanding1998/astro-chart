@@ -25,7 +25,6 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
-from lib import case_dir                        # noqa: E402  ⑦ 任务目录协议
 from lib import exitcodes, product_check        # noqa: E402  ⑧ 产物闸门
 from lib import contexts                        # noqa: E402
 from lib import ephemeris as em                 # noqa: E402
@@ -43,7 +42,8 @@ def main() -> int:
     ap.add_argument("--b", required=True, help="B 的 _params.json")
     ap.add_argument("--name-a", default="A")
     ap.add_argument("--name-b", default="B")
-    ap.add_argument("--outdir", default=None)
+    ap.add_argument("--outdir", required=True,
+                    help="产物目录（必填；脚本不自己建桌面文件夹）")
     ap.add_argument("--chart", action="store_true", help="额外输出双轮盘 SVG")
     ap.add_argument("--orb-keep", type=float, default=3.0,
                     help="报告里「紧密相位」的阈值（默认 3°）")
@@ -72,13 +72,9 @@ def main() -> int:
     ov_ab = contexts.house_overlay(a, b)
     ov_ba = contexts.house_overlay(b, a)
 
-    auto_case = not args.outdir
-    if auto_case:
-        outdir = case_dir.create_temp_case(label=f"{args.name_a}x{args.name_b}")
-        print(f"任务文件夹（临时名，跑完自动改名）: {outdir}")
-    else:
-        outdir = Path(args.outdir)
-        outdir.mkdir(parents=True, exist_ok=True)
+    # 产物目录**必须显式给**：脚本自己不往桌面写任何东西。
+    outdir = Path(args.outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
 
     write_csv(outdir / "合盘_跨盘相位.csv",
               [{"p1": r["A点"], "相位": r["相位"], "p2": r["B点"],
@@ -213,20 +209,13 @@ def main() -> int:
             print("你显式要了 --chart，但双轮盘 SVG 没生成出来 → 判不交付", file=sys.stderr)
             return exitcodes.FAIL
 
-    # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就不改名（停在临时名上）
-    chk = product_check.check_case_dir(outdir)
+    # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就以退出码 1 结束（不交付）
+    chk = product_check.check_products(outdir)
     if not chk.ok:
         print("\n" + product_check.render(chk), file=sys.stderr)
-        print("\n产物检查未通过：**不交付**。"
-              + ("任务文件夹保持临时名。" if auto_case else "请修完再重跑。"),
-              file=sys.stderr)
+        print("\n产物检查未通过：**不交付**（修完再重跑）。", file=sys.stderr)
         return exitcodes.FAIL
     print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
-
-    if auto_case:
-        outdir = case_dir.finalize_case(
-            outdir, f"{args.name_a}x{args.name_b}", "合盘")
-        print(f"任务文件夹已改名: {outdir.name}")
 
     print(f"\n产出 → {outdir.resolve()}")
     print(f"  跨盘相位 {len(fwd)} 条（单向）/ {len(rev)} 条（反向）；"

@@ -134,9 +134,10 @@ def test_verify_missing_file_exit_code_is_input_not_env():
     assert "文件不存在" in r.stderr
 
 
-def test_chart_verify_flag():
+def test_chart_verify_flag(tmp_path):
     """chart.py --verify 对刚算出的盘做同一套自检。"""
-    r = run(["scripts/chart.py"] + CHART_CMDS["叶"] + ["--verify"])
+    r = run(["scripts/chart.py"] + CHART_CMDS["叶"]
+            + ["--verify", "--outdir", str(tmp_path / "v")])
     assert r.returncode == 0, r.stderr[-2000:]
     assert "PASS" in r.stdout
     assert "宫位一致性" in r.stdout

@@ -15,7 +15,7 @@
   **解读层**（按 `references/` 里那几篇领域知识的规则整理，含流派分歧与不确定项）。
   报告本身只印事实层，解读由使用它的 AI 助手按规则生成，不是凭记忆瞎说。
 
-当前版本 **v1.3.0**。
+当前版本 **v1.4.0**。
 
 ---
 
@@ -48,7 +48,7 @@ venv\Scripts\python.exe scripts\preflight.py
 venv\Scripts\python.exe scripts\forecast.py `
   --name 张三 `
   --date 1990-01-20 --time 12:07 `
-  --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN `
+  --city 彭泽 --nation CN `
   --gender 男 `
   --start-year 2026 --end-year 2028
 ```
@@ -59,14 +59,22 @@ venv\Scripts\python.exe scripts\forecast.py `
 |---|---|---|
 | `--name` | 随便起个名字，只用来命名文件、写在报告抬头 | `张三` |
 | `--date` / `--time` | **出生地当地钟表时间**，24 小时制 | `1990-01-20` / `12:07` |
-| `--lat` / `--lng` | 出生地纬度、经度（北纬、东经写正数） | `34.7466` / `113.6254` |
-| `--tz` | 出生地时区，用 IANA 名字，**不是** `+8` | `Asia/Shanghai` |
-| `--city` / `--nation` | 只写进报告抬头，方便日后认出这是谁的盘 | `彭泽` / `CN` |
+| `--city` | **出生城市**——脚本自己查经纬度和时区（内置 4000 个中国城市/县与全球主要城市） | `彭泽` |
+| `--nation` | 只写进报告抬头 | `CN` |
+| `--lat` / `--lng` / `--tz` | 想手动指定时才给；**给了就以你为准，不再查表** | `34.7466` / `113.6254` / `Asia/Shanghai` |
 | `--gender` | 只写在报告抬头，**不影响任何计算** | `男` |
 | `--start-year` / `--end-year` | 想看哪几年的流年，**多少年都行** | `2026` / `2028` |
+| `--outdir` | 产物目录（**必填**；脚本不自己建文件夹） | `D:\占星\张三-流年` |
 
-**经纬度不知道怎么办**：`SKILL.md` 里有一张二十来个常用城市的经纬度表；没有的城市查一下
-具体经纬度。**别凭印象猜**——差 1° 大约就是 100 公里，宫位会整个错位。
+**城市查不到怎么办**：脚本**不猜**，会停下来告诉你该问用户什么——要么要到出生地的经纬度
+（精确到 0.01° 就够，县城可以用所属地级市近似），要么确认「就按北京时间算」。
+确认用北京时间就加 `--assume-beijing-time`，脚本会：
+
+- 按 `Asia/Shanghai` 算，但在产物里**明确标注「时区是假设」**（附论与 `chart-data.json` 都留痕）；
+- 用出生地经度算出**地方时差**并提示（例如乌鲁木齐比北京时间慢约 130 分钟）；
+- 若你同时给了 `--tz`，以 `--tz` 为准并提示冲突。
+
+城市数据来自 GeoNames（CC BY 4.0），由 `scripts/build_city_data.py` 生成，**别手改**。
 
 **出生时间不确定**：别硬填。先看第五节的「出生时间只记得个大概」那条。
 
@@ -99,8 +107,8 @@ venv\Scripts\python.exe scripts\forecast.py `
 文件，以及**解读这一段时必须加载哪些 `references`**——这样任何人都能复核「结论是从哪来的」。
 只排本命盘时只有 01/04/06/07（目录里会写明哪几节没生成、为什么）。
 
-**中途出错没跑完的话，文件夹会停在临时名字上**（像 `26.10.03-未定-临时`）——一眼就能看出
-「这次没跑完」，它不会把半成品伪装成成品。原因见第七节。
+**产物目录由你指定**（`--outdir` 必填）：脚本**不会自己建文件夹**，所以桌面不会莫名多出
+目录来。测试与闸门一律写临时目录，真桌面只放你真正要看的那份盘。原因见第七节。
 
 产出清单：
 
@@ -163,7 +171,7 @@ venv\Scripts\python.exe scripts\forecast.py `
 ```powershell
 venv\Scripts\python.exe scripts\chart.py --name 张三 `
   --date 1990-01-20 --time 12:07 `
-  --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN
+  --city 彭泽 --nation CN --outdir "D:\占星\张三-本命"
 ```
 
 几秒就完，产出 `_report.txt`（中文报告）、`_params.json`（机器可读，合盘要用）、`_natal.svg`。
@@ -172,9 +180,8 @@ venv\Scripts\python.exe scripts\chart.py --name 张三 `
 
 ```powershell
 venv\Scripts\python.exe scripts\chart.py --name 叶 `
-  --date 1985-11-03 --time 20:15 `
-  --lat 30.6598 --lng 104.0633 --tz Asia/Shanghai `
-  --time-sensitive 30 --step 10
+  --date 1985-11-03 --time 20:15 --city 鄱阳 `
+  --time-sensitive 30 --step 10 --outdir "D:\占星\叶-时间敏感"
 ```
 
 它会把结论**分成两堆**：**不受**出生时间影响的（行星彼此之间的相位，比如「太阳合土星
@@ -185,8 +192,8 @@ venv\Scripts\python.exe scripts\chart.py --name 叶 `
 
 ```powershell
 venv\Scripts\python.exe scripts\synastry.py `
-  --a "<张三的任务文件夹>\张三_params.json" --b "<小李的任务文件夹>\小李_params.json" `
-  --name-a 张三 --name-b 小李 --outdir "<任务文件夹>" --chart
+  --a "<张三目录>\张三_params.json" --b "<小李目录>\小李_params.json" `
+  --name-a 张三 --name-b 小李 --outdir "<产物目录>" --chart
 ```
 
 产出同样是分层交付：`00-目录.md` / `01-跨盘相位.md` / `02-叠宫.md` / `03-合盘报告.md` /
@@ -198,14 +205,13 @@ venv\Scripts\python.exe scripts\synastry.py `
 **④ 换宫位制**：默认 `P`（Placidus，现代主流）。整宫制用 `--house-system W`，等分制用 `--house-system A`
 （写 `E` 也能跑：脚本会提示并自动按 `A` 处理——引擎没有 `E` 这个 id）。
 
-**⑤ 想自己控制文件夹名字**（比如要把两个人的盘放一起）
+**⑤ 产物放哪儿**：`--outdir` 是必填参数，想放哪儿就写哪儿（比如把两个人的盘放同一个目录）：
 
 ```powershell
-venv\Scripts\python.exe scripts\case.py new                  # 建临时文件夹，它会打印路径
-venv\Scripts\python.exe scripts\forecast.py ... --outdir "<上面那个路径>"
-venv\Scripts\python.exe scripts\case.py rename "<路径>" --name 张三 --purpose 流年2026-2028
-venv\Scripts\python.exe scripts\case.py list                 # 看看有哪些任务、哪个没跑完
+venv\Scripts\python.exe scripts\forecast.py ... --outdir "C:\Users\你\Desktop\26.10.03-张三-流年2026-2028"
 ```
+
+脚本不会替你在桌面建文件夹，也不会给目录改名——目录名由你（或你的 AI 助手）决定。
 
 ## 六、定位、使用前提，与它不替你做的事
 
@@ -246,7 +252,7 @@ venv\Scripts\python.exe scripts\case.py list                 # 看看有哪些�
 |---|---|
 | 命令退出码 **2** | 环境没就绪 → 跑 `scripts\setup.py`；装不上看 `docs/troubleshooting.md` |
 | 命令退出码 **1** | 算出来了但自检没过 → 把输出里 `[FAIL]` 那行贴出来看 |
-| 命令退出码 **3** | 参数或路径写错了（日期格式、文件不存在）→ 改参数重跑；**别删任务文件夹** |
+| 命令退出码 **3** | 参数或路径写错了（日期格式、文件不存在、**没给 `--outdir`**）→ 改参数重跑 |
 | 报告里出现 `⚠ 数据降级` | 星历表没下全，凯龙退化成了近似值 → 重跑 `setup.py` 补齐星历 |
 | 文件夹名字还是「未定-临时」 | 上次没跑完（或产物检查没过）→ 看它最后打印的原因 |
 | 中文在命令行里乱码 | 一般不会（脚本会把输出切到 UTF-8）；仍然乱码就报上来 |

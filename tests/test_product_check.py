@@ -173,7 +173,7 @@ def make_forecast_dir(root: Path, y0: int = 2026, y1: int = 2026,
 # ─────────────────────────── 正例
 
 def test_valid_forecast_dir_passes(tmp_path):
-    rep = product_check.check_case_dir(make_forecast_dir(tmp_path))
+    rep = product_check.check_products(make_forecast_dir(tmp_path))
     assert rep.ok, rep.problems
     assert rep.kind == "forecast"
     assert rep.facts["月份小节数"] == 12
@@ -183,7 +183,7 @@ def test_valid_forecast_dir_passes(tmp_path):
 
 def test_degraded_dir_with_traceability_passes(tmp_path):
     d = make_forecast_dir(tmp_path, degraded={"chiron": "keplerian"})
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert rep.ok, rep.problems
     assert rep.facts["degraded"] is True
 
@@ -193,7 +193,7 @@ def test_degraded_dir_with_traceability_passes(tmp_path):
 def test_missing_provenance_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
     (d / "_provenance.json").unlink()
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any("_provenance.json" in m for m in rep.problems)
 
@@ -202,7 +202,7 @@ def test_truncated_report_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
     text = (d / "完整报告.txt").read_text(encoding="utf-8")
     (d / "完整报告.txt").write_text(text.split("【2026 年 6 月】")[0], encoding="utf-8")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any("月份小节数" in m for m in rep.problems)
 
@@ -217,7 +217,7 @@ def test_thin_month_block_fails(tmp_path):
         "  2026-01-02 流年土星 三合 本命太阳 误差 0.01°\n◆ 火星过运（当月触发）:\n  （无）\n",
         "【2026 年 6 月】\n\n")
     (d / "完整报告.txt").write_text(text, encoding="utf-8")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any("内容过少" in m for m in rep.problems)
 
@@ -226,7 +226,7 @@ def test_placeholder_text_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
     with open(d / "完整报告.txt", "a", encoding="utf-8") as fh:
         fh.write("\n  太阳 位置: 待补充\n")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any("占位串" in m for m in rep.problems)
 
@@ -235,7 +235,7 @@ def test_llm_report_is_not_scanned_for_placeholders(tmp_path):
     """第三方生成的 *_llm_report.txt 不归我们管，扫它会误报。"""
     d = make_forecast_dir(tmp_path)
     (d / "张_llm_report.txt").write_text("Value: None", encoding="utf-8")
-    assert product_check.check_case_dir(d).ok
+    assert product_check.check_products(d).ok
 
 
 # ─────────────────────────── 反例：留痕不一致 / 表头 / orb
@@ -244,7 +244,7 @@ def test_degraded_marker_without_provenance_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
     (d / "完整报告.txt").write_text(
         "⚠ 数据降级: Chiron\n" + _report_text(), encoding="utf-8")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any("降级留痕不一致" in m for m in rep.problems)
 
@@ -252,7 +252,7 @@ def test_degraded_marker_without_provenance_fails(tmp_path):
 def test_csv_header_mismatch_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
     (d / "流年相位.csv").write_text("时间,星,相位\nx,y,z\n", encoding="utf-8-sig")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any("表头不对" in m for m in rep.problems)
 
@@ -262,7 +262,7 @@ def test_non_exact_orb_event_fails(tmp_path):
     (d / "流年相位.csv").write_text(
         ",".join(EVENT_COLUMNS) + "\n2026-01-02 10:19,2026,1,土星,三合,太阳,0.42\n",
         encoding="utf-8-sig")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any("精准成相" in m for m in rep.problems)
 
@@ -272,7 +272,7 @@ def test_event_year_out_of_range_fails(tmp_path):
     (d / "流年相位.csv").write_text(
         ",".join(EVENT_COLUMNS) + "\n2030-01-02 10:19,2030,1,土星,三合,太阳,0.01\n",
         encoding="utf-8-sig")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any("年份不在" in m for m in rep.problems)
 
@@ -288,10 +288,10 @@ def test_chart_dir_valid_and_truncated_report_fails(tmp_path):
     (d / "张_report.txt").write_text(
         "\n".join(["x"] * 20 + _classical_chart_sections()), encoding="utf-8")
     _layered(d, kind="chart")
-    assert product_check.check_case_dir(d).ok
+    assert product_check.check_products(d).ok
 
     (d / "张_report.txt").write_text("x\n", encoding="utf-8")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok and any("截断" in m for m in rep.problems)
 
 
@@ -310,7 +310,7 @@ def _synastry_dir(root: Path, *, with_layers: bool = True) -> Path:
 
 def test_synastry_dir_with_layers_passes(tmp_path):
     """合盘也要有分层交付（v1.3.0 终审 🟠4）：四轴不留方向、分层齐备 → 通过。"""
-    rep = product_check.check_case_dir(_synastry_dir(tmp_path))
+    rep = product_check.check_products(_synastry_dir(tmp_path))
     assert rep.ok, rep.problems
 
 
@@ -321,7 +321,7 @@ def test_gate_rejects_toc_row_removed(tmp_path):
     lines = [l for l in toc.read_text(encoding="utf-8").splitlines()
              if not (l.startswith("|") and "07-独立校验.md" in l)]
     toc.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any("没有登记" in m for m in rep.problems), rep.problems
 
@@ -332,14 +332,14 @@ def test_gate_rejects_block_key_moved_into_body(tmp_path):
     f = d / "05-应期节点.md"
     text = f.read_text(encoding="utf-8").replace("- 门禁自检：", "- 门禁自检说明：")
     f.write_text(text + "\n门禁自检：（挪到正文里）\n", encoding="utf-8")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any("块内缺键" in m for m in rep.problems), rep.problems
 
 
 def test_gate_warns_on_unfilled_agent_step(tmp_path):
     """`06-断语与解读.md` 还是空骨架时只给**警告**（脚本不能替 agent 摘 references 关键句）。"""
-    rep = product_check.check_case_dir(make_forecast_dir(tmp_path))
+    rep = product_check.check_products(make_forecast_dir(tmp_path))
     assert rep.ok, rep.problems
     assert any("空骨架" in w for w in rep.warnings), rep.warnings
 
@@ -351,7 +351,7 @@ def test_gate_rejects_kind_mismatch(tmp_path):
     data["kind"] = "chart"
     (d / "chart-data.json").write_text(json.dumps(data, ensure_ascii=False),
                                        encoding="utf-8")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok and any("kind" in m for m in rep.problems), rep.problems
 
 
@@ -359,14 +359,14 @@ def test_synastry_axis_movement_must_be_na(tmp_path):
     d = _synastry_dir(tmp_path)
     (d / "合盘_跨盘相位.csv").write_text(
         "p1,相位,p2,误差,角度,运动\n上升,合,太阳,0.03,0,出相\n", encoding="utf-8-sig")
-    rep = product_check.check_case_dir(d)
+    rep = product_check.check_products(d)
     assert not rep.ok
     assert any(contexts.MOVEMENT_NA in m for m in rep.problems)
 
 
 def test_unknown_dir_fails(tmp_path):
     (tmp_path / "nothing.txt").write_text("x", encoding="utf-8")
-    rep = product_check.check_case_dir(tmp_path)
+    rep = product_check.check_products(tmp_path)
     assert not rep.ok and "认不出" in rep.problems[0]
 
 
@@ -390,39 +390,34 @@ def test_cli_exit_codes(tmp_path):
     assert r.returncode == 3
 
 
-# ─────────────────────────── 接线：闸门必须在改名之前跑
+# ─────────────────────────── 接线：闸门必须真接上，且脚本不许自己建文件夹
 
-def test_gate_is_wired_before_rename_in_all_scripts():
-    """源级守卫：三个排盘脚本都必须「先查产物、后改名」。
+def test_gate_is_wired_in_all_scripts():
+    """源级守卫：三个排盘脚本都必须接产物闸门、不通过就 FAIL，且**不许**自己建文件夹。
 
-    顺序反了就等于没闸门——半成品已经拿到终名，事后检查也救不回「名字已经交付出去」。
+    v1.3.1 起「任务目录协议」（`case_dir.create_temp_case/finalize_case`）整体删除：
+    脚本自己往桌面建文件夹正是用户明确不要的行为（测试跑一次会在桌面留一堆同名目录）。
     """
     root = Path(__file__).resolve().parent.parent
     for name in ("forecast.py", "chart.py", "synastry.py"):
         src = (root / "scripts" / name).read_text(encoding="utf-8")
-        i_check = src.find("product_check.check_case_dir(")
-        i_rename = src.find("case_dir.finalize_case(")
-        assert i_check != -1, f"{name} 没接产物闸门"
-        assert i_rename != -1, f"{name} 没有改名步骤"
-        assert i_check < i_rename, f"{name} 先改名后检查——闸门失效"
+        assert "product_check.check_products(" in src, f"{name} 没接产物闸门"
         assert "exitcodes.FAIL" in src, f"{name} 产物不通过时应以 FAIL 退出"
+        for dead in ("case_dir", "create_temp_case", "finalize_case"):
+            assert dead not in src, f"{name} 还留着已删除的任务目录协议: {dead}"
+        assert 'ap.add_argument("--outdir", required=True' in src, f"{name} 的 --outdir 必须必填"
 
 
-@pytest.mark.slow
-def test_forecast_auto_case_runs_gate_then_renames(tmp_path):
-    """自动任务目录模式端到端：临时名 → 产物 → 闸门 → 终名。"""
+def test_scripts_refuse_to_run_without_outdir(tmp_path):
+    """不给 `--outdir` → INPUT(3)，**且不许在桌面留下任何新目录**（用户明确要求）。"""
     from conftest import CHART_CMDS
-    from lib import case_dir
 
-    cases = tmp_path / "cases"
-    r = run(["scripts/forecast.py"] + CHART_CMDS["张"]
-            + ["--start-year", "2026", "--end-year", "2026"],
-            env={case_dir.CASES_ENV: str(cases)})
-    assert r.returncode == 0, r.stderr[-3000:]
-    dirs = [d for d in cases.iterdir() if d.is_dir()]
-    assert len(dirs) == 1, [d.name for d in dirs]
-    fin = dirs[0]
-    assert not case_dir.is_temp_case(fin), f"跑完还叫临时名: {fin.name}"
-    assert fin.name.endswith("-张-流年2026-2026"), fin.name
-    assert (fin / "完整报告.txt").is_file()
-    assert "✅ 通过" in r.stdout or "已改名" in r.stdout
+    desktop = Path.home() / "Desktop"
+    before = {p.name for p in desktop.iterdir()} if desktop.is_dir() else set()
+
+    r = run(["scripts/chart.py"] + CHART_CMDS["本人"])
+    assert r.returncode == 3, (r.returncode, r.stderr[-500:])
+
+    after = {p.name for p in desktop.iterdir()} if desktop.is_dir() else set()
+    assert after == before, f"不给 --outdir 居然在桌面建了东西: {after - before}"
+    assert "参数错误" in (r.stderr or "") + (r.stdout or "")

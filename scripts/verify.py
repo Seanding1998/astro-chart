@@ -3,8 +3,8 @@
 
 用法:
   python scripts/verify.py 叶_params.json [更多...]
-  python scripts/verify.py --all "<任务文件夹>"
-  python scripts/verify.py --all "<任务文件夹>" --json
+  python scripts/verify.py --all "<产物目录>"
+  python scripts/verify.py --all "<产物目录>" --json
 
 ⚠ 不要拿它去验 `tests/baseline/` 里的 fixture：那是「凯龙换 se1 之前」的产物，
    凯龙偏差约 −0.81′ 会判 FAIL（预期行为）。verify.py 用于验**新排出来的盘**。

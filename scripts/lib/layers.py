@@ -123,6 +123,14 @@ NOT_IMPLEMENTED_ENGINE = (
 
 OUTPUT_BLOCK_KEYS = ("本步：", "数据来源：", "已加载 references：", "门禁自检：")
 
+#: 时区来源的人话（写进附论口径表；`lib/cities.py` 的 `Resolution.source` 取值）
+TZ_SOURCE_CN = {
+    "explicit": "你显式给的 `--lat/--lng/--tz`",
+    "city_table": "按城市查表（GeoNames）",
+    "mixed": "显式与查表混合",
+    "assumed_beijing": "⚠ **假定北京时间（UTC+8）**——不是出生地实际时区",
+}
+
 #: 各任务类型实际会写出的分步（**单一权威**：`lib/product_check.py` 从这里导入，
 #: 报告渲染与产物闸门都按同一份清单判定，避免两处漂移）
 LAYERED_STEPS_FORECAST = STEP_ORDER                       # 01..07 全有
@@ -268,11 +276,15 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
 
 
 def appendix_md(*, params: dict, kind: str, version: str,
-                degraded: dict | None = None) -> str:
+                degraded: dict | None = None,
+                loc_notes: list[str] | None = None,
+                tz_source: str | None = None) -> str:
     """`附论-精度与不确定性.md`：口径表 + 未验证边界 + 未接入清单。
 
     `degraded` 非空时，凯龙数据源一行必须写**实际**来源（Keplerian 近似 + 受影响点位），
     否则就会出现「本次并未用 se1，附论却断言 se1」的自相矛盾（v1.3.0 终审 🟠2）。
+    `loc_notes` / `tz_source` 记录**出生地是怎么定的**（显式？查表？假定北京时间？）与
+    地方时差提示——这是 v1.4.0 起城市查表带来的可追溯性。
     """
     birth = params.get("birth", {})
     config = params.get("config", {})
@@ -293,6 +305,10 @@ def appendix_md(*, params: dict, kind: str, version: str,
          f"| 出生时间 | {birth.get('local_datetime', '—')}（{birth.get('timezone', '—')}） |",
          f"| 出生地 | {birth.get('city') or '—'}（纬 {birth.get('latitude')}，经 {birth.get('longitude')}） |",
          chiron_row,
+         f"| 时区 | {birth.get('timezone', '—')}"
+         + (f"（来源：{TZ_SOURCE_CN.get(tz_source, tz_source)}）" if tz_source else "")
+         + " |",
+         *(f"| 地方时差 | {n} |" for n in (loc_notes or [])),
          f"| 主星限 / 月限 | **整宫推进**；月限生日为起点、年 ÷ 12 等分（劫夺盘会披露与引擎宫头口径的差异） |",
          f"| 三分性 / 界 | **Dorothean 三分性**（日/夜/参与）＋**埃及界**（引擎只有这套；托勒密界属流派差异，未采用） |",
          f"| 法达 | **阿布·马谢尔版**（交点排在七星之后 = 70–75 岁，一轮 75 年；交点段不分子周期） |",

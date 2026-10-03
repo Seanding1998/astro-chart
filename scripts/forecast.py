@@ -27,7 +27,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402  (见下方 quiet/分块)
 from lib import report as report_mod  # noqa: E402
 from lib.engine import house_of as lib_house_of  # noqa: E402
-from lib import case_dir  # noqa: E402  —— ⑦ 任务目录协议
 from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门
 from lib import inputs  # noqa: E402  —— 参数校验（输入错误一律 INPUT=3）
 from lib import render_classical  # noqa: E402  —— v1.2.0 古典技法段（宫主星/接纳互容/应期/模板）
@@ -440,16 +439,21 @@ def main() -> None:
     ap.add_argument("--name", default="命盘")
     ap.add_argument("--date", required=True, help="出生日期 YYYY-MM-DD")
     ap.add_argument("--time", required=True, help="出地当地钟表时间 HH:MM")
-    ap.add_argument("--lat", type=float, required=True, help="纬度，北纬为正")
-    ap.add_argument("--lng", type=float, required=True, help="经度，东经为正")
-    ap.add_argument("--tz", required=True, help="IANA 时区，如 Asia/Shanghai")
-    ap.add_argument("--city", default=None, help="出生城市（仅标注用）")
+    ap.add_argument("--lat", type=float, default=None,
+                    help="纬度，北纬为正（可与 --city 二选一）")
+    ap.add_argument("--lng", type=float, default=None,
+                    help="经度，东经为正（可与 --city 二选一）")
+    ap.add_argument("--tz", default=None, help="IANA 时区；不给则用 --city 查表")
+    ap.add_argument("--city", default=None, help="出生城市（查表拿经纬度与时区）")
     ap.add_argument("--nation", default=None, help="国家代码（仅标注用）")
+    ap.add_argument("--assume-beijing-time", action="store_true",
+                    help="用户确认按北京时间（UTC+8）处理时用；会在产物里留痕并提示经度差")
     ap.add_argument("--gender", default="", help="男/女，仅写入报告抬头")
     ap.add_argument("--house-system", default="P", help="P=Placidus（默认）")
     ap.add_argument("--start-year", type=int, required=True, help="流年起始年")
     ap.add_argument("--end-year", type=int, required=True, help="流年结束年")
-    ap.add_argument("--outdir", default=None, help="输出目录")
+    ap.add_argument("--outdir", required=True,
+                    help="产物目录（必填；脚本不自己建桌面文件夹）")
     ap.add_argument("--verbose", action="store_true",
                     help="恢复星历库的降级警告（排查凯龙数据源时用）")
     ap.add_argument("--allow-degraded", action="store_true",
@@ -461,6 +465,17 @@ def main() -> None:
     h, mi = inputs.time_tuple(args.time)
     hs = inputs.house_system(args.house_system)   # 非法 id → INPUT(3)，不抛裸 traceback
 
+    # 出生地：显式经纬度优先；否则查城市表；查不到就把「该反问用户什么」原样交出去
+    from lib import cities
+    try:
+        loc = cities.resolve(city=args.city, lat=args.lat, lng=args.lng, tz=args.tz,
+                             assume_beijing=args.assume_beijing_time)
+    except cities.NeedInput as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(exitcodes.INPUT)
+    for note in loc.notes:
+        print(f"地点：{note}")
+
     eph_mod.quiet(args.verbose)
     # 首检闸门：未过则 exit 2（除非 --allow-degraded）
     import preflight
@@ -468,7 +483,7 @@ def main() -> None:
 
     NATAL = AstrologicalSubjectFactory.from_birth_data(
         name=args.name, year=y, month=mo, day=d, hour=h, minute=mi,
-        lng=args.lng, lat=args.lat, tz_str=args.tz,
+        lng=loc.lng, lat=loc.lat, tz_str=loc.tz,
         city=args.city, nation=args.nation,
         online=False,
         houses_system_identifier=hs,
@@ -477,15 +492,9 @@ def main() -> None:
     degraded = gate_degraded or eph_mod.apply_chiron(NATAL)
     NATAL_CUSPS = [getattr(NATAL, k).abs_pos for k in CUSP_KEYS]
 
-    # ⑦ 任务目录协议：不给 --outdir 就**先在桌面建临时文件夹**，本次全部产物
-    #    写进去；报告与图都落盘之后（本函数末尾）才把文件夹改成终名。
-    auto_case = not args.outdir
-    if auto_case:
-        outdir = case_dir.create_temp_case(label=args.name)
-        print(f"任务文件夹（临时名，跑完自动改名）: {outdir}")
-    else:
-        outdir = Path(args.outdir)
-        outdir.mkdir(parents=True, exist_ok=True)
+    # 产物目录**必须显式给**：脚本自己不往桌面写任何东西（桌面只放用户要的新盘产物）。
+    outdir = Path(args.outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
 
     print(f"流年范围 {args.start_year}-{args.end_year}（约 20 秒）...")
     events = compute_transits(args.start_year, args.end_year)
@@ -496,7 +505,7 @@ def main() -> None:
     print(f"  {sum(len(v) for v in ecl.values())} 次")
 
     birth_info = {"date": args.date, "time": args.time,
-                  "lat": args.lat, "lng": args.lng,
+                  "lat": loc.lat, "lng": loc.lng,
                   "city": args.city, "nation": args.nation}
     label = args.gender or ""
 
@@ -565,8 +574,9 @@ def main() -> None:
         ver_res = selfcheck_mod.verify_one(tmp_params)
 
     cmd = (f'venv/Scripts/python.exe scripts/forecast.py --name {args.name} '
-           f'--date {args.date} --time {args.time} --lat {args.lat} --lng {args.lng} '
-           f'--tz {args.tz} --start-year {args.start_year} --end-year {args.end_year}')
+           f'--date {args.date} --time {args.time} --lat {loc.lat} --lng {loc.lng} '
+           f'--tz {loc.tz} --start-year {args.start_year} --end-year {args.end_year}'
+           + (' --assume-beijing-time' if args.assume_beijing_time else ''))
     layers_mod.write_layered(
         outdir, kind="forecast", version=skill_version(), command=cmd,
         steps={
@@ -625,6 +635,8 @@ def main() -> None:
                 "selfcheck": ["自检项与阈值见 `docs/maintenance.md` 与 `references/04`"]},
         },
         data={"birth": birth_info, "config": fc_params.get("config"),
+              "location": {"source": loc.source, "lat": loc.lat, "lng": loc.lng,
+                           "tz": loc.tz, "notes": loc.notes},
               "params": fc_params,
               "range": {"start_year": args.start_year, "end_year": args.end_year,
                         "events": len(events)},
@@ -633,10 +645,13 @@ def main() -> None:
               "validation": {"verify": ver_res}},
         title=f"星盘报告 · {args.name}",
         subtitle=f"本命 + 流年 {args.start_year}–{args.end_year} + 次限"
-                 f"（{args.date} {args.time}，{args.tz}）· astro-chart v{skill_version()}",
+                 f"（{args.date} {args.time}，{loc.tz}）· astro-chart v{skill_version()}",
         appendix=layers_mod.appendix_md(params=fc_params, kind="forecast",
                                         version=skill_version(),
-                                        degraded=degraded),
+                                        degraded=degraded,
+                                        tz_source=loc.source,
+                                        loc_notes=[n for n in loc.notes
+                                                   if n.startswith("出生地经度")]),
         degraded=degraded,
         paths=(tmp_params.name,))
 
@@ -648,20 +663,13 @@ def main() -> None:
         print(f"  星盘图生成失败（不影响报告）: {exc}")
 
     # ⑧ 产物完整性闸门（对应 liuyao 的 --validate）：报告与产物都写完了才查。
-    #    不通过就**不改名**——任务会停在临时名上，一眼看出这次没交付。
-    chk = product_check.check_case_dir(outdir)
+    #    不通过就以退出码 1 结束（不交付）。
+    chk = product_check.check_products(outdir)
     if not chk.ok:
         print("\n" + product_check.render(chk))
-        print("\n产物检查未通过：**不交付**。"
-              + ("任务文件夹保持临时名。" if auto_case else "请修完再重跑。"))
+        print("\n产物检查未通过：**不交付**（修完再重跑）。")
         sys.exit(exitcodes.FAIL)
     print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
-
-    if auto_case:
-        # 最后一步：信息齐了、报告也生成完了，才改文件夹名
-        outdir = case_dir.finalize_case(
-            outdir, args.name, f"流年{args.start_year}-{args.end_year}")
-        print(f"任务文件夹已改名: {outdir.name}")
 
     print(f"\n产出 → {outdir.resolve()}")
     print("  完整报告.txt / 流年相位.csv / 流年相位.json / "

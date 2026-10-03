@@ -34,7 +34,6 @@ SCRIPTS = Path(__file__).resolve().parent
 SKILL_ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 
-from lib import case_dir                        # noqa: E402
 from lib.version import skill_version           # noqa: E402
 
 PY = sys.executable
@@ -129,19 +128,31 @@ def boundary_checks() -> list[dict]:
     add(f"测试收集数 ≥ {MIN_TESTS}（防删测试绕过闸门）",
         n >= MIN_TESTS, f"实际收集 {n} 条")
 
-    # (3) 任务目录协议冒烟（临时名 → 产物 → 终名）
+    # (3) 产物目录必填冒烟（脚本绝不自己往桌面建文件夹）
     try:
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            t = case_dir.create_temp_case(base=root, label="冒烟")
-            (t / "报告.txt").write_text("x", encoding="utf-8")
-            f = case_dir.finalize_case(t, "冒烟", "自检", base=root)
-            ok = (not t.exists() and f.is_dir()
-                  and (f / "报告.txt").is_file()
-                  and not case_dir.is_temp_case(f))
-            add("任务目录协议冒烟（临时名 → 产物 → 终名）", ok, f"{t.name} → {f.name}")
+            r = subprocess.run(
+                [sys.executable, "scripts/chart.py", "--name", "冒烟",
+                 "--date", "2000-04-22", "--time", "12:00",
+                 "--lat", "30", "--lng", "120", "--tz", "Asia/Shanghai"],
+                cwd=SKILL_ROOT, capture_output=True, text=True,
+                encoding="utf-8", errors="replace")
+            ok = r.returncode == 3 and "outdir" in (r.stderr or "")
+            add("产物目录必填（不给 --outdir → INPUT 3，不建任何文件夹）", ok,
+                f"exit={r.returncode}")
+            # 反过来：给了 --outdir，必须在**指定目录**里落产物，别处不落
+            out = Path(td) / "ok"
+            r2 = subprocess.run(
+                [sys.executable, "scripts/chart.py", "--name", "冒烟",
+                 "--date", "2000-04-22", "--time", "12:00",
+                 "--lat", "30", "--lng", "120", "--tz", "Asia/Shanghai",
+                 "--outdir", str(out)],
+                cwd=SKILL_ROOT, capture_output=True, text=True,
+                encoding="utf-8", errors="replace")
+            add("显式 --outdir 产物落进指定目录", r2.returncode == 0 and (out / "冒烟_report.txt").is_file(),
+                f"exit={r2.returncode}")
     except Exception as exc:                     # noqa: BLE001
-        add("任务目录协议冒烟（临时名 → 产物 → 终名）", False, f"异常: {exc}")
+        add("产物目录必填冒烟", False, f"异常: {exc}")
 
     return results
 

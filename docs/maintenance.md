@@ -29,18 +29,19 @@ astro-chart/
     forecast.py       本命 + 流年 + 次限（主力脚本）
     synastry.py       合盘（跨盘相位 + 叠宫）
     verify.py         五项数据自检（宫位/四柱/时区/两引擎偏差/降级）
-    product_check.py  产物完整性闸门（也接成了改名门禁）
-    case.py           任务目录：新建临时夹 / 改名 / 列目录
+    product_check.py  产物完整性闸门（交付前跑；不通过 exit 1）
     release_check.py  发布闸门：一致性 → 首检 → 快测 → 慢测 → 边界断言
-    check_release_consistency.py   文档数字 ↔ 代码常量（76 项）
+    check_release_consistency.py   文档数字 ↔ 代码常量（107 项）
     lib/              库层（不放 CLI 参数解析）
       layers.py       分层交付：分步 md 模板 + 00-目录 + chart-data.json + report.html（v1.3.0）
       dignity.py      古典技法：宫主星/尊贵/偶然状态/五档接纳与互容（v1.2.0）
       timing.py       应期技法：主星限（含月限）/法达/太阳弧/ZR/主限（v1.2.0）
+      cities.py       城市 → 经纬度/时区 查表 + 反问文案 + 时差提示（v1.4.0）
+      city_data.tsv   城市表数据（**生成物，别手改**；来源 GeoNames，CC BY 4.0）
       render_classical.py  古典技法段的报告渲染（v1.2.0）
   references/         解读用领域知识 01–06（第 5 层路由表按节加载）
   docs/               本文件 + api-notes.md（引擎 API 的坑）+ troubleshooting.md（安装/运行报错）
-  tests/              141 条（112 快 / 29 慢）；baseline*/ 是逐字节基线
+  tests/              212 条（184 快 / 28 慢）；baseline/ 是逐字节基线，frozen/ 是旧版快照
 ```
 
 ## 3. 改了 X 必须同步 Y（矩阵）
@@ -55,10 +56,11 @@ astro-chart/
 | `references/` 领域知识文件的增删改名 | `SKILL.md` 第 5 层的加载路由表 | `check_release_consistency.py` |
 | `scripts/` 的 CLI 参数或产出文件名 | `SKILL.md` 第 3 层命令段、`README.md` 产出表、`tests/_capture_baseline.py` | `release_check.py` |
 | 首检步骤 / 依赖清单 | `scripts/setup.py`、`requirements.txt`、`docs/troubleshooting.md`、`README.md` 第 1–2 节 | 冷装重跑一遍（§6） |
-| 任务目录命名规则 | `lib/case_dir.py` 常量、`SKILL.md` 第 2 层示例、`tests/test_case_dir.py` | `check_release_consistency.py` + 单测 |
+| 产物目录约定（`--outdir` 必填、脚本不自己建文件夹） | 三个入口脚本的参数定义、`SKILL.md` 第 2 层、`README.md` 用法段 | `check_release_consistency.py` + 单测 |
 | 流年 CSV 的列 | `lib/forecast_consts.py`（唯一权威）、`SKILL.md` 口径总表、`README.md` 产出表 | `check_release_consistency.py` + `test_product_check.py` |
 | 产物闸门判据（该查什么） | `lib/product_check.py`、`scripts/product_check.py`、`SKILL.md` 第 7 层表格 | `test_product_check.py`（正例必须仍通过） |
 | **分层交付的分步清单 / 文件名 / 【本节·输出】四键** | `lib/layers.py`（**单一权威**：`STEP_TITLES` / `LAYERED_STEPS_*` / `LAYERED_BLOCK_KEYS` / `DATA_SCHEMA`）、`lib/product_check.py`（导入上述常量，不另写一份）、`README.md` 产出表、`SKILL.md` 第 7 层 | `tests/test_layers.py` + `release_check.py`（产物闸门） |
+| **城市表数据（`lib/city_data.tsv`）** | 由 `scripts/build_city_data.py` 重新生成（**唯一合法改法**）；来源 GeoNames（CC BY 4.0），署名同步 `SKILL.md` 第 3 层与本文 | `tests/test_cities.py` |
 | `docs/` 里的文件改名 | `SKILL.md` 参考文档段、`scripts/setup.py` 的提示语、`check_release_consistency.py` 的读取路径 | `check_release_consistency.py` |
 | **有意的输出变化**（凯龙之外的） | 先在 `CHANGELOG` 写明「为什么可以变」，再重录 `tests/baseline/` | 人工复核 diff 后再提交 |
 
@@ -142,6 +144,24 @@ venv\Scripts\python.exe scripts\preflight.py
 - [ ] 若有**有意**的输出变化：CHANGELOG 里写了原因，并重录了 `tests/baseline/`
 - [ ] 改了依赖/星历：冷装跑过一遍（§6）
 - [ ] `git tag vX.Y.Z`，`git status` 无输出
+
+### 城市表怎么更新（v1.4.0）
+
+```powershell
+# 1) 取 GeoNames 公开导出（约 34 MB；走本机代理）
+curl -x http://127.0.0.1:7897 -O https://download.geonames.org/export/dump/cities15000.zip
+curl -x http://127.0.0.1:7897 -O https://download.geonames.org/export/dump/CN.zip
+# 2) 解压出 cities15000.txt 与 CN.txt，再重新生成（**确定性**：同输入两次结果逐字节相同）
+venv\Scripts\python.exe scripts\build_city_data.py `
+  --cities15000 cities15000.txt --cn CN.txt --out scripts/lib/city_data.tsv
+```
+
+- **署名义务**：GeoNames 是 **CC BY 4.0**——再发布或展示本 skill 时必须保留
+  `SKILL.md` 第 3 层与本文里的「数据来源 GeoNames」字样（`city_data.tsv` 头部也写着）。
+- 筛选规则写在 `build_city_data.py` 顶部（中国取各级行政中心 + 人口阈值，境外取首都/大城市）；
+  **改规则要同步 CHANGELOG 并重新生成**。`tests/test_cities.py` 守住「行数 ≥ 3000」与几个
+  常见城市的坐标/时区。
+- 港澳台在 GeoNames 里是独立 dump（不在 `CN.txt`），脚本从 `cities15000.txt` 取——别删这条分支。
 
 ### 基线怎么重录（谨慎）
 

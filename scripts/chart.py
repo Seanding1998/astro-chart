@@ -22,7 +22,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402
-from lib import case_dir  # noqa: E402  —— ⑦ 任务目录协议
 from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门
 from lib import inputs  # noqa: E402  —— 参数校验（输入错误一律 INPUT=3）
 from lib import render_classical  # noqa: E402  —— v1.2.0 古典技法段（宫主星/接纳互容/模板索引）
@@ -155,14 +154,16 @@ def main() -> None:
     ap.add_argument("--name", default="命盘")
     ap.add_argument("--date", required=True, help="YYYY-MM-DD")
     ap.add_argument("--time", required=True, help="当地钟表时间 HH:MM")
-    ap.add_argument("--lat", type=float, required=True)
-    ap.add_argument("--lng", type=float, required=True)
-    ap.add_argument("--tz", required=True, help="IANA 时区")
-    ap.add_argument("--city", default=None, help="仅标注用")
+    ap.add_argument("--lat", type=float, default=None, help="纬度（可与 --city 二选一）")
+    ap.add_argument("--lng", type=float, default=None, help="经度（可与 --city 二选一）")
+    ap.add_argument("--tz", default=None, help="IANA 时区；不给则用 --city 查表")
+    ap.add_argument("--city", default=None, help="出生城市（查表拿经纬度与时区）")
     ap.add_argument("--nation", default=None, help="仅标注用")
+    ap.add_argument("--assume-beijing-time", action="store_true",
+                    help="用户确认按北京时间（UTC+8）处理时用；会在产物里留痕并提示经度差")
     ap.add_argument("--house-system", default="P", help="P=Placidus")
-    ap.add_argument("--outdir", default=None,
-                    help="不给我就在桌面建任务文件夹（临时名→跑完改终名）")
+    ap.add_argument("--outdir", required=True,
+                    help="产物目录（必填；脚本不自己建桌面文件夹）")
     ap.add_argument("--verbose", action="store_true",
                     help="恢复星历库的降级警告")
     ap.add_argument("--allow-degraded", action="store_true",
@@ -183,6 +184,17 @@ def main() -> None:
     h, mi = inputs.time_tuple(args.time)
     hs = inputs.house_system(args.house_system)   # 非法 id → INPUT(3)，不抛裸 traceback
 
+    # 出生地：显式经纬度优先；否则查城市表；查不到就把「该反问用户什么」原样交出去
+    from lib import cities
+    try:
+        loc = cities.resolve(city=args.city, lat=args.lat, lng=args.lng, tz=args.tz,
+                             assume_beijing=args.assume_beijing_time)
+    except cities.NeedInput as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(exitcodes.INPUT)
+    for note in loc.notes:
+        print(f"地点：{note}")
+
     eph_mod.quiet(args.verbose)
     # 首检闸门：未过则 exit 2（除非 --allow-degraded）
     import preflight
@@ -190,7 +202,7 @@ def main() -> None:
 
     subject = AstrologicalSubjectFactory.from_birth_data(
         name=args.name, year=y, month=mo, day=d, hour=h, minute=mi,
-        lng=args.lng, lat=args.lat, tz_str=args.tz,
+        lng=loc.lng, lat=loc.lat, tz_str=loc.tz,
         city=args.city, nation=args.nation,
         online=False,
         houses_system_identifier=hs,
@@ -213,13 +225,9 @@ def main() -> None:
         key=lambda x: x["orb"],
     )
 
-    auto_case = not args.outdir
-    if auto_case:
-        outdir = case_dir.create_temp_case(label=args.name)
-        print(f"任务文件夹（临时名，跑完自动改名）: {outdir}")
-    else:
-        outdir = Path(args.outdir)
-        outdir.mkdir(parents=True, exist_ok=True)
+    # 产物目录**必须显式给**：不再自动往桌面建「任务文件夹」（用户明确不要这种东西）。
+    outdir = Path(args.outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
     stem = args.name.replace(" ", "_")
 
     wrapped: dict = {"params": params, "aspects": aspects}
@@ -256,7 +264,7 @@ def main() -> None:
         from lib import sensitivity
         res = sensitivity.scan(
             name=args.name, date=args.date, time=args.time,
-            lat=args.lat, lng=args.lng, tz=args.tz,
+            lat=loc.lat, lng=loc.lng, tz=loc.tz,
             minutes=args.time_sensitive, step=args.step,
             city=args.city, nation=args.nation,
             house_system=hs)
@@ -289,8 +297,8 @@ def main() -> None:
 
     ver_res = selfcheck_mod.verify_one(outdir / f"{stem}_params.json")
     cmd = (f'venv/Scripts/python.exe scripts/chart.py --name {args.name} '
-           f'--date {args.date} --time {args.time} --lat {args.lat} --lng {args.lng} '
-           f'--tz {args.tz} --house-system {args.house_system}'
+           f'--date {args.date} --time {args.time} --lat {loc.lat} --lng {loc.lng} '
+           f'--tz {loc.tz} --house-system {args.house_system}' + (' --assume-beijing-time' if args.assume_beijing_time else '')
            + (f' --time-sensitive {args.time_sensitive} --step {args.step}'
               if args.time_sensitive is not None else ''))
     layers_mod.write_layered(
@@ -334,35 +342,32 @@ def main() -> None:
                 "selfcheck": ["自检项与阈值见 `docs/maintenance.md` 与 `references/04`"]},
         },
         data={"birth": params.get("birth"), "config": params.get("config"),
+              "location": {"source": loc.source, "lat": loc.lat, "lng": loc.lng,
+                           "tz": loc.tz, "notes": loc.notes},
               "params": params, "aspects": aspects,
               "classical": dignity_mod.summary(subject),
               "validation": {"verify": ver_res}},
         title=f"星盘报告 · {args.name}",
-        subtitle=f"本命盘（{args.date} {args.time}，{args.tz}）· astro-chart v{skill_version()}",
+        subtitle=f"本命盘（{args.date} {args.time}，{loc.tz}）· astro-chart v{skill_version()}",
         absent={"02": "只排本命盘，未生成流年天象（用 `scripts/forecast.py` 可生成）",
                 "03": "同上：本任务未包含次限",
                 "05": "同上：应期节点需要年份范围（用 `scripts/forecast.py`）"},
         appendix=layers_mod.appendix_md(params=params, kind="chart",
                                         version=skill_version(),
-                                        degraded=degraded),
+                                        degraded=degraded,
+                                        tz_source=loc.source,
+                                        loc_notes=[n for n in loc.notes
+                                                   if n.startswith("出生地经度")]),
         degraded=degraded,
         paths=(outdir / f"{stem}_params.json",))
 
-    # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就不改名（停在临时名上）
-    chk = product_check.check_case_dir(outdir)
+    # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就以退出码 1 结束（不交付）
+    chk = product_check.check_products(outdir)
     if not chk.ok:
         print("\n" + product_check.render(chk))
-        print("\n产物检查未通过：**不交付**。"
-              + ("任务文件夹保持临时名。" if auto_case else "请修完再重跑。"))
+        print("\n产物检查未通过：**不交付**（修完再重跑）。")
         sys.exit(exitcodes.FAIL)
     print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
-
-    if auto_case:
-        purpose = "本命盘"
-        if args.time_sensitive is not None:
-            purpose += f"+敏感性±{args.time_sensitive}分"
-        outdir = case_dir.finalize_case(outdir, args.name, purpose)
-        print(f"任务文件夹已改名: {outdir.name}")
 
     print(f"\n产出目录: {outdir.resolve()}")
 
