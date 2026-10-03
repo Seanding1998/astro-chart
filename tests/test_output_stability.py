@@ -17,9 +17,15 @@ from pathlib import Path
 
 import pytest
 
-from conftest import CHART_CMDS, SKILL_ROOT, diff_lines, run, strip_chiron_lines
+from conftest import (CHART_CMDS, SKILL_ROOT, count_chiron_lines, diff_lines,
+                      run, strip_chiron_lines)
 
 BASE = SKILL_ROOT / "tests" / "baseline"
+
+# 基线与当前代码下「含凯龙的行」数量（实测）。容差 ±5：凯龙事件时刻挪动可能让某个月
+# 多一条/少一条，但不该出现数量级变化。
+CHIRON_LINES = {"本人": 80, "叶": 60, "张": 97}
+CHART_CHIRON_LINES = {"本人": 4, "叶": 3, "张": 5}
 
 
 def _chart(name: str, outdir: Path) -> dict:
@@ -130,3 +136,48 @@ def test_forecast_report_unchanged_outside_chiron(name, tmp_path):
         encoding="utf-8")
     d = diff_lines(strip_chiron_lines(want), strip_chiron_lines(got))
     assert not d, "非凯龙行发生了变化：\n" + "\n".join(d[:30])
+
+
+# ─────────────────── 豁免清单本身要有界（不许靠整行剔除藏回归） ───────────────────
+
+def test_count_lines_are_not_exempt():
+    """「本月另有 N 条日月水金细碎相位」与凯龙无关，不许被顺手剔除。
+
+    实测：那 108 行在三盘上逐字一致，却因为一个想当然的理由被排除在中立性保护之外。
+    """
+    text = "（本月另有 29 条日月水金细碎相位，见 CSV）\n  凯龙 合 太阳 误差 0.10°\n"
+    kept = strip_chiron_lines(text)
+    assert any("本月另有" in line for line in kept), "计数行又被顺手豁免了"
+    assert all("凯龙" not in line for line in kept)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["本人", "叶", "张"])
+def test_chiron_exemption_is_bounded(name, tmp_path):
+    """凯龙行是豁免项，但豁免必须**有界**：行数不许自由漂移。
+
+    以前所有含凯龙的行被无条件剔除，于是「凯龙事件暴增/时间错乱/重复输出」这类回归
+    在那两条中立性用例里完全看不见。这里给出上界。
+    """
+    out = tmp_path / name
+    assert _forecast(name, 2026, 2028, out).returncode == 0
+    got = (out / "完整报告.txt").read_text(encoding="utf-8")
+    want = (BASE / "forecast" / f"{name}_2026_2028" / "完整报告.txt").read_text(
+        encoding="utf-8")
+
+    wc = count_chiron_lines(want)
+    assert wc == CHIRON_LINES[name], f"基线里的凯龙行数变了：{wc} != {CHIRON_LINES[name]}"
+    gc = count_chiron_lines(got)
+    assert abs(gc - wc) <= 5, f"{name}: 凯龙行数 {gc} 与基线 {wc} 差得太远（>5）"
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["本人", "叶", "张"])
+def test_chart_chiron_exemption_is_bounded(name, tmp_path):
+    out = tmp_path / name
+    assert _chart(name, out).returncode == 0
+    got = (out / f"{name}_report.txt").read_text(encoding="utf-8")
+    want = (BASE / "charts" / name / f"{name}_report.txt").read_text(encoding="utf-8")
+    wc = count_chiron_lines(want)
+    assert wc == CHART_CHIRON_LINES[name], f"基线凯龙行数变了：{wc}"
+    assert abs(count_chiron_lines(got) - wc) <= 2

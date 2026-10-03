@@ -130,6 +130,16 @@ venv\Scripts\python.exe scripts\case.py list                 # 列出任务，�
 - 上手改动前请先读 `SKILL.md` 的「改这个 skill 时」——那里有
   **「改了 X 必须同步 Y」矩阵**（唯一权威），本文件不复述以免两处漂移。
 
+### 发布前检查清单
+
+- [ ] `SKILL.md` frontmatter 的 `metadata.version` 已更新，且 `CHANGELOG.md` **顶部条目**同名
+- [ ] `README.md` 的「当前版本」已同步
+- [ ] `check_release_consistency.py` 通过（文档数字 ↔ 代码常量，当前 26 项）
+- [ ] `release_check.py` **全量**通过（含慢测：输出中立性 + 分块一致性）
+- [ ] 若本次**有意**改变输出：先在 `CHANGELOG` 写明「为什么可以变」，再重录 `tests/baseline/`
+- [ ] 冷装跑过一遍（删 venv → `python scripts/setup.py` → `preflight.py` exit 0）；改了依赖/星历时必须跑
+- [ ] `git tag vX.Y.Z`，且工作区干净（`git status` 无输出）
+
 ---
 
 ## 尚未验证的边界（如实）

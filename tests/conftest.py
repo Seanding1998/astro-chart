@@ -51,24 +51,26 @@ def run(args: list[str], timeout: int = 900, env: dict | None = None) -> subproc
 
 
 CHIRON_RE = re.compile(r"凯龙")
-# 报告里凡是带凯龙的整行都允许变（凯龙换过数据源）
 CHIRON_KEYS = ("凯龙",)
 
 
 def strip_chiron_lines(text: str) -> list[str]:
-    """去掉含「凯龙」的行、以及「本月另有 N 条…」这种计数行。
+    """**只**去掉含「凯龙」的行——不要再顺手剔除别的行。
 
-    计数行会因为凯龙事件时刻挪动而变（同月多一条/少一条），属于已知且
-    可解释的变化，不算破坏中立性。
+    历史教训（v1.1.0 修）：上一版把「（本月另有 N 条日月水金细碎相位，见 CSV）」这类
+    计数行也一并剔除了，理由写成「凯龙事件时刻挪动会让同月多/少一条」。但那一行统计的
+    是**日月水金**的细碎相位，与凯龙无关：实测三盘 × 36 个月共 **108 行全部逐字一致**。
+    也就是说，这个「顺手豁免」白送了 108 行不受输出中立性保护——正是「整行剔除会把
+    回归藏起来」的活标本。
+
+    凯龙本身的波动改由 `test_chiron_exemption_is_bounded` **有界**看守：凯龙行数不许
+    自由漂移。
     """
-    keep = []
-    for line in text.splitlines():
-        if CHIRON_RE.search(line):
-            continue
-        if "本月另有" in line:
-            continue
-        keep.append(line)
-    return keep
+    return [line for line in text.splitlines() if not CHIRON_RE.search(line)]
+
+
+def count_chiron_lines(text: str) -> int:
+    return sum(1 for line in text.splitlines() if CHIRON_RE.search(line))
 
 
 def diff_lines(a: list[str], b: list[str]) -> list[str]:
