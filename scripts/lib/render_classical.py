@@ -1,0 +1,194 @@
+"""古典技法段的渲染（v1.2.0 报告新增段落）。
+
+设计原则（与项目既有约定一致）：
+
+1. **报告只印事实层**：宫主星/状态/接纳互容/应期节点都是可核对的数据；**解读规则不放报告**——
+   断语模板全文在 `references/09-断语模板与判断流程.md`（单一权威），报告只印「本盘适用的
+   模板索引 + 每个模板的关键点」，避免把通用样板印进个人报告。
+2. **段落格式稳定**，便于 `lib/product_check.py` 与测试断言（新增段落必须可机器校验）。
+3. **口径必须印出来**，不许藏在代码里：太阳弧用哪种算法与度量空间、法达用哪个版本、
+   月限的起算口径、界的体系——这些都在段头写明。
+4. **不动旧行**：本模块只产出**追加**的段落，已有段落一个字不改。
+"""
+from __future__ import annotations
+
+from lib import dignity, timing
+from lib.report import pad
+
+RULE_CHAR = "-"
+TITLE_HOUSE = "宫主星与接纳互容（古典技法）"
+TITLE_TIMING = "应期节点（主星限·月限·法达·太阳弧·ZR·主限）"
+TITLE_TEMPLATE = "断语模板索引（模板全文见 references/09）"
+
+#: 报告里最多印几条主限方向（全量可到 200+ 条，报告只印最近的）
+PD_PRINT_LIMIT = 6
+
+
+def _rule(width: int) -> str:
+    return RULE_CHAR * width
+
+
+def _head(title: str, width: int, bracket: bool) -> list[str]:
+    label = f"  【{title}】" if bracket else f"  {title}"
+    return ["", _rule(width), label, _rule(width)]
+
+
+def house_rulers_block(subject, *, width: int = 66, bracket: bool = False) -> list[str]:
+    """宫主星表：宫头星座 →（古典庙主 / 现代守护星）→ 主星落座落宫与状态。"""
+    rows = dignity.house_rulers(subject)
+    L = _head(TITLE_HOUSE, width, bracket)
+    L.append("  口径：宫主星取「宫头所在星座」的古典庙主；现代守护星仅作说明（断事以古典为准）")
+    L.append("  宫  宫头   古典主星  现代守护星  主星落座 落宫  主星尊贵/损害        主星状态")
+    for r in rows:
+        dig = "+".join(r["ruler_dignity_cn"]) or "—"
+        modern = r["modern_cn"] + ("（同）" if r["same_ruler"] else "")
+        state = "、".join(r["ruler_accidental"]) or "—"
+        L.append("  " + pad(str(r["house"]), 3, ">")
+                 + "  " + pad(r["sign_cn"], 7)
+                 + "  " + pad(r["classical_cn"], 9)
+                 + "  " + pad(modern, 11)
+                 + "  " + pad(r["ruler_sign_cn"], 8)
+                 + "  " + pad(f"{r['ruler_house']}宫", 6)
+                 + "  " + pad(dig, 17)
+                 + "  " + state)
+    L.append("  说明：主星尊贵/损害按本质尊贵（庙5/旺4/三分性3/界2/面1，埃及界）；"
+             "状态按角/续/果宫、逆行、燃煋、太阳光束内（燃烧与光束内阈值见 references/07）")
+    return L
+
+
+def receptions_block(subject, *, width: int = 66, bracket: bool = False) -> list[str]:
+    """接纳与互容：**存在**与**生效**分两栏（R1 调研：生效要求两星之间有相位）。"""
+    rc = dignity.receptions(subject)
+    bonus = dignity._mutual_bonus(subject)
+    L = [""]
+    L.append(f"  接纳与互容（互容 {len(rc['mutual'])} 条／单向接纳 {len(rc['one_way'])} 条）")
+    L.append("  口径：接纳「存在」= 落在对方尊贵里；「生效」= 两星之间还有相位（Bonatti/Schoener）")
+    for i in rc["mutual"]:
+        eff = i["aspect_between"] or "无相位"
+        L.append(f"    ★互容 {i['located_cn']}（在{i['located_sign_cn']}）被 {i['receiver_cn']} "
+                 f"以 {'+'.join(i['levels_cn'])} 接纳；回敬 "
+                 f"{'+'.join(i['returned_levels_cn'])}；相位 {eff}")
+    for i in rc["one_way"]:
+        eff = i["aspect_between"] or "无相位"
+        L.append(f"      单向 {i['located_cn']}（在{i['located_sign_cn']}）被 {i['receiver_cn']} "
+                 f"以 {'+'.join(i['levels_cn'])} 接纳；相位 {eff}")
+    n_op = sum(1 for i in rc["mutual"] + rc["one_way"] if i["operational"])
+    n_all = len(rc["mutual"]) + len(rc["one_way"])
+    L.append(f"  生效统计：{n_op}/{n_all} 条有相位（生效）；其余只算存在")
+    if bonus:
+        pairs = "、".join(f"{dignity.POINT_CN.get(k, k)}+{v}" for k, v in sorted(bonus.items()))
+        L.append(f"  Lilly 互容计分（CA p.115，只庙/旺级）：{pairs}")
+    L.append("  提醒：接待会把「客人性质」转移给主人（Bonatti/Dykes）——接纳不止有利，也会污染")
+    return L
+
+
+def timing_block(subject, start_year: int, end_year: int, *,
+                 width: int = 72, bracket: bool = True) -> list[str]:
+    """应期节点：主星限（含月限）+ 法达 + 太阳弧 + ZR + 主限。"""
+    nodes = timing.timing_nodes(subject, start_year, end_year)
+    L = _head(TITLE_TIMING, width, bracket)
+    L.append("  口径：月限=整宫推进/生日起点/年÷12 等分；"
+             "法达=阿布·马谢尔版（交点 70–75，不分子周期）；")
+    L.append("        太阳弧=真实太阳弧·黄经度量（非 1°/年、非 Naibod）；主限 rate_key=ptolemy")
+    L.append(f"  ── 主星限（年界=生日，{start_year}–{end_year}）──")
+    for p in nodes["profection"]:
+        m = p["month_lord"]
+        L.append("    " + pad(p["year_start"][:4], 6)
+                 + pad(f"{p['age']} 岁", 7)
+                 + pad(f"{p['house']} 宫", 6)
+                 + pad(p["sign_cn"], 7)
+                 + pad(f"年主星 {p['lord_cn']}", 12)
+                 + pad(f"{p['year_start']}→{p['year_end']}", 25)
+                 + f"月限({m['month_index']:>2}) {m['sign_cn']} {m['lord_cn']}")
+    L.append("  ── 法达（主周期 / 子周期）──")
+    for f in nodes["firdaria"]:
+        L.append(f"    {f['year']}  主周期 {f.get('major_cn', '—')}"
+                 f"（{f.get('major_start', '')}→{f.get('major_end', '')}）"
+                 f"  子周期 {f.get('sub_cn', '—')}"
+                 f"（{f.get('sub_start', '')}→{f.get('sub_end', '')}）")
+        if f.get("major_lord") and "Node" in str(f["major_lord"]):
+            L.append("      ⚠ 交点段不分子周期（阿布·马谢尔：交点无庙宫，不参与行星轮值）")
+    L.append("  ── 太阳弧（真实太阳弧；orb ≤ 1.0°）──")
+    for y, arc in nodes["solar_arc_by_year"].items():
+        hits = [c for c in nodes["solar_arc"] if c["year"] == y]
+        L.append(f"    {y}  弧 {arc:>7.4f}°   接触 {len(hits)} 条")
+        for c in hits[:6]:
+            L.append("        方向" + pad(c["directed_cn"], 7) + "→ 本命"
+                     + pad(c["natal_cn"], 7) + pad(c["aspect_cn"], 5)
+                     + f"误差 {c['orb']:.4f}°")
+    zr = timing.zodiacal_releasing(subject, f"{start_year}-06-01")
+    L.append(f"  ── 黄道释放 ZR（福点，2 层；本命福点 {zr['lot_sign_cn']}）──")
+    L.append(f"    当期一层段落：{_zr_chain(zr['periods'], start_year)}")
+    pd = nodes.get("primary_directions") or []
+    L.append(f"  ── 主限（rate_key=ptolemy；区间内 {len(pd)} 条，列最近 {min(len(pd), PD_PRINT_LIMIT)} 条）──")
+    for r in pd[:PD_PRINT_LIMIT]:
+        conv = "逆向" if r["is_converse"] else "顺向"
+        L.append(f"    出生后 {r['years_after_birth']:>5.2f} 年  {r['promissor_cn']} → "
+                 f"{r['significator_cn']}  {r['aspect_cn']}  弧 {r['arc']:.4f}°  {conv}")
+    L.append("  说明：以上只给**候选时点**，成事/不成事与怎么取舍按 references/08 的"
+             "层级与叠加规则判（主限＞主星限＞返照盘＞行运）")
+    return L
+
+
+def _zr_chain(periods: list, year: int) -> str:
+    """取该年所处的 ZR 一层/二层段落。"""
+    for p in periods:
+        if str(p.get("start", ""))[:4] <= str(year) < str(p.get("end", ""))[:4]:
+            head = f"{p['sign']} {p['start']}→{p['end']}"
+            for sp in p.get("subperiods", []):
+                if str(sp.get("start", ""))[:4] <= str(year) < str(sp.get("end", ""))[:4]:
+                    return f"{head} ／ 二层 {sp['sign']} {sp['start']}→{sp['end']}"
+            return head
+    return "—"
+
+
+#: 断语模板索引：模板全文在 references/09，这里只写「本盘该看哪些点」
+TEMPLATE_KEYS = (
+    ("求财", (2, 8, 11), "财帛、共享资源、人脉"),
+    ("事业", (10, 6, 1), "事业、工作日常、本人"),
+    ("感情", (7, 5, 4), "伴侣、恋爱、家宅"),
+    ("健康", (6, 1, 12), "疾厄、身体、隐忧"),
+    ("学业", (9, 3), "高等学问、基础学习"),
+    ("出行", (9, 3), "远行、短途"),
+    ("搬迁", (4, 10), "居所、事业方向"),
+    ("词讼", (7, 1, 10), "对方、自身、裁断"),
+    ("失物", (2, 6, 7), "财物、小物、他人"),
+)
+
+
+def template_index_block(subject, start_year: int | None = None, *,
+                         width: int = 72, bracket: bool = True) -> list[str]:
+    """本盘适用的断语模板索引：只给「该看哪些点」，规则全文见 references/09。"""
+    rulers = {r["house"]: r for r in dignity.house_rulers(subject)}
+    L = _head(TITLE_TEMPLATE, width, bracket)
+    L.append("  用法：下面是**本盘的关键点**；模板规则、成败判据、反证条件见 references/09")
+    for name, houses, why in TEMPLATE_KEYS:
+        parts = []
+        for h in houses:
+            r = rulers.get(h)
+            if not r:
+                continue
+            parts.append(f"{h}宫头{r['sign_cn']}→{r['classical_cn']}"
+                         f"（落{r['ruler_sign_cn']}{r['ruler_house']}宫）")
+        L.append(f"    {name}（{why}）：" + "；".join(parts))
+    if start_year is not None:
+        pro = timing.profection(subject, f"{start_year}-06-01")
+        fd = timing.firdaria(subject, f"{start_year}-06-01")
+        L.append(f"    {start_year} 年主星 {pro['lord_cn']}（{pro['house']}宫 {pro['sign_cn']}）"
+                 f"／法达主周期 {fd.get('major_cn', '—')}"
+                 f"（子周期 {fd.get('sub_cn', '—')}）——应期叠加见 references/08")
+    return L
+
+
+def full_block(subject, *, start_year: int | None = None, end_year: int | None = None,
+               width: int = 66, bracket: bool = False,
+               include_timing: bool = True) -> list[str]:
+    """组装全部新增段落（追加到报告尾部）。"""
+    L: list[str] = []
+    L += house_rulers_block(subject, width=width, bracket=bracket)
+    L += receptions_block(subject, width=width, bracket=bracket)
+    if include_timing and start_year is not None and end_year is not None:
+        L += timing_block(subject, start_year, end_year, width=width, bracket=bracket)
+    L += template_index_block(subject, start_year if include_timing else None,
+                              width=width, bracket=bracket)
+    return L

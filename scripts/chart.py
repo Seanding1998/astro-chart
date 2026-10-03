@@ -25,6 +25,7 @@ from lib import ephemeris as eph_mod  # noqa: E402
 from lib import case_dir  # noqa: E402  —— ⑦ 任务目录协议
 from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门
 from lib import inputs  # noqa: E402  —— 参数校验（输入错误一律 INPUT=3）
+from lib import render_classical  # noqa: E402  —— v1.2.0 古典技法段（宫主星/接纳互容/模板索引）
 from lib.report import (  # noqa: E402  —— 中文字典与宽度对齐统一在 lib/report.py
     ASPECT_CN, HOUSE_CN, HOUSE_LABEL_CN, MOVEMENT_CN, POINT_CN, SIGN_CN, pad, w,
 )
@@ -229,6 +230,11 @@ def main() -> None:
         json.dumps(wrapped, ensure_ascii=False, indent=2), encoding="utf-8")
 
     text = render_text(params, aspects, degraded)
+    # v1.2.0 新增段落（追加在尾部；上面本命段一个字节未动）：
+    #  宫主星与接纳互容 + 断语模板索引（本命盘不给流年范围，故不含应期节点段）
+    text = text.rstrip("\n") + "\n" + "\n".join(
+        render_classical.full_block(subject, width=66, bracket=False,
+                                    include_timing=False)) + "\n"
     (outdir / f"{stem}_report.txt").write_text(text, encoding="utf-8")
     print(text)
 

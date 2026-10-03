@@ -30,6 +30,7 @@ from lib.engine import house_of as lib_house_of  # noqa: E402
 from lib import case_dir  # noqa: E402  —— ⑦ 任务目录协议
 from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门
 from lib import inputs  # noqa: E402  —— 参数校验（输入错误一律 INPUT=3）
+from lib import render_classical  # noqa: E402  —— v1.2.0 古典技法段（宫主星/接纳互容/应期/模板）
 from lib.report import ASPECT_CN  # noqa: E402  —— 相位中文名唯一权威在 lib/report.py
 
 from kerykeion import (
@@ -502,6 +503,11 @@ def main() -> None:
         natal_section(birth_info, label, degraded),
         monthly_section(events, args.start_year, args.end_year, ecl),
         progression_section(args.start_year, args.end_year, y),
+        # v1.2.0 新增段落（追加在尾部；以上三段一个字节未动）：
+        #  宫主星与接纳互容 + 应期节点（主星限含月限 / 法达 / 太阳弧 / ZR / 主限）+ 断语模板索引
+        "\n".join(render_classical.full_block(
+            NATAL, start_year=args.start_year, end_year=args.end_year,
+            width=72, bracket=True)),
     ])
     (outdir / "完整报告.txt").write_text(report, encoding="utf-8")
 

@@ -217,10 +217,16 @@ def outcome_ladder(aspect: str, reception_levels: list[str]) -> dict:
 
 
 def _mutual_bonus(subject) -> dict[str, int]:
-    """Lilly 的互容加分：庙互容 +5、旺互容 +4（只对庙/旺级）。"""
+    """Lilly 的互容加分：庙互容 +5、旺互容 +4（只对庙/旺级）。
+
+    口径：互容是**双向关系**，取两个方向里最强的一档给**双方**（Lilly 的表按互容级别计分，
+    不按单方向）。例：土星在白羊被火星以庙接纳、火星在双鱼被土星以面接纳 → 该互容按庙级计，
+    双方各 +5。
+    """
     bonus: dict[str, int] = {}
     for item in receptions(subject)["mutual"]:
-        strong = [x for x in item["levels"] if x in LILLY_MR_BONUS]
+        all_levels = list(item["levels"]) + list(item.get("returned_levels", []))
+        strong = [x for x in all_levels if x in LILLY_MR_BONUS]
         if not strong:
             continue
         amount = max(LILLY_MR_BONUS[x] for x in strong)
@@ -350,6 +356,7 @@ def receptions(subject) -> dict:
                 if key in seen:
                     continue
                 seen.add(key)
+                item["returned_levels"] = back
                 item["returned_levels_cn"] = [LEVEL_CN[x] for x in back]
                 item["mutual"] = True
                 mutual.append(item)
