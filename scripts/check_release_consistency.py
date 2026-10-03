@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""发布治理①：文档里的数字 ↔ 代码里的常量，逐条核对。
+
+**为什么要有这个脚本**：上一版最真实的问题是「事实层很硬、文档层全靠手写」——
+SKILL.md 里写死了 `0.0065 角分`、`3 年分块`、`1200 天`、`日月 8°`、
+`≤ 0.05 角分`、星历文件大小、引擎版本……这些数字**没有一个被测试锁住**。
+改一行代码，它们就静默变成谎话，而没有任何机制会报错。
+
+这里把「会漂移的数字」全部变成 machine-checked：
+
+- 版本：`SKILL.md metadata.version` 是唯一权威 → CHANGELOG 顶部、README 当前版本
+- 引擎：SKILL.md 声明的 kerykeion / libephemeris / pyswisseph 版本 ↔ `requirements.txt` 钉的版本
+- 分块：`3 年分块`/`单块上限 1200 天` ↔ `lib.ephemeris.BLOCK_YEARS/BLOCK_DAYS`
+- 容许度：`日月容许度 8°、其余 6°` ↔ `lib.contexts.ORB_LUM/ORB_OTHER`
+- 自检阈值：`≤ 0.05 角分` / `凯龙 ≤ 0.5 角分` ↔ `lib.selfcheck.MAIN_TOL_ARCMIN/CHIRON_TOL_ARCMIN`
+- 点位：`十大行星 + 凯龙 + 北交点 + 上升 + 天顶` ↔ `len(lib.contexts.KEY_CN) == 14`
+- 相位：`主相位 + 半六合/梅花` ↔ `lib.contexts.MAJOR/MINOR`
+- 星历：`troubleshooting.md` 里的字节数 ↔ `lib.ephemeris.EPHE_FILES`
+- 任务目录协议：SKILL.md 里的临时名示例 ↔ `lib.case_dir.TEMP_LABEL/TEMP_SUFFIX`
+- 许可证：frontmatter `license` ↔ `lib.report.provenance()` 里的 license 段 ↔ `LICENSE` 文件
+
+**只读，不改任何文件。** 退出码 0 = 全过，1 = 有漂移（`scripts/release_check.py`
+把它当发布闸门的一部分）。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from dataclasses import dataclass, asdict
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+
+from lib import SKILL_ROOT, case_dir              # noqa: E402
+from lib import contexts, ephemeris, report       # noqa: E402
+from lib import selfcheck                         # noqa: E402
+from lib.version import skill_version, skill_license   # noqa: E402
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    expected: str
+    actual: str
+    ok: bool
+    where: str
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def _read(rel: str) -> str:
+    return (SKILL_ROOT / rel).read_text(encoding="utf-8")
+
+
+def _search(pattern: str, text: str, flags: int = 0) -> str | None:
+    m = re.search(pattern, text, flags)
+    return m.group(1).strip() if m else None
+
+
+def _mk(name: str, expected, actual, where: str) -> Check:
+    e, a = str(expected), "<找不到>" if actual is None else str(actual)
+    return Check(name, e, a, e == a, where)
+
+
+def _bool(name: str, expected: str, actual, where: str, ok: bool) -> Check:
+    return Check(name, expected, "<找不到>" if actual is None else str(actual), ok, where)
+
+
+def requirements_pins() -> dict[str, str]:
+    text = _read("requirements.txt")
+    return {m.group(1).lower(): m.group(2)
+            for m in re.finditer(r"(?m)^\s*([A-Za-z0-9_.\-]+)\s*==\s*([0-9][^\s#]*)",
+                                 text)}
+
+
+def collect() -> list[Check]:
+    skill = _read("SKILL.md")
+    readme = _read("README.md")
+    changelog = _read("CHANGELOG.md")
+    trouble = _read("references/troubleshooting.md")
+    pins = requirements_pins()
+    version = skill_version()
+    checks: list[Check] = []
+
+    v = f"v{version}"
+
+    # ---- 版本：唯一权威在 SKILL.md，其它地方必须跟它一致
+    checks.append(_mk("版本 / CHANGELOG 顶部条目", v,
+                      _search(r"(?m)^##\s+(v\d+\.\d+\.\d+)", changelog),
+                      "CHANGELOG.md 第一个 `## vX.Y.Z` 标题"))
+    checks.append(_mk("版本 / README 当前版本", v,
+                      _search(r"当前版本[：:]\s*\**\s*(v\d+\.\d+\.\d+)", readme),
+                      "README.md 的「当前版本：vX.Y.Z」"))
+    checks.append(_bool(
+        "版本 / SKILL.md 声明自己是唯一权威",
+        "SKILL.md 里出现「唯一权威」+「metadata.version」",
+        "唯一权威" if "唯一权威" in skill else None,
+        "SKILL.md 版本段", "唯一权威" in skill and "metadata.version" in skill))
+
+    # ---- 引擎版本：文档声明 vs requirements 钉子
+    checks.append(_mk("引擎 / kerykeion（SKILL.md ↔ requirements.txt）",
+                      pins.get("kerykeion"),
+                      _search(r"Kerykeion\s+(\d+\.\d+\.\d+)", skill),
+                      "SKILL.md 数据可信度段"))
+    checks.append(_mk("引擎 / libephemeris（SKILL.md ↔ requirements.txt）",
+                      pins.get("libephemeris"),
+                      _search(r"libephemeris`?\s*(\d+\.\d+\.\d+)", skill),
+                      "SKILL.md 数据可信度段"))
+    checks.append(_mk("引擎 / pyswisseph（SKILL.md ↔ requirements.txt）",
+                      pins.get("pyswisseph"),
+                      _search(r"Ephemeris\s+(\d+(?:\.\d+)+)", skill),
+                      "SKILL.md 数据可信度段"))
+
+    # ---- 分块参数
+    checks.append(_mk("分块 / 年数（SKILL.md ↔ ephemeris.BLOCK_YEARS）",
+                      str(ephemeris.BLOCK_YEARS),
+                      _search(r"按\s*(\d+)\s*年分块", skill),
+                      "SKILL.md 其它参数表"))
+    checks.append(_mk("分块 / 单块天数（SKILL.md ↔ ephemeris.BLOCK_DAYS）",
+                      str(ephemeris.BLOCK_DAYS),
+                      _search(r"上限\s*(\d+)\s*天", skill),
+                      "SKILL.md 其它参数表"))
+
+    # ---- 容许度
+    lum = _search(r"日月容许度\s*(\d+)°", skill)
+    other = _search(r"其余\s*(\d+)°", skill)
+    checks.append(_mk("容许度 / 日月（SKILL.md ↔ contexts.ORB_LUM）",
+                      f"{contexts.ORB_LUM:g}", lum, "SKILL.md 合盘口径段"))
+    checks.append(_mk("容许度 / 其余（SKILL.md ↔ contexts.ORB_OTHER）",
+                      f"{contexts.ORB_OTHER:g}", other, "SKILL.md 合盘口径段"))
+
+    # ---- 自检阈值
+    checks.append(_mk("自检阈值 / 主行星宫头（SKILL.md ↔ selfcheck）",
+                      f"{selfcheck.MAIN_TOL_ARCMIN:g}",
+                      _search(r"主行星/宫头\s*≤\s*([\d.]+)\s*角分", skill),
+                      "SKILL.md 数据可信度段"))
+    checks.append(_mk("自检阈值 / 凯龙（SKILL.md ↔ selfcheck）",
+                      f"{selfcheck.CHIRON_TOL_ARCMIN:g}",
+                      _search(r"凯龙\s*≤\s*([\d.]+)\s*角分", skill),
+                      "SKILL.md 数据可信度段"))
+
+    # ---- 点位与相位集合
+    checks.append(_bool("点位 / 14 点（contexts.KEY_CN）", "14",
+                        str(len(contexts.KEY_CN)),
+                        "SKILL.md 合盘口径段",
+                        len(contexts.KEY_CN) == 14
+                        and "十大行星" in skill and "北交点" in skill))
+    minor_cn = {report.ASPECT_CN.get(k, k) for k, _ in contexts.MINOR}
+    checks.append(_bool(
+        "相位 / 次相位集合（contexts.MINOR ↔ SKILL.md）",
+        "SKILL.md 同时提到 " + "/".join(sorted(minor_cn)),
+        "/".join(sorted(minor_cn)),
+        "SKILL.md 合盘口径段",
+        all(cn in skill for cn in minor_cn)))
+
+    # ---- 星历文件字节数（troubleshooting 里写死的三行）
+    for fname, size in ephemeris.EPHE_FILES.items():
+        checks.append(_mk(f"星历 / {fname} 字节数（troubleshooting ↔ EPHE_FILES）",
+                          str(size),
+                          _search(rf"{re.escape(fname)}\s+(\d+)\s*B", trouble),
+                          "references/troubleshooting.md 冷装段"))
+
+    # ---- 任务目录协议（⑦）：文档里的示例必须和常量同形
+    example = _search(r"(\d{2}\.\d{2}\.\d{2}-[\u4e00-\u9fa5]+-[\u4e00-\u9fa5]+)", skill)
+    checks.append(_bool(
+        "任务目录 / 临时名示例（SKILL.md ↔ case_dir 常量）",
+        f"<YY.MM.DD>-{case_dir.TEMP_LABEL}-{case_dir.TEMP_SUFFIX}",
+        example, "SKILL.md 任务目录协议段",
+        bool(example) and example.endswith(f"-{case_dir.TEMP_LABEL}-{case_dir.TEMP_SUFFIX}")))
+    checks.append(_bool(
+        "任务目录 / 说明里给出改名动作（临时名→终名）",
+        "SKILL.md 提到「改名」与「临时」",
+        "改名" if "改名" in skill else None,
+        "SKILL.md 任务目录协议段", "改名" in skill and "临时" in skill))
+
+    # ---- 许可证三方一致
+    prov_license = report.provenance({}, {}, None, {})["license"]["skill"]
+    checks.append(_mk("许可证 / frontmatter ↔ _provenance.license.skill",
+                      skill_license(), prov_license,
+                      "SKILL.md frontmatter ↔ lib/report.py"))
+    lic_file = SKILL_ROOT / "LICENSE"
+    head = lic_file.read_text(encoding="utf-8", errors="replace")[:2000] if lic_file.is_file() else ""
+    # 许可证全文里不会出现缩写 "AGPL"，只会写全称
+    has_agpl = "AFFERO GENERAL PUBLIC LICENSE" in head.upper()
+    checks.append(_bool("许可证 / LICENSE 文件存在且是 AGPL 全文",
+                        "存在且含 AFFERO GENERAL PUBLIC LICENSE",
+                        "AFFERO GENERAL PUBLIC LICENSE" if has_agpl else None,
+                        "LICENSE", lic_file.is_file() and has_agpl))
+
+    # ---- 发布入口存在（②）
+    rc = SCRIPTS / "release_check.py"
+    checks.append(_bool("发布入口 / scripts/release_check.py 存在",
+                        "存在", rc.name if rc.is_file() else None,
+                        "scripts/", rc.is_file()))
+
+    # ---- 流年 CSV 的列：文档不许写错（曾写「含入相/出相」，实际没有那列）
+    import forecast as forecast_mod
+    cols = ",".join(forecast_mod.EVENT_COLUMNS)
+    for where, text in (("SKILL.md", skill), ("README.md", readme)):
+        checks.append(_bool(
+            f"流年 CSV 列 / {where} 与 forecast.EVENT_COLUMNS 一致",
+            cols, cols if cols in text else None, where, cols in text))
+
+    # ---- 解读层口径总表必须还在（它是「不是一套 orb 走天下」的唯一说明）
+    checks.append(_bool(
+        "口径 / SKILL.md 保留「各产物的相位口径」表",
+        "存在", "各产物的相位口径" if "各产物的相位口径" in skill else None,
+        "SKILL.md 第 3 层", "各产物的相位口径" in skill))
+
+    # ---- 第 5 层强制加载路由表指向的 references 必须真实存在
+    #      （防「文档指向不存在的知识文件」——那种文档比没有更坏）
+    routed = re.findall(r"`references/([0-9A-Za-z\u4e00-\u9fa5\-]+\.md)`", skill)
+    missing = [f for f in dict.fromkeys(routed) if not (SKILL_ROOT / "references" / f).is_file()]
+    checks.append(_bool(
+        "解读层 / 路由表里的 references 文件都存在",
+        f"{len(set(routed))} 个文件都在",
+        "缺失: " + ", ".join(missing) if missing else f"{len(set(routed))} 个都在",
+        "SKILL.md 第 5 层 ↔ references/", not missing and bool(routed)))
+
+    return checks
+
+
+def main(argv: list[str] | None = None) -> int:
+    from lib import console
+    console.utf8_console()
+    ap = argparse.ArgumentParser(
+        description="文档数字 ↔ 代码常量一致性检查（只读）")
+    ap.add_argument("--json", action="store_true", help="机读输出")
+    args = ap.parse_args(argv)
+
+    checks = collect()
+    bad = [c for c in checks if not c.ok]
+
+    if args.json:
+        print(json.dumps({"version": skill_version(),
+                          "checks": [c.as_dict() for c in checks],
+                          "failed": len(bad)},
+                         ensure_ascii=False, indent=2))
+        return 1 if bad else 0
+
+    print(f"版本权威: SKILL.md metadata.version = {skill_version()}")
+    print()
+    for c in checks:
+        print(f"[{'PASS' if c.ok else 'FAIL'}] {c.name}")
+        if not c.ok:
+            print(f"       期望: {c.expected}")
+            print(f"       实际: {c.actual}")
+            print(f"       位置: {c.where}")
+    print()
+    if bad:
+        print(f"一致性检查失败：{len(bad)}/{len(checks)} 项漂移。"
+              f"要么改文档，要么改代码——不许两边各说各话。")
+        return 1
+    print(f"一致性检查通过：{len(checks)}/{len(checks)} 项一致。")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

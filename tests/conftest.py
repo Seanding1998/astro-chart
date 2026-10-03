@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -40,10 +41,13 @@ def baseline() -> dict:
     return json.loads((TESTS_DIR / "baseline.json").read_text(encoding="utf-8"))
 
 
-def run(args: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
+def run(args: list[str], timeout: int = 900, env: dict | None = None) -> subprocess.CompletedProcess:
+    """跑一个脚本。env 用于给子进程加环境变量（如把任务目录根指到 tmp_path）。"""
+    e = {**os.environ, **env} if env else None
     return subprocess.run([str(PY)] + args, cwd=SKILL_ROOT,
                           capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace", timeout=timeout,
+                          env=e)
 
 
 CHIRON_RE = re.compile(r"凯龙")

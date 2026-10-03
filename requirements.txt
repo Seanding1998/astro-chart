@@ -2,7 +2,10 @@
 # 计划与基线都是在 kerykeion 6.0.2 下固化的（6.0.4 实测与 6.0.2 输出一致，
 # 但把引擎版本交给 resolver 决定，等于把「结果是否变化」交给运气）。
 kerykeion==6.0.2
-pyswisseph>=2.10          # 凯龙星历 + verify.py 的两引擎交叉校验
+libephemeris==3.2.1       # kerykeion 的底层引擎；不钉死会让行星位置静默漂移
+pyswisseph==2.10.3.2      # 凯龙星历 + verify.py 的两引擎交叉校验
+# ↑ 若某个平台/Python 版本没有对应 wheel，可放宽为 >=；但那样必须重新跑
+#   `scripts/release_check.py` 并重录基线（精度数字会变）。
 
 # 四柱复核（scripts/verify.py 的检查 2 用）
 sxtwl>=2.0
