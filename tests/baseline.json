@@ -8,7 +8,6 @@
     "sxtwl": "2.0.7"
   },
   "chiron_source": "libephemeris-keplerian-fallback",
-  "anchor_note": "本基线固定的是 B3（凯龙切 se1）之前的状态，用途不是「产物必须不变」，而是「除凯龙外必须逐字节不变」——这是 D8 输出中立性的判据。凯龙相关行允许变化，且必须只用 se1 重算能解释。",
   "forecast_range": [
     2026,
     2028
@@ -37,23 +36,23 @@
       "files": {
         "本人_context.xml": {
           "size": 7489,
-          "sha256": "453aeb97f0ca6daab554088e0214e731c4146a85f812f2f0398e4175e2e84c0f"
+          "sha256": "da6d301256c008c71cdb7f403dbf4c11a63e8776c680be19441a2003a9c03767"
         },
         "本人_llm_report.txt": {
           "size": 7838,
-          "sha256": "57a18338e5aaccc7efe5a08957fff524920e5f403a1dcc8e51deeab3aa7f5024"
+          "sha256": "334542e2df1e0d1ccb53295d825ae8b58b5cc9cb63efef2d8cdf6c3d18e9e765"
         },
         "本人_natal.svg": {
-          "size": 161633,
-          "sha256": "3c3c685a5d75ae9d9a27c953a7cb8a1a2b50bc21ccd8b75a85a92c1fcaa72e28"
+          "size": 161637,
+          "sha256": "c40be9f4079d09d018ad193c0b73e146fa9a15c470ef17c692cbdef5a6fe23ca"
         },
         "本人_params.json": {
           "size": 10611,
-          "sha256": "ae8ba24c3cde6f5a696aa6ed153890c513c449946e286b5a8d8321fbc69f75fe"
+          "sha256": "d9328280e82f02f3d219cd6f9137143b2e048234b922a00bb39ade27c93e86e2"
         },
         "本人_report.txt": {
-          "size": 3286,
-          "sha256": "5f8377a07affe5d581c05e870d221623f03f9e49733d0eace49d054009ae43f0"
+          "size": 9016,
+          "sha256": "b1d34c8a9a872c6c80316c0f07fc46fe9e143b9b5a1130a7ff9630a2ab83841c"
         }
       }
     },
@@ -80,23 +79,23 @@
       "files": {
         "叶_context.xml": {
           "size": 7909,
-          "sha256": "730981a80e82c7cd50c978edf850c4f8020ac4e03394083b7623aa3fe999d66c"
+          "sha256": "e941d0a5ee3d4776772e34aba3bfa81d106b5bf21ee365b7baa6a174bcc03bdc"
         },
         "叶_llm_report.txt": {
           "size": 7807,
-          "sha256": "c15962cbad82b108af0ff534e9239b045e6f568dc3a7d27095ce1215899d7e1e"
+          "sha256": "f6b2dde43bb31094429058b1e6cb2e721b2694b4b3bc94ba305c226c4aed3c2f"
         },
         "叶_natal.svg": {
-          "size": 165863,
-          "sha256": "fc42b7cf241581702234be142dd9b6c1e85030b4f8d3e1fd5d2db6031943de18"
+          "size": 165869,
+          "sha256": "450c7797946238883936eaa22b4735ce3d3f58fcb77696ef71135f950e071364"
         },
         "叶_params.json": {
           "size": 11317,
-          "sha256": "11aa5ec575139ce4eed9903ac6216f3c1876a98c60b79964ad5e98e8d8018e8d"
+          "sha256": "eb7f797fa8953c36006e8f3499b954ece33b9ac3ad0428833cb8890fcf897d9c"
         },
         "叶_report.txt": {
-          "size": 3532,
-          "sha256": "189d9364fbab1222f65313bfddf397942af093ee47b861a88e84d20b9a6c20b0"
+          "size": 9214,
+          "sha256": "ce949422e2de5362db5f24d3dc86ca65dea4be162f4162f135e0146e689df8c7"
         }
       }
     },
@@ -123,23 +122,23 @@
       "files": {
         "张_context.xml": {
           "size": 7646,
-          "sha256": "c34ffe8865bb7abf20705a73ed622473285362ee9cd8a2cebad7eea95f17fb85"
+          "sha256": "37aa9f6fad7c561a8e72e11fd9444d6ee324ed0c45721cea47a6e9ceedf737a9"
         },
         "张_llm_report.txt": {
           "size": 7559,
-          "sha256": "088b34d75d1087eafbab06b196a1f1569243912c776aaddbe4e51f1dd9f3d457"
+          "sha256": "b320e371bae1e0a7d55eeeebc3c846b083005cee44d2614c51ab8b3b062398e9"
         },
         "张_natal.svg": {
-          "size": 162016,
-          "sha256": "56dacb772417acd172b4bc1b4e1e598c1194d11c1c2921bc9db0d88fc1d97b05"
+          "size": 162021,
+          "sha256": "be44172c14e331581f0b439fcb11d3645b4e307f2730b97d5e0ff3c7593919a9"
         },
         "张_params.json": {
           "size": 10934,
-          "sha256": "4953cf93e3f80f4a9ba2eaba58ebf329237704bc75bdfe35395f5a38be3921be"
+          "sha256": "703be146928db84cc99f99276ead0923733d80e7e97f11b3bcbfa8ac0e440625"
         },
         "张_report.txt": {
-          "size": 3406,
-          "sha256": "54255e5148636eb43754bb2aea88ecbb161b2859323763fc7a9a920c49078628"
+          "size": 9068,
+          "sha256": "5ce4b1e8182bd416af2d201a97ee1ecc33666b4b77dcbcaaf04018774b8b0d07"
         }
       }
     }
@@ -166,25 +165,29 @@
         "CN"
       ],
       "files": {
+        "_provenance.json": {
+          "size": 1417,
+          "sha256": "4faaa89b02153e25f49da3e99f9f9bd9e6854b41410e8a067834757c8c137a9a"
+        },
         "完整报告.txt": {
-          "size": 55529,
-          "sha256": "7894183e43888043e3fc7d01521c249bde1061136f27af647943586b3888766d"
+          "size": 64203,
+          "sha256": "2b672e5dfeae8ba2b47e3674631d46c7da5f7d9da5a07ffaf827e07a06d4ee8e"
         },
         "本人_本命盘.svg": {
-          "size": 161633,
-          "sha256": "3c3c685a5d75ae9d9a27c953a7cb8a1a2b50bc21ccd8b75a85a92c1fcaa72e28"
+          "size": 161637,
+          "sha256": "c40be9f4079d09d018ad193c0b73e146fa9a15c470ef17c692cbdef5a6fe23ca"
         },
         "流年相位.csv": {
-          "size": 52835,
-          "sha256": "f75ad7975c35aab3c4e06894efcb6aa1116a25346b357e3172eeaa4c7de25056"
+          "size": 52838,
+          "sha256": "0047fe8e92548d2c3f2a7823403985a439e4403a5b00a37ebde1b6e8f1592ca2"
         },
         "流年相位.json": {
-          "size": 199977,
-          "sha256": "f56bbe05324fc5db5bd7c44b852eb84a0ba577a751f71af74d07ae3e69f59c20"
+          "size": 199980,
+          "sha256": "06a1cba43596a44d30a2b14a7e1a17e15babcd41257029a17ed2b100d54c032e"
         },
         "流年相位_日月水金细相位.csv": {
-          "size": 40719,
-          "sha256": "3b979df397f4defb0d63b657fcdf1256b0ad09cd3045f79c71bfc1d0073c24ce"
+          "size": 40722,
+          "sha256": "748e0603ab369f8c4373b8f60f16f02feec7abe285879e804580503e0e0610bc"
         }
       },
       "events": 1044,
@@ -211,25 +214,29 @@
         "CN"
       ],
       "files": {
+        "_provenance.json": {
+          "size": 1419,
+          "sha256": "1f319b9cb35b0f356a19fb2a6cfbdaac9ac134098a9016980d15f59c92297604"
+        },
         "叶_本命盘.svg": {
-          "size": 165863,
-          "sha256": "fc42b7cf241581702234be142dd9b6c1e85030b4f8d3e1fd5d2db6031943de18"
+          "size": 165869,
+          "sha256": "450c7797946238883936eaa22b4735ce3d3f58fcb77696ef71135f950e071364"
         },
         "完整报告.txt": {
-          "size": 55753,
-          "sha256": "0be2f52b3181d4ace060bc785f756f9f3b1767eff990452e2289f1d514832602"
+          "size": 64814,
+          "sha256": "235067cc51db77882d8e73fc6d45d075d9608d5df8bbb8f606a343120fe94069"
         },
         "流年相位.csv": {
-          "size": 51301,
-          "sha256": "9a0f66f015820a3d8ade2f0c63ce06902df30706576a212d19705acaf667c08c"
+          "size": 51316,
+          "sha256": "cc2781b658e2567403e6cde401dcbf74c95eb41a960c050f872d8fd45ba5ac97"
         },
         "流年相位.json": {
-          "size": 194354,
-          "sha256": "c2ef6d5f2148383d925cfd1aca7003f3bd6af9194374256765977dc19d33a3fe"
+          "size": 194369,
+          "sha256": "42b2e33e070c09e613bedbaf9ca5e2d897883e778679a7fbe492c2d597378b81"
         },
         "流年相位_日月水金细相位.csv": {
-          "size": 39778,
-          "sha256": "ee26070a1d9247107a0bf57443bf8cf1ac02c25c9aa3e25dbeeca3b198328cfa"
+          "size": 39793,
+          "sha256": "5eebea69a611645454e41c4493e7f09fbf8d3168421641c1ee81db6ff0998f8a"
         }
       },
       "events": 1015,
@@ -256,25 +263,29 @@
         "CN"
       ],
       "files": {
+        "_provenance.json": {
+          "size": 1414,
+          "sha256": "ebe107db5cd79da67a93b6edc0102b7623f35f0f5a7d05c0b7d2131a24e36a87"
+        },
         "完整报告.txt": {
-          "size": 56263,
-          "sha256": "62a3b40c78123c8bbecc51524036109a2589003740b9f9285a14c7d81b9d271e"
+          "size": 65135,
+          "sha256": "73c697fe980b87c46f65b692050784c89ec6ba71432cff8954d2baef6abcc944"
         },
         "张_本命盘.svg": {
-          "size": 162016,
-          "sha256": "56dacb772417acd172b4bc1b4e1e598c1194d11c1c2921bc9db0d88fc1d97b05"
+          "size": 162021,
+          "sha256": "be44172c14e331581f0b439fcb11d3645b4e307f2730b97d5e0ff3c7593919a9"
         },
         "流年相位.csv": {
-          "size": 51980,
-          "sha256": "ebe19cfe5b405860522821afdbfdf0da0ffc448bd220b9edff97f4b7c400e940"
+          "size": 51971,
+          "sha256": "0d2d2762d5421d8a895a6c82e4f179d0cb799932318bca56b4e83e621429f835"
         },
         "流年相位.json": {
-          "size": 196725,
-          "sha256": "f21bd30cbe113e2d842e6ebef286d17b65cabcceea606d065b46ceb491b2718c"
+          "size": 196716,
+          "sha256": "b785b5033ee1c7882350665e03e2dd19f04c3c9d065a58f40fcaa5f6a17420a9"
         },
         "流年相位_日月水金细相位.csv": {
-          "size": 39425,
-          "sha256": "6db4cdb968f5b212ab7397e846cab9b91a72b7f3506736b7063d892a3ade43e4"
+          "size": 39416,
+          "sha256": "a697ac493e7bd7572987700e8b82a4d7c2a7be64ac269554bd0bc21a89930e68"
         }
       },
       "events": 1027,

@@ -270,6 +270,60 @@ def collect() -> list[Check]:
                             "仍有引用" if stale in skill else None,
                             "SKILL.md 参考文档段", stale not in skill))
 
+    # ---- v1.2.0 古典技法：references 07–10 必须存在、进路由表，且关键口径与代码一致。
+    ref_requirements = {
+        "references/07-宫主星与接纳互容.md": ("古典庙主", "埃及界", "Lilly", "生效"),
+        "references/08-应期与断事.md": ("75 年", "阿布·马谢尔", "真实太阳弧",
+                                       "年 ÷ 12", "0.98564733"),
+        "references/09-断语模板与判断流程.md": ("反证条件", "references/08"),
+        "references/10-盘型选择与优先级.md": ("本版未接入", "三限", "马盘"),
+    }
+    for rel, tokens in ref_requirements.items():
+        p = SKILL_ROOT / rel
+        ok_exists = p.is_file()
+        checks.append(_bool(f"古典技法 / {rel} 存在", "存在",
+                            rel if ok_exists else None, "references/", ok_exists))
+        short = rel.split("/")[-1]
+        checks.append(_bool(f"路由表 / SKILL.md 列出 {short}", "已列",
+                            short if rel in skill else None,
+                            "SKILL.md 第 5 层强制加载路由表", rel in skill))
+        if ok_exists:
+            text = p.read_text(encoding="utf-8")
+            for token in tokens:
+                checks.append(_bool(f"古典技法 / {short} 含「{token}」", "含",
+                                    token if token in text else None, rel, token in text))
+
+    # 口径常量必须写在代码里（改口径就要改这里，改不动就说明口径被藏了）
+    for rel, decl, why in (
+        ("scripts/lib/timing.py", 'SOLAR_ARC_METHOD = "true_solar_arc_longitude"',
+         "太阳弧用真实太阳弧·黄经度量"),
+        ("scripts/lib/timing.py", 'FIRDARIA_NODE_POLICY = "abu_mashar"',
+         "法达采用阿布·马谢尔版（交点 70–75）"),
+        ("scripts/lib/timing.py", 'NAIBOD_PER_YEAR = 0.98564733',
+         "Naibod 常量（仅作对照）"),
+        ("scripts/lib/dignity.py", 'RECEPTION_OPERATIONAL_REQUIRES_ASPECT = True',
+         "接纳「生效」要求两星之间有相位"),
+        ("scripts/lib/dignity.py", 'LILLY_MR_BONUS = {"domicile": 5, "exaltation": 4}',
+         "Lilly 互容计分（庙+5／旺+4）"),
+        ("scripts/lib/dignity.py", 'TRIPLICITY_SYSTEM = "dorothean"',
+         "三分性用 Dorothean 体系"),
+        ("scripts/lib/dignity.py", 'TERMS_SYSTEM = "egyptian"',
+         "界用埃及界"),
+    ):
+        src = _read(rel)
+        checks.append(_bool(f"口径 / {why}", decl, decl if decl in src else None, rel,
+                            decl in src))
+
+    # 报告段标题必须两处一致（渲染层印的 = 产物闸门查的），否则闸门会误报
+    rc_src, pc_src = _read("scripts/lib/render_classical.py"), _read("scripts/lib/product_check.py")
+    for title in ("宫主星与接纳互容（古典技法）",
+                  "应期节点（主星限·月限·法达·太阳弧·ZR·主限）",
+                  "断语模板索引"):
+        checks.append(_bool(f"报告段 / 标题两处一致：{title}", "一致",
+                            title if (title in rc_src and title in pc_src) else None,
+                            "render_classical.py ↔ product_check.py",
+                            title in rc_src and title in pc_src))
+
     return checks
 
 

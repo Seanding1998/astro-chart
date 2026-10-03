@@ -156,8 +156,8 @@
         "name_cn": "凯龙星",
         "sign": "Sco",
         "sign_cn": "天蝎",
-        "degree_in_sign": 17.8293,
-        "absolute_degree": 227.8293,
+        "degree_in_sign": 17.8158,
+        "absolute_degree": 227.8158,
         "house": "Sixth_House",
         "retrograde": false,
         "speed": 0.059285,
@@ -292,7 +292,7 @@
       "aspect_degrees": 180,
       "p1": "Chiron",
       "p2": "Ascendant",
-      "orb": 1.6366,
+      "orb": 1.6502,
       "movement": "Separating"
     },
     {
@@ -300,7 +300,7 @@
       "aspect_degrees": 60,
       "p1": "Venus",
       "p2": "Chiron",
-      "orb": 1.8568,
+      "orb": 1.8704,
       "movement": "Applying"
     },
     {
@@ -340,7 +340,7 @@
       "aspect_degrees": 90,
       "p1": "Moon",
       "p2": "Chiron",
-      "orb": 3.6337,
+      "orb": 3.6472,
       "movement": "Separating"
     },
     {

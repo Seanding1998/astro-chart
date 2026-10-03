@@ -38,6 +38,20 @@ NATAL_SECTIONS = ("【行星与虚点】", "【宫位 / 四轴】", "【本命�
 TRANSIT_HEADER = "逐 月 天 象"
 DEGRADE_MARK = "数据降级"
 
+# v1.2.0 新增的「古典技法」段（缺一段即产物不合格）。
+# 两个入口的标题风格不同：forecast 用【】包裹，chart 用纯文本。
+CLASSICAL_SECTIONS_FORECAST = (
+    "【宫主星与接纳互容（古典技法）】",
+    "【应期节点（主星限·月限·法达·太阳弧·ZR·主限）】",
+    "【断语模板索引（模板全文见 references/09）】",
+)
+CLASSICAL_SECTIONS_CHART = (
+    "宫主星与接纳互容（古典技法）",
+    "断语模板索引（模板全文见 references/09）",
+)
+#: 古典技法段必须印出的口径声明（口径不许藏在代码里）
+CLASSICAL_METHOD_MARKS = ("古典庙主", "埃及界", "Lilly 互容计分", "存在", "生效")
+
 # _provenance.json 必需键（缺一个就是结构坏了）
 PROV_REQUIRED = ("generated_at", "birth", "config", "engines",
                  "chiron_source", "degraded", "license")
@@ -132,6 +146,15 @@ def _check_forecast(d: Path, rep: Report) -> None:
     for sec in NATAL_SECTIONS:
         if sec not in text:
             rep.bad(f"完整报告.txt 缺小节: {sec}")
+
+    # 1b) v1.2.0 古典技法段（forecast 用【】标题）
+    wanted = CLASSICAL_SECTIONS_FORECAST
+    for sec in wanted:
+        if sec not in text:
+            rep.bad(f"完整报告.txt 缺古典技法段: {sec}")
+    for mark in CLASSICAL_METHOD_MARKS:
+        if mark not in text:
+            rep.bad(f"古典技法段缺口径声明: {mark}")
 
     # 2) 流年段：月份数与每月内容量
     if TRANSIT_HEADER not in text:
@@ -257,6 +280,14 @@ def _check_chart(d: Path, rep: Report) -> None:
         rep.facts["报告行数"] = nlines
         if nlines < 20:
             rep.bad(f"{report_path.name} 只有 {nlines} 行，像被截断")
+        # v1.2.0 古典技法段（chart 用纯文本标题；本命盘无流年范围，故不含应期节点段）
+        text = _read(report_path)
+        for sec in CLASSICAL_SECTIONS_CHART:
+            if sec not in text:
+                rep.bad(f"{report_path.name} 缺古典技法段: {sec}")
+        for mark in CLASSICAL_METHOD_MARKS:
+            if mark not in text:
+                rep.bad(f"古典技法段缺口径声明: {mark}")
     for key in ("planets", "angles", "houses"):
         if not p.get(key):
             rep.bad(f"params 缺 {key}")

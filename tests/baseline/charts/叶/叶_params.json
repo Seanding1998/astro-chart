@@ -156,8 +156,8 @@
         "name_cn": "凯龙星",
         "sign": "Vir",
         "sign_cn": "处女",
-        "degree_in_sign": 23.8313,
-        "absolute_degree": 173.8313,
+        "degree_in_sign": 23.8912,
+        "absolute_degree": 173.8912,
         "house": "Twelfth_House",
         "retrograde": true,
         "speed": -0.077559,
@@ -314,18 +314,18 @@
     {
       "aspect": "trine",
       "aspect_degrees": 120,
-      "p1": "Mars",
-      "p2": "Jupiter",
-      "orb": 0.9337,
-      "movement": "Applying"
+      "p1": "Neptune",
+      "p2": "Chiron",
+      "orb": 0.9252,
+      "movement": "Separating"
     },
     {
       "aspect": "trine",
       "aspect_degrees": 120,
-      "p1": "Neptune",
-      "p2": "Chiron",
-      "orb": 0.9851,
-      "movement": "Separating"
+      "p1": "Mars",
+      "p2": "Jupiter",
+      "orb": 0.9337,
+      "movement": "Applying"
     },
     {
       "aspect": "square",
@@ -432,19 +432,19 @@
       "movement": "Applying"
     },
     {
+      "aspect": "trine",
+      "aspect_degrees": 120,
+      "p1": "Uranus",
+      "p2": "Chiron",
+      "orb": 5.1535,
+      "movement": "Separating"
+    },
+    {
       "aspect": "conjunction",
       "aspect_degrees": 0,
       "p1": "Venus",
       "p2": "Uranus",
       "orb": 5.1713,
-      "movement": "Separating"
-    },
-    {
-      "aspect": "trine",
-      "aspect_degrees": 120,
-      "p1": "Uranus",
-      "p2": "Chiron",
-      "orb": 5.2134,
       "movement": "Separating"
     },
     {

@@ -156,8 +156,8 @@
         "name_cn": "凯龙星",
         "sign": "Sag",
         "sign_cn": "射手",
-        "degree_in_sign": 3.099,
-        "absolute_degree": 243.099,
+        "degree_in_sign": 3.0896,
+        "absolute_degree": 243.0896,
         "house": "Second_House",
         "retrograde": false,
         "speed": 0.052664,
@@ -260,7 +260,7 @@
       "aspect_degrees": 60,
       "p1": "Neptune",
       "p2": "Chiron",
-      "orb": 0.3801,
+      "orb": 0.3707,
       "movement": "Separating"
     },
     {
@@ -268,7 +268,7 @@
       "aspect_degrees": 90,
       "p1": "Mercury",
       "p2": "Chiron",
-      "orb": 0.3986,
+      "orb": 0.408,
       "movement": "Separating"
     },
     {
@@ -284,7 +284,7 @@
       "aspect_degrees": 60,
       "p1": "Moon",
       "p2": "Chiron",
-      "orb": 0.9145,
+      "orb": 0.9238,
       "movement": "Separating"
     },
     {
@@ -324,7 +324,7 @@
       "aspect_degrees": 120,
       "p1": "Jupiter",
       "p2": "Chiron",
-      "orb": 2.7704,
+      "orb": 2.761,
       "movement": "Applying"
     },
     {
