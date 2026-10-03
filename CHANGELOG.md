@@ -41,6 +41,13 @@
   什么场景适用。`docs/maintenance.md` 新增 §8「定位：这份 skill 给谁用（改文档前先读）」，
   把「别写回去的四类话术」列成表，并新增第 5 条设计原则「规则要给来龙去脉」。
 
+### 发布状态（v1.1.2）
+
+- 冻结 commit `2cb7d26` 上的**全量发布闸门：通过，exit 0，24.5 分钟**
+  （一致性 44/44；首检 PASS；快测 112 条 502.6 s；慢测 29 条 963.5 s；边界断言 3/3）。
+- 输出中立性照旧：慢测全过（本次只改文档与措辞，未动任何计算逻辑）。
+- tag：annotated `v1.1.2`。
+
 ### 结构：按「谁看什么」分开
 - 新增 `docs/` 目录，把两篇**工程笔记**从 `references/` 搬过去：
   `references/api-notes.md` → `docs/api-notes.md`、`references/troubleshooting.md` →
