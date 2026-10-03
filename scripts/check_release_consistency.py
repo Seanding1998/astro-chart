@@ -446,6 +446,34 @@ def collect() -> list[Check]:
                             "--city", "--city" if "--city" in doc else None, rel,
                             "--city" in doc and "GeoNames" in doc))
 
+    # ---- v1.5.0 断语层（报告不许只有星盘信息）
+    vd = _read("scripts/lib/verdicts.py")
+    for token, why in (("TOPICS: tuple[Topic, ...]", "主题表"),
+                       ("def report_section(", "报告正文的【断语】节"),
+                       ("def render(", "断语渲染"),
+                       ("def _reading(", "人生层面的解读句"),
+                       ("\\u4e94\\u6bb5" .replace("\\u4e94\\u6bb5", "P5 依据与反证"), "五段式标记")):
+        checks.append(_bool(f"断语 / {why}", token, token if token in vd else None,
+                            "scripts/lib/verdicts.py", token in vd))
+    for token in ("自身与性情", "求财", "事业", "感情", "健康", "学业与远行"):
+        checks.append(_bool(f"断语 / 覆盖主题「{token}」", token,
+                            token if token in vd else None, "scripts/lib/verdicts.py",
+                            token in vd))
+    for rel in ("scripts/chart.py", "scripts/forecast.py"):
+        src = _read(rel)
+        checks.append(_bool(f"断语 / {rel} 把断语接进报告",
+                            "verdicts_mod.report_section(",
+                            None, rel, "verdicts_mod.report_section(" in src))
+    pc = _read("scripts/lib/product_check.py")
+    checks.append(_bool("断语 / 产物闸门要求 06 含断语五段", "P1 取用神",
+                        None, "lib/product_check.py", "P1 取用神" in pc))
+    ref09 = _read("references/09-断语模板与判断流程.md")
+    checks.append(_bool("断语 / references/09 写明引擎已实现该模板", "lib/verdicts.py",
+                        None, "references/09", "lib/verdicts.py" in ref09))
+    for doc, rel in ((skill, "SKILL.md"), (readme, "README.md")):
+        checks.append(_bool(f"断语 / {rel} 说清楚 06 是断语而非空骨架", "断语",
+                            "断语" if "断语" in doc else None, rel, "断语" in doc))
+
     return checks
 
 

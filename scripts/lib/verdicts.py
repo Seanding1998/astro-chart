@@ -541,14 +541,34 @@ def _timing_lines(subject, topic: Topic, *, start_year: int | None,
         lines.append("月限落本主题宫位的区间：" + "、".join(ranges))
 
     nodes = tg.timing_nodes(subject, start_year, end_year)
+    # 太阳弧的命中点用 `natal_cn`（实测：行星名 + 「上升」「天顶」，**没有**宫位名）。
+    # 与本主题相关 = 本命点是本主题的宫主星 / 自然象征 / 上升（主题含 1 宫）/ 天顶（含 10 宫）。
+    relevant = {dg._point(subject, p) and POINT_CN.get(p, p)          # noqa: SLF001
+                for p, _ in _chief(subject, topic)}
+    relevant |= {POINT_CN.get(p, p) for p in topic.natural}
+    if 1 in topic.houses:
+        relevant.add("上升")
+    if 10 in topic.houses:
+        relevant.add("天顶")
     sa_years = sorted({int(x["year"]) for x in nodes.get("solar_arc", [])
-                       if x.get("to_house") in topic.houses or x.get("to") in topic.houses})
+                       if x.get("natal_cn") in relevant})
     if sa_years:
-        lines.append("太阳弧触到本主题宫位：" + "、".join(f"{y} 年" for y in sa_years))
+        hits = [x for x in nodes.get("solar_arc", [])
+                if x.get("natal_cn") in relevant and int(x["year"]) in sa_years]
+        lines.append("太阳弧触到本主题的象征点：" + "；".join(
+            f"{int(x['year'])} 年 太阳弧{x['directed_cn']}{x['aspect_cn']}本命{x['natal_cn']}"
+            f"（{x['orb']:.2f}°）" for x in hits[:4]))
 
     fd = nodes.get("firdaria")
-    if isinstance(fd, dict) and fd.get("period"):
-        lines.append(f"法达大期：{fd.get('period')}（{fd.get('start')} ~ {fd.get('end')}）")
+    if isinstance(fd, list) and fd:
+        f0 = fd[0]                      # 实测结构：每年一条，含 major_*/sub_* 起止
+        lines.append(f"法达：大期 {f0.get('major_cn', '')}"
+                     f"（{f0.get('major_start', '')} ~ {f0.get('major_end', '')}）"
+                     f"，副期 {f0.get('sub_cn', '')}"
+                     f"（{f0.get('sub_start', '')} ~ {f0.get('sub_end', '')}）")
+    elif isinstance(fd, dict) and fd.get("major_cn"):
+        lines.append(f"法达：大期 {fd.get('major_cn')}"
+                     f"（{fd.get('major_start', '')} ~ {fd.get('major_end', '')}）")
 
     # 照 `references/08` 的层级规则：**两套技法同指**才算可用窗口
     both = sorted(set(hit_years) & set(sa_years))
@@ -569,18 +589,49 @@ def _timing_lines(subject, topic: Topic, *, start_year: int | None,
 
 # ── 渲染 ────────────────────────────────────────────────────────
 
-def render(verdicts: list[Verdict], *, title: str = "断语") -> list[str]:
+def _plain(s: str) -> str:
+    """报告正文用：去掉 markdown 强调标记（报告是定宽纯文本）。"""
+    return s.replace("**", "")
+
+
+def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
+    """把断语渲染成行。`markdown=True` 给分层交付的 md；`False` 给定宽的报告正文。"""
     L: list[str] = []
     for v in verdicts:
-        L += ["", f"### {v.topic.name}", "", f"**断语**：{v.reading}", ""]
-        L += [f"**成色**：{v.p3}（强度：{v.strength}）", ""]
-        L += ["**P1 取用神**"] + [f"- {x}" for x in v.p1] + [""]
-        L += ["**P2 盘面事实**"] + [f"- {x}" for x in v.p2] + [""]
-        L += ["**P4 应期（区间）**"] + [f"- {x}" for x in v.p4] + [""]
-        L += ["**P5 依据与反证**"] + [f"- {x}" for x in v.p5_basis] + \
-             [f"- {x}" for x in v.p5_falsify] + [""]
-        L += [f"> 出处：{v.topic.ref}；本条的每一步都能在报告/`_params.json` 里逐字核对。"]
+        if markdown:
+            L += ["", f"### {v.topic.name}", "", f"**断语**：{v.reading}", "",
+                  f"**成色**：{v.p3}（强度：{v.strength}）", ""]
+            blocks = [("P1 取用神", v.p1), ("P2 盘面事实", v.p2),
+                      ("P4 应期（区间）", v.p4), ("P5 依据与反证", v.p5_basis + v.p5_falsify)]
+            for title, items in blocks:
+                L += [f"**{title}**"] + [f"- {x}" for x in items] + [""]
+            L += [f"> 出处：{v.topic.ref}；本条的每一步都能在报告/`_params.json` 里逐字核对。"]
+        else:
+            body = _plain(v.reading)
+            if body.startswith(v.topic.name + "："):
+                body = body[len(v.topic.name) + 1:]          # 标题已写过主题名，别重复
+            L += ["", f"【{v.topic.name}】{body}", f"  成色：{v.p3}（强度 {v.strength}）"]
+            L += [f"  · {_plain(x)}" for x in v.p1]
+            L += [f"  · 事实：{_plain(x)}" for x in v.p2]
+            L += [f"  · 应期：{_plain(x)}" for x in v.p4]
+            L += [f"  · 依据：{_plain(x)}" for x in v.p5_basis]
+            L += [f"  · 反证：{_plain(x)}" for x in v.p5_falsify]
+            L += [f"  （出处 {v.topic.ref}）"]
     return L
+
+
+def report_section(subject, *, start_year: int | None = None,
+                   end_year: int | None = None) -> list[str]:
+    """报告正文里那一节【断语】（纯文本，与报告其它段同风格）。"""
+    head = ["", "------------------------------------------------------------------------",
+            "  【断语（按 references/09 的五段式生成；每条结论都可回到上面的盘面核对）】"]
+    if start_year is not None and end_year is not None:
+        head.append(f"  范围：{start_year}–{end_year}（应期用主星限/月限/太阳弧叠加，"
+                    "两套同指才算窗口）")
+    else:
+        head.append("  本命盘（应期见 `forecast.py` 的流年产物）")
+    return head + render(build(subject, start_year=start_year, end_year=end_year),
+                         markdown=False)
 
 
 def build(subject, *, start_year: int | None = None, end_year: int | None = None,

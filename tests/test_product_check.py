@@ -122,7 +122,9 @@ def _layered(d: Path, *, kind: str, y0: int = 2026, y1: int = 2026) -> None:
     for key in layers.step_keys(kind):
         body = [f"  {key} 的正文（测试桩）", "  列一      列二", "  ----      ----"]
         if key == "06":
-            body = body + ["", f"## {layers.AGENT_TODO_MARK}（对齐 liuyao 铁律 15 的防假读门禁）"]
+            # v1.5.0：06 必须是**断语**（五段式），闸门会查这几个标记
+            body = body + ["**断语**：测试桩", "**成色**：成（强度：中等）", "P1 取用神",
+                           "P2 盘面事实", "P5 依据与反证"]
         steps[key] = {
             "body": body,
             "summary": f"第 {key} 步（测试桩）",
@@ -337,11 +339,20 @@ def test_gate_rejects_block_key_moved_into_body(tmp_path):
     assert any("块内缺键" in m for m in rep.problems), rep.problems
 
 
-def test_gate_warns_on_unfilled_agent_step(tmp_path):
-    """`06-断语与解读.md` 还是空骨架时只给**警告**（脚本不能替 agent 摘 references 关键句）。"""
-    rep = product_check.check_products(make_forecast_dir(tmp_path))
-    assert rep.ok, rep.problems
-    assert any("空骨架" in w for w in rep.warnings), rep.warnings
+def test_gate_rejects_step06_without_verdicts(tmp_path):
+    """v1.5.0：`06-断语与解读.md` 若退回空骨架（没有断语五段），闸门必须红。
+
+    用户的原话：「报告里只有星盘信息，没有任何断语」——这条就是防止再退回去。
+    """
+    d = make_forecast_dir(tmp_path)
+    f = d / "06-断语与解读.md"
+    text = f.read_text(encoding="utf-8")
+    for mark in ("**断语**", "P1 取用神", "P2 盘面事实", "P5 依据与反证", "成色"):
+        text = text.replace(mark, "（略）")
+    f.write_text(text, encoding="utf-8")
+    rep = product_check.check_products(d)
+    assert not rep.ok
+    assert any("缺断语要素" in m for m in rep.problems), rep.problems
 
 
 def test_gate_rejects_kind_mismatch(tmp_path):

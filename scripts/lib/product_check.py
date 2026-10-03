@@ -144,6 +144,11 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
         if k == "06" and AGENT_TODO_MARK in t:
             rep.warn(f"{f} 仍是**空骨架**（{AGENT_TODO_MARK}）：对外交付前必须由 agent 补齐"
                      f"断语依据 / 成立条件 / 反证条件 / references 关键句摘录（第 6 层独立审查把关）")
+        if k == "06":
+            # v1.5.0：06 必须**真的含断语**（五段式），否则报告又退回「只有星盘信息」。
+            for mark in ("**断语**", "P1 取用神", "P2 盘面事实", "P5 依据与反证", "成色"):
+                if mark not in t:
+                    rep.bad(f"{f} 缺断语要素: {mark}（报告不许只有星盘信息）")
 
     jp = d / "chart-data.json"
     if jp.is_file():

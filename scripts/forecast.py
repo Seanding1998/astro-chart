@@ -520,9 +520,13 @@ def main() -> None:
         NATAL, args.start_year, args.end_year, width=72, bracket=True)
     tpl_lines = render_classical.template_index_block(
         NATAL, args.start_year, width=72, bracket=True)
+    from lib import verdicts as verdicts_mod
+    vlist = verdicts_mod.build(NATAL, start_year=args.start_year, end_year=args.end_year)
+    verdict_lines = verdicts_mod.report_section(NATAL, start_year=args.start_year,
+                                                end_year=args.end_year)
     report = "\n".join([
         natal_text, monthly_text, prog_text,
-        "\n".join(rulers_lines + recept_lines + timing_lines + tpl_lines),
+        "\n".join(rulers_lines + recept_lines + timing_lines + tpl_lines + verdict_lines),
     ])
     (outdir / "完整报告.txt").write_text(report, encoding="utf-8")
 
@@ -611,13 +615,14 @@ def main() -> None:
                    "command": "无（由前序数据推导）",
                    "selfcheck": ["口径已印在正文（整宫主星限 / 月限年÷12 等分 / 真实太阳弧）",
                                  "劫夺盘会逐行披露「整宫 vs 引擎宫头」的差异"]},
-            "06": {"body": tpl_lines + [
-                "## ⛔ 待 agent 填写（对齐 liuyao 铁律 15 的防假读门禁）", "",
-                "- 本步必须补齐：**逐条断语**（依据：点/相位/orb/时刻）+ **成立条件** + **反证条件**",
-                "- 应期取舍按 `references/08` 第三、四节的层级（主限 ＞ 主星限 ＞ 返照盘 ＞ 行运）",
-                "- 必须按上方「已加载 references」清单**逐条摘 1–2 句关键句**；只写文件名不算",
-                "- 模板规则见 `references/09` 第四节；未接入/引擎无实现的字段不得编造"],
-                "summary": "断语与解读：依据 / 成立条件 / 反证条件（脚本落骨架 + 模板索引，agent 填）",
+            "06": {"body": tpl_lines + verdicts_mod.render(vlist) + [
+                "## agent 复核项（不影响脚本交付）", "",
+                "- 上面断语由脚本按 `references/09` 五段式生成；应期已按 `references/08` 的层级"
+                "（主限 ＞ 主星限 ＞ 返照盘 ＞ 行运）**只认两套技法同指的年份**",
+                "- 请按上方「已加载 references」清单**逐条摘 1–2 句关键句**（防假读门禁）",
+                "- 复核：强度分项、已触发的反证条件、以及应期窗口是否成立",
+                "- 未接入/引擎无实现的字段不得编造"],
+                "summary": "断语：按 references/09 五段式生成（含成色/强度/应期区间/反证）；agent 补 references 摘录",
                 "data_source": "chart-data.json#/timing + references/08、09",
                 "command": "无（解读层由 agent 生成）",
                 "generator": layers_mod.GENERATOR_AGENT,

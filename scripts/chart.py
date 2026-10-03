@@ -244,8 +244,11 @@ def main() -> None:
     rulers_lines = render_classical.house_rulers_block(subject, width=66, bracket=False)
     recept_lines = render_classical.receptions_block(subject, width=66, bracket=False)
     tpl_lines = render_classical.template_index_block(subject, None, width=66, bracket=False)
+    from lib import verdicts as verdicts_mod
+    verdict_lines = verdicts_mod.report_section(subject)
+    vlist = verdicts_mod.build(subject)
     text = base_text.rstrip("\n") + "\n" + "\n".join(
-        rulers_lines + recept_lines + tpl_lines) + "\n"
+        rulers_lines + recept_lines + tpl_lines + verdict_lines) + "\n"
     (outdir / f"{stem}_report.txt").write_text(text, encoding="utf-8")
     print(text)
 
@@ -318,11 +321,11 @@ def main() -> None:
                    "data_source": "chart-data.json#/classical（`lib/dignity.py`）",
                    "command": "无（由前序数据推导）",
                    "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分）"]},
-            "06": {"body": tpl_lines + [
-                "## ⛔ 待 agent 填写（对齐 liuyao 铁律 15 的防假读门禁）", "",
-                "- 本步必须补齐：**逐条断语**（依据：点/相位/orb/时刻）+ **成立条件** + **反证条件**",
-                "- 必须按上方「已加载 references」清单**逐条摘 1–2 句关键句**；只写文件名不算",
-                "- 模板规则见 `references/09-断语模板与判断流程.md` 第四节（本步只给「本盘适用索引」）",
+            "06": {"body": tpl_lines + verdicts_mod.render(vlist) + [
+                "## agent 复核项（不影响脚本交付）", "",
+                "- 上面 N 条断语由脚本按 `references/09` 五段式生成，**结论都指回 P2 的盘面事实**",
+                "- 请按上方「已加载 references」清单**逐条摘 1–2 句关键句**（防假读门禁：只写文件名不算）",
+                "- 复核：强度分项是否与盘面一致、反证条件是否已触发、应期是否满足「两套技法同指」",
                 "- 未接入/引擎无实现的字段不得编造（清单见 `00-目录.md` 与附论）"],
                 "summary": "断语与解读：依据 / 成立条件 / 反证条件（脚本只落骨架 + 模板索引，由 agent 填）",
                 "data_source": "chart-data.json#/classical + references/09（模板）",
