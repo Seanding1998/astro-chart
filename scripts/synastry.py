@@ -158,7 +158,9 @@ def main() -> int:
     pa_params = json.loads(pa.read_text(encoding="utf-8"))
     pa_params = pa_params.get("params", pa_params)
     cmd = (f'venv/Scripts/python.exe scripts/synastry.py --a "{pa}" --b "{pb}" '
-           f'--name-a {args.name_a} --name-b {args.name_b}')
+           f'--name-a {args.name_a} --name-b {args.name_b}'
+           + (' --chart' if args.chart else '')
+           + ' --outdir "<产物目录>"')
     # v1.7.0（报告首页星盘图）：`--chart` 的双轮盘必须在 `write_layered` **之前**画好——
     # 分层交付会立刻渲染 `report.html`，图晚一步写就会漏出报告。
     if args.chart:

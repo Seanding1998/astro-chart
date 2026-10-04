@@ -910,6 +910,36 @@ def collect() -> list[Check]:
     checks.append(_bool("治理 / v1.6.0 tag 冻结在 3db7152（重建 tag 纪律）",
                         "3db7152…", tag_actual, "git rev-list -n 1 v1.6.0", tag_ok))
 
+    # ‥ 7) 首轮独立审查（S1 + S3）的回归看守：这几条都是「渲染层读了不存在的键」类缺陷
+    vd = _read("scripts/lib/verdicts.py")
+    checks.append(_bool("审查回归 / 生成命令进 chart-data.json 且有非空+可复跑判据（S3.2）",
+                        '"command": _relativize' + " + _validate_command",
+                        None, "scripts/lib/layers.py + scripts/lib/report_render.py",
+                        '"command": _relativize' in ly_src and "_validate_command" in rr
+                        and '"--outdir" not in cmd' in rr))
+    checks.append(_bool("审查回归 / 流年计数与应期窗口有阻断判据（S3.4）",
+                        "_validate_transit + range.events",
+                        None, "scripts/lib/report_render.py",
+                        "_validate_transit" in rr and 'rng.get("events")' in rr))
+    checks.append(_bool("审查回归 / 主星限取 lord_cn（S3.3）", "lord_cn",
+                        None, "scripts/lib/report_render.py", 'r.get("lord_cn")' in rr))
+    checks.append(_bool("审查回归 / 三入口的生成命令都带 --outdir（S3.1）", "3 处",
+                        "、".join(rel for rel in ("scripts/chart.py", "scripts/forecast.py",
+                                                  "scripts/synastry.py")
+                                  if '--outdir "<产物目录>"' not in _read(rel)) or "3 处",
+                        "scripts/{chart,forecast,synastry}.py",
+                        all('--outdir "<产物目录>"' in _read(rel)
+                            for rel in ("scripts/chart.py", "scripts/forecast.py",
+                                        "scripts/synastry.py"))))
+    checks.append(_bool("审查回归 / 两宫共主不再写「没有接触管道」（S1）",
+                        "与本题**主象征星是同一颗星**",
+                        None, "scripts/lib/verdicts.py",
+                        "与本题**主象征星是同一颗星**" in vd))
+    checks.append(_bool("审查回归 / P4 应期的复核入口指到 #/timing（S3.5）",
+                        "P4 应期来自 `chart-data.json#/timing`",
+                        None, "scripts/lib/verdicts.py",
+                        "P4 应期**来自 `chart-data.json#/timing`" in vd))
+
     return checks
 
 

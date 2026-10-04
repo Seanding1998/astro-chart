@@ -398,11 +398,17 @@ def main() -> None:
     from lib.version import skill_version
 
     ver_res = selfcheck_mod.verify_one(outdir / f"{stem}_params.json")
+    # v1.7.0（首轮独立审查 S3.1）：命令必须**照抄可复跑**——原来缺 `--outdir`（argparse
+    # required，照抄直接 exit 3）与 `--city`（查表定位的产物缺它就复现不了定位路径）。
     cmd = (f'venv/Scripts/python.exe scripts/chart.py --name {args.name} '
            f'--date {args.date} --time {args.time} --lat {loc.lat} --lng {loc.lng} '
-           f'--tz {loc.tz} --house-system {args.house_system}' + (' --assume-beijing-time' if args.assume_beijing_time else '')
+           f'--tz {loc.tz} --house-system {args.house_system}'
+           + (f' --city {args.city}' if args.city else '')
+           + (f' --nation {args.nation}' if args.nation else '')
+           + (' --assume-beijing-time' if args.assume_beijing_time else '')
            + (f' --time-sensitive {args.time_sensitive} --step {args.step}'
-              if args.time_sensitive is not None else ''))
+              if args.time_sensitive is not None else '')
+           + ' --outdir "<产物目录>"')
     layers_mod.write_layered(
         outdir, kind="chart", version=skill_version(), command=cmd,
         steps={
@@ -439,7 +445,7 @@ def main() -> None:
                 "summary": "独立校验：`verify.py` 五项自检 + 产物闸门判据（事实层复核入口）",
                 "data_source": "自检结果（`lib/selfcheck.py`）",
                 "command": cmd + " --verify",
-                "selfcheck": ["自检项与阈值见 `docs/maintenance.md` 与 `references/04`"]},
+                "selfcheck": ["自检项与阈值见 `docs/maintenance.md`；五项自检由 `scripts/verify.py` 执行"]},
         },
         data={"birth": params.get("birth"), "config": params.get("config"),
               "location": {"source": loc.source, "lat": loc.lat, "lng": loc.lng,

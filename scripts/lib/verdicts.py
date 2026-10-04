@@ -256,7 +256,8 @@ def _sign_tone(sign: str) -> str:
 
 
 def _reading(subject, topic: Topic, states: list[tuple[str, dict, str]],
-             recs: list[str], has_contact: bool, cusp_sign_cn: str = "") -> str:
+             recs: list[str], has_contact: bool, cusp_sign_cn: str = "",
+             shared_ruler: bool = False) -> str:
     """**人生层面的解读句**：写成命理师会说的话，而不是把字段拼起来。
 
     句法：<主题>：<宫头星座>命主<星> → 落<宫位>宫（该领域）→ 星座质地 → 状态（顺逆/尊贵/宫位性质）
@@ -307,6 +308,14 @@ def _reading(subject, topic: Topic, states: list[tuple[str, dict, str]],
         s4 = "第二条线：" + "；".join(sec) + "。"
     if recs:
         s4 += "关系上：" + "；".join(recs) + "。"
+    elif shared_ruler and len(states) > 1:
+        # v1.7.0（首轮独立审查 S1）：两宫共主时 `_aspect_between(同一颗星, 自己)` 必然 None，
+        # 于是 has_contact=False 走进下面那条分支，写出「上升宫主与主象征星之间没有相位」——
+        # 而它们是**同一颗星**（本盘 1 宫头金牛→金星、6 宫头天秤→金星），属自比，判据不适用。
+        # P2（`:374`）与 P3（`:428`）早就排除了这种情形，只有这里漏了。
+        s4 += ("问事人象征星（上升宫主）与本题**主象征星是同一颗星**（两宫共主）——"
+               "「没有接触管道」这条判据**不适用**，本项不据此下调"
+               "（本题内部其它主星之间的相位见 P2）。")
     elif len(states) > 1 and not has_contact:
         s4 += ("问事人象征星（上升宫主）与本题**主象征星**之间没有相位——"
                "没有接触管道，两条线各自发展（本题内部其它主星之间的相位见 P2）。")
@@ -446,7 +455,8 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     v.reading = _reading(subject, topic, states, recs,
                          path is not None and not shared_ruler,
                          cusp_sign_cn=(_rulers_by_house(subject).get(topic.houses[0], {})
-                                       .get("sign_cn", "")))
+                                       .get("sign_cn", "")),
+                         shared_ruler=shared_ruler)
     v.p5_basis = [f"主象征星强度 {main_total:+d}（门槛：≥{STRONG_AT} 有力、<{WEAK_BELOW} 无力；分项见 P2）"]
     if not self_topic:
         v.p5_basis.append(f"「{pair_verdict}」的判据：{why}")
@@ -655,8 +665,12 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
             # v1.6.0（独立终审 S3）：复核入口必须**真的在这个产物目录里**。
             # v1.5.0 一律写「报告/`_params.json`」，而 forecast/合盘产物**不写** `_params.json`，
             # 用户照这句话去核对只会撞空。改成两条都存在的机器可读文件。
-            L += [f"> 出处：{v.topic.ref}；本条的每一步都能在 `chart-data.json#/params` 与 "
-                  f"`01-本命盘.md`、`04-宫主星与接纳互容.md` 里逐字核对。"]
+            # v1.7.0（首轮独立审查 S3.5）：**P4 应期不在 `#/params` 里**——它来自
+            # `chart-data.json#/timing`（可读版是 `05-应期节点.md`）。原句把一整套 P1–P5 都指到
+            # `#/params`+01+04，照它去核对应期只会撞空。
+            L += [f"> 出处：{v.topic.ref}；P1–P3、P5 的每一步都能在 `chart-data.json#/params` 与 "
+                  f"`01-本命盘.md`、`04-宫主星与接纳互容.md` 里逐字核对；"
+                  f"**P4 应期**来自 `chart-data.json#/timing`（同一份数据的可读版是 `05-应期节点.md`）。"]
         else:
             body = _plain(v.reading)
             if body.startswith(v.topic.name + "："):

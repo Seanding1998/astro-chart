@@ -664,10 +664,14 @@ def main() -> None:
                               encoding="utf-8")
         ver_res = selfcheck_mod.verify_one(tmp_params)
 
+    # v1.7.0（首轮独立审查 S3.1）：照抄可复跑——补 `--outdir`（required）与 `--city`
     cmd = (f'venv/Scripts/python.exe scripts/forecast.py --name {args.name} '
            f'--date {args.date} --time {args.time} --lat {loc.lat} --lng {loc.lng} '
            f'--tz {loc.tz} --start-year {args.start_year} --end-year {args.end_year}'
-           + (' --assume-beijing-time' if args.assume_beijing_time else ''))
+           + (f' --city {args.city}' if args.city else '')
+           + (f' --nation {args.nation}' if args.nation else '')
+           + (' --assume-beijing-time' if args.assume_beijing_time else '')
+           + ' --outdir "<产物目录>"')
     # v1.6.0（F-19）：流年判断里「出生时间不确定」比本命更要紧（整条应期线都会移宫），
     # 所以 forecast 也接上 --time-sensitive；结论落进 02-流年天象.md。
     sens_lines: list[str] = []
@@ -753,7 +757,7 @@ def main() -> None:
                 "summary": "独立校验：`verify.py` 五项自检 + 产物闸门判据",
                 "data_source": "自检结果（`lib/selfcheck.py`）",
                 "command": cmd,
-                "selfcheck": ["自检项与阈值见 `docs/maintenance.md` 与 `references/04`"]},
+                "selfcheck": ["自检项与阈值见 `docs/maintenance.md`；五项自检由 `scripts/verify.py` 执行"]},
         },
         data={"birth": birth_info, "config": fc_params.get("config"),
               "location": {"source": loc.source, "lat": loc.lat, "lng": loc.lng,

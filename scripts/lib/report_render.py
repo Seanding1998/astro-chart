@@ -611,23 +611,38 @@ def _natal_block(data: dict, *, chart: dict | None = None) -> dict:
 
 
 def _transit_block(data: dict) -> dict:
+    """流年块：区间、计数、应期窗口。
+
+    v1.7.0（首轮独立审查 S3.4）：**这里原来读的全是不存在的键**——`range` 里只有
+    `{start_year, end_year, events}`，`solar_arc_by_year` 是 `{年份: 度数}` 的 dict 而不是
+    list，于是报告里「精准成相/流年事件」全印「—」、应期窗口一张卡都没有（而 `06` 的正文明明
+    写了可用窗口）。现在按**真实字段**取值，窗口用 `timing.profection` 的年段（它本来就是
+    「年主星窗口」），并容忍上游以后给出结构化 `windows`。
+    """
     timing = data.get("timing") or {}
     rng = data.get("range") or {}
     windows: list[dict] = []
-    for row in (timing.get("solar_arc_by_year") or []) if isinstance(timing, dict) else []:
-        if isinstance(row, dict):
-            windows.append({
-                "title": f"太阳弧 {row.get('year', '')}",
-                "start": str(row.get("year", "")),
-                "end": str(row.get("year", "")),
-                "techniques": ["太阳弧"],
-                "theme": row.get("theme") or "",
-            })
+    for row in (timing.get("profection") or []):
+        if not isinstance(row, dict):
+            continue
+        start, end = str(row.get("year_start") or ""), str(row.get("year_end") or "")
+        if not (start and end):
+            continue
+        windows.append({
+            "title": (f"第 {row.get('house')} 宫 · 年主星 "
+                      f"{row.get('lord_cn') or row.get('lord') or '—'}"),
+            "start": start, "end": end, "techniques": ["主星限（整宫年）"],
+            "theme": f"{row.get('sign_cn') or ''}（{row.get('age', '—')} 岁）",
+        })
+    for row in (data.get("windows") or []):
+        if isinstance(row, dict) and row.get("start"):
+            windows.append(row)
+    events = rng.get("events")
     return {
         "range": rng or None,
-        "counts": {"event_count": data.get("event_count"),
-                   "exact_count": data.get("exact_count"),
-                   "eclipse_count": data.get("eclipse_count")},
+        "counts": {"event_count": events,
+                   "exact_count": events,
+                   "eclipse_count": rng.get("eclipses")},
         "timing": timing if isinstance(timing, dict) else {},
         "windows": windows,
     }
@@ -700,7 +715,9 @@ def build_from_dir(outdir: str | Path, *, title: str = "", subtitle: str = "") -
                       or f"星盘报告 · {(params.get('birth') or {}).get('name', '')}"),
             "subtitle": (subtitle or old_meta.get("subtitle")
                          or f"{data.get('kind', '')} · astro-chart v{data.get('skill_version', '')}"),
-            "command": (data.get("location") or {}).get("command", ""),
+            "command": ((data.get("command")
+                         or (data.get("location") or {}).get("command")
+                         or (data.get("layered") or {}).get("command") or "")),
             "generated_from": {"data": DATA_FILE, "steps": list(steps.values())},
             "degraded": data.get("degraded"),
             "review": review,
@@ -868,6 +885,48 @@ def _validate_chart(rd: dict) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def _validate_command(rd: dict) -> tuple[list[str], list[str]]:
+    """v1.7.0（首轮独立审查 S3.2）：**生成命令必须进机器可读文件，且必须能复跑**。
+
+    原来 `chart-data.json` 里根本没有 command 字段，`build_from_dir` 读 `location.command`
+    拿到空串 → 报告顶部与 `报告数据.json#/meta.command` 印空命令（而契约文档规定它必填）。
+    """
+    kind = rd.get("kind")
+    cmd = str(((rd.get("meta") or {}).get("command") or "")).strip()
+    if kind in ("chart", "forecast", "synastry") and not cmd:
+        return ["`meta.command` 为空——生成命令必须由 `layers.write_layered` 写进 "
+                "`chart-data.json`，否则报告顶部印空命令、用户无法复跑"], []
+    if cmd and "--outdir" not in cmd:
+        return ["`meta.command` 里没有 `--outdir`——照抄会 exit 3（INPUT），不算「可复跑」"], []
+    return [], []
+
+
+def _validate_transit(rd: dict) -> tuple[list[str], list[str]]:
+    """v1.7.0（首轮独立审查 S3.3/S3.4）：流年块的**计数与窗口**不许是空壳。
+
+    原来 `_transit_block` 读的是不存在的键（`event_count`、把 `solar_arc_by_year` 当 list），
+    于是「精准成相/流年事件」印「—」、窗口卡一张都没有；年主星又取了不存在的 `lord`
+    → 「主星限（年）」整列空白。这里把「有没有真的取到」变成可阻断的判据。
+    """
+    errors: list[str] = []
+    if rd.get("kind") != "forecast":
+        return errors, []
+    tr = rd.get("transit") or {}
+    counts = tr.get("counts") or {}
+    if counts.get("event_count") is None:
+        errors.append("流年报告 `transit.counts.event_count` 为空"
+                      "（应取 `chart-data.json#/range.events`）")
+    if not (tr.get("windows") or []):
+        errors.append("流年报告没有任何应期窗口卡（`timing.profection` 的年段应能生成窗口）")
+    for row in ((tr.get("timing") or {}).get("profection") or []):
+        if isinstance(row, dict) and not (row.get("lord_cn") or row.get("lord")):
+            errors.append(f"主星限第 {row.get('house')} 宫缺年主星（`lord_cn`）")
+    rng = tr.get("range") or {}
+    if rng and not (rng.get("start_year") and rng.get("end_year")):
+        errors.append("`transit.range` 缺 `start_year`/`end_year`")
+    return errors, []
+
+
 def selector_stats(html: str) -> dict:
     """统计 `report.html` 的 class/id 选择器与内嵌 CSS 体量（G5 机器判据）。"""
     classes: set[str] = set()
@@ -898,6 +957,12 @@ def validate(rd: dict, *, html: str | None = None, strict_look: bool = True) -> 
         e4, w4 = _validate_chart(rd)
         errors += e4
         warnings += w4
+        e5, w5 = _validate_command(rd)
+        errors += e5
+        warnings += w5
+        e6, w6 = _validate_transit(rd)
+        errors += e6
+        warnings += w6
     else:
         warnings = []
     stats: dict = {}
@@ -1044,10 +1109,14 @@ def _transit_panel(tr: dict) -> str:
             f' · 技法：{"、".join(w.get("techniques") or []) or "—"}</p>'
             f'<p class="window-theme">{_esc(str(w.get("theme") or ""))}</p></div>')
     prof = (tr.get("timing") or {}).get("profection") or []
+    # v1.7.0（首轮独立审查 S3.3）：年主星的字段是 `lord_cn`（`lord` 是英文名，从来不存在于
+    # `timing.profection[]`）——原来取 `lord`，于是「主星限（年）」四行全部印成空串。
     prof_rows = "".join(
         f'<div class="timing-row">{_esc(str(r.get("year_start") or r.get("year") or ""))}'
-        f' → {_esc(str(r.get("year_end") or ""))} · {_esc(str(r.get("lord") or ""))}</div>'
+        f' → {_esc(str(r.get("year_end") or ""))} · '
+        f'{_esc(str(r.get("lord_cn") or r.get("lord") or "—"))}</div>'
         for r in prof if isinstance(r, dict))
+    eclipse = counts.get('eclipse_count')
     return f"""<div class="timing-grid">
   <div class="panel-col">
     <h3 class="panel-title">区间与计数</h3>
@@ -1055,8 +1124,10 @@ def _transit_panel(tr: dict) -> str:
       <tr><td>年份区间</td><td class="orb">{rng.get('start_year', '—')}–{rng.get('end_year', '—')}</td></tr>
       <tr><td>精准成相</td><td class="orb">{counts.get('exact_count') if counts.get('exact_count') is not None else '—'}</td></tr>
       <tr><td>流年事件</td><td class="orb">{counts.get('event_count') if counts.get('event_count') is not None else '—'}</td></tr>
-      <tr><td>日月食</td><td class="orb">{counts.get('eclipse_count') if counts.get('eclipse_count') is not None else '—'}</td></tr>
+      <tr><td>日月食</td><td class="orb">{eclipse if eclipse is not None else '见 <code>02-流年天象.md</code> 的日月食段'}</td></tr>
     </tbody></table>
+    <p class="section-note">「精准成相」与「流年事件」是同一批成相时刻（`chart-data.json#/range.events`）；
+      窗口卡取的是主星限的年段。</p>
   </div>
   <div class="panel-col">
     <h3 class="panel-title">主星限（年）</h3>

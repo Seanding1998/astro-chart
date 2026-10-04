@@ -59,6 +59,15 @@
 | `03` D1/D4 | 来源+存疑 88,338 字符（23.4%）与各篇同构样板 | 来源/存疑外挂到 `sources/`；标签图例与「定性声明」各收敛为 1 处权威 + 指针 |
 | `SKILL.md` 参考文档段 | 同一段里第二份「解读用知识」清单**漏了 07–10**（与路由表冲突） | 删除重复清单，只留路由表指针 |
 | 平台表述 | `SKILL.md` / `README` / `docs/troubleshooting.md` 里有「非 Windows 未实机验证」一类表述；CI 跑在非 Windows runner 上 | 按用户 2026-10-04 指示：**不再提这件事**。删掉那些表述，CI runner 改为 Windows；未验证边界表相应删行 |
+| 独立审查（v1.7.0 首轮，结论落在交付样本 `07`） | 附论口径表里代码路径前缀不一致（`lib/contexts.py` / `lib/verdicts.py` 与同表的 `scripts/verify.py` 并存） | 统一写 `scripts/lib/…`（三处） |
+| 独立审查（同上，**经复核为误报**） | 报告样本 `utc_datetime` 被判为「重复了本地值」 | 复核：`chart-data.json#/params/birth`、`报告数据.json#/natal/birth`、`report.html` 三处都是 `1956-10-01T11:46:00+00:00`，与 `julian_day` 一致 → **不成立**，不改；复核命令与取值记在该样本 `07` 的 `remediated` 里 |
+| 独立审查 S1（**必修**） | `06` 的健康段写「上升宫主与主象征星之间没有相位」——而本盘 1 宫头金牛、6 宫头天秤**同为金星**，属同一颗星自比；同文件 P2/P3 早已声明「两宫共主→判据不适用」（`lib/verdicts.py` 的 `_reading()` 漏了这条排除，`_aspect_between(同一颗星,自己)` 必然 None） | `_reading()` 增加 `shared_ruler` 分支（与 P2/P3 同款措辞），只在「两宫共主且多宫主题」时生效 |
+| 独立审查 S3.1 | 产物里印的「生成命令」**照抄不可复跑**：缺 `--outdir`（argparse required → exit 3）与 `--city`（查表定位的盘缺它就复现不了定位路径） | 三入口的 `cmd` 补 `--city`/`--nation`（有则加）与 `--outdir "<产物目录>"`；`00-目录.md` 那行改成「照抄可复跑，只需把 `<产物目录>` 换成你的目录」 |
+| 独立审查 S3.2 | `报告数据.json#/meta.command` 是空串 → `report.html` 顶部命令位空白（`html-report-guide` §2 规定必填） | `layers.write_layered` 把命令写进 `chart-data.json`；`build_from_dir` 按 `command → location.command → layered.command` 兜底；新增运行时判据「命令不为空且含 `--outdir`」 |
+| 独立审查 S3.3 | `report.html` 的「主星限（年）」四行年主星全空 | 渲染取 `lord_cn`（`timing.profection[]` 里从来没有 `lord` 字段） |
+| 独立审查 S3.4 | 「精准成相 / 流年事件」全印「—」、「流年与应期窗口」一张窗口卡都没有 | 计数取 `range.events`；窗口卡改由 `timing.profection` 的年段生成（4 张）；`solar_arc_by_year` 是 `{年: 度数}` 的 dict（原来当 list 迭代，静默变空）；新增运行时判据「流年报告的计数与窗口不许为空壳」 |
+| 独立审查 S3.5 | `06` 六条「出处」把 P4 应期也指到 `chart-data.json#/params` 与 `01`/`04` | 改为「P1–P3、P5 → `#/params` + `01`/`04`；**P4 应期 → `#/timing`**（可读版 `05-应期节点.md`）」 |
+| 独立审查 S4 | ①`references/04` 的小节写作 `7-1…7-6` 而三处引用写 `§7.1`；②`references/02` §7.3 仍标「⚠️ 待核实」；③附论 LMT 行末句对本盘（非 LMT 段）不成立；④`07` 写「自检项与阈值见 `references/04`」（那是次限知识篇） | ①04 小节改 `7.1…7.6`（含内部 `见 7.2`）；②02 §7.3 定案为「本命＝引擎默认 6°/5°+日月 1.5°，实测 7.06/7.09/6.27° 印证」，硬约束保留；③改成「**落在该段时**，自检会并列印出两个值」；④改指 `docs/maintenance.md` + `scripts/verify.py` |
 
 ### 治理
 

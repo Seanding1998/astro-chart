@@ -270,7 +270,7 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
         L += [""]
 
     L += ["## 口径声明（本产物实际使用）", "",
-          f"- 生成命令：`{command}`",
+          f"- 生成命令（**照抄可复跑**，只需把 `<产物目录>` 换成你的目录）：`{command}`",
           f"- 宫位制 / 黄道 / 容许度 / 参与点：见 `附论-精度与不确定性.md` 口径表"
           f"（与 `chart-data.json#/params` 同源）",
           "- 古典技法口径：宫主星取**宫头星座的古典庙主**（现代守护星仅说明）；三分性 Dorothean；"
@@ -311,17 +311,17 @@ def appendix_md(*, params: dict, kind: str, version: str,
     # ── v1.6.0（C7 / F-05）：口径表**按 kind 分支出表** ────────────────────
     # v1.5.0 及以前这里写死「日月 8°、其余 6°（含半六合/梅花）+ 相位 7 种」，
     # 而本命实际是引擎默认（5 种主相位、6°/5°、日月 +1.5°）——**每份本命/流年产物
-    # 都自带一张与自身正文矛盾、且违反 references/02:466 硬约束的技术前提表**。
+    # 都自带一张与自身正文矛盾、且违反 references/02 §7.3 硬约束的技术前提表**。
     # 8°/6° 只属于 `lib/contexts.py` 的**合盘/敏感度**路径。
     if kind == "synastry":
-        orb_row = "| 容许度 | 日月 8°、其余 6°（含半六合 30°、梅花 150°）——**合盘口径**（`lib/contexts.py`） |"
+        orb_row = "| 容许度 | 日月 8°、其余 6°（含半六合 30°、梅花 150°）——**合盘口径**（`scripts/lib/contexts.py`） |"
         kind_row = ("| 相位种类 | 7 种（合/冲/刑/三合/六合 + 半六合 30° + 梅花 150°；"
                     "**无 45°/135°**）——**合盘口径** |")
         point_row = "| 参与点 | 14 点（十大行星 + 凯龙 + 北交点 + ASC + MC；**无 DSC/IC**）——合盘口径 |"
     else:
         orb_row = ("| 容许度 | **本命**相位由**引擎默认**决定：合/冲/刑/三合 6°、六合 5°，"
                    "日月 +1.5°（→ 日月主相位 7.5°、日月六合 6.5°）。"
-                   "**8°/6° 是合盘与敏感性扫描的口径，不适用于本命表**（`references/02:466`） |")
+                   "**8°/6° 是合盘与敏感性扫描的口径，不适用于本命表**（`references/02` §7.3） |")
         kind_row = ("| 相位种类 | **以本报告实际打印的为准**（引擎默认主相位："
                     "合／冲／刑／三合／六合；本产物**不套用合盘口径**，合盘另见 `references/02`）。"
                     "逐条误差见正文【本命相位】段 |")
@@ -359,7 +359,7 @@ def appendix_md(*, params: dict, kind: str, version: str,
          f"| 互容计分 | Lilly：庙 +5、旺 +4；陷 −5、落 −4（只对古典七曜判尊贵） |",
          # v1.6.0（独立终审 S3）：分值口径必须声明，否则两套计分混用会翻结论
          f"| 偶然状态计分 | **引擎简化分**：角宫 +2 / 续宫 +1 / 果宫 0；逆行 −2；太阳光束内 −1"
-         f"（`lib/verdicts.py`）。⚠ 与 `references/07` 引的 Lilly《CA》p.115（7/4/11 宫 +4、"
+         f"（`scripts/lib/verdicts.py`）。⚠ 与 `references/07` 引的 Lilly《CA》p.115（7/4/11 宫 +4、"
          f"2/5 宫 +3、6/8 宫 −2、光束内 −4）**不是同一套**——本报告一律用前者，比较时别混用 |", ""]
 
     L += ["## 不确定与撤回规则", "",
@@ -485,6 +485,11 @@ def write_layered(outdir: str | Path, *, kind: str, version: str, command: str,
 
     data = _relativize({**data, "schema": SCHEMA, "skill_version": version, "kind": kind,
                         "degraded": degraded,
+                        # v1.7.0（首轮独立审查 S3.2）：**命令必须进机器可读文件**——
+                        # `报告数据.json#/meta.command` 与 `report.html` 的命令位都取这里；
+                        # v1.6.0 之前 `chart-data.json` 里根本没有 command 字段，
+                        # 于是渲染出来的命令位是空串（而 `html-report-guide` §2 规定它必填）。
+                        "command": _relativize(command, paths),
                         "files": {e["file"]: {"lines": e["lines"], "generator": e["generator"]}
                                   for e in entries},
                         "layered": {"steps": [e["key"] for e in entries], "absent": absent}},

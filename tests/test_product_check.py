@@ -143,15 +143,26 @@ def _layered(d: Path, *, kind: str, y0: int = 2026, y1: int = 2026) -> None:
             "generator": (layers.GENERATOR_AGENT if key == "06"
                           else layers.GENERATOR_SCRIPT),
         }
+    # v1.7.0（首轮独立审查 S3）：闸门新增两条**产物级**判据——命令必须含 `--outdir`（可复跑）、
+    # 流年报告必须有真实计数与应期窗口。测试桩因此也必须是一个「合法产物」，
+    # 而不是只有壳（否则桩本身就该被闸门拦下——那才是判据在起作用）。
+    extra: dict = {}
+    if kind == "forecast":
+        extra["range"] = {"start_year": y0, "end_year": y1, "events": 1}
+        extra["timing"] = {"profection": [{"year_start": f"{y0}-01-01",
+                                           "year_end": f"{y1 + 1}-01-01",
+                                           "house": 1, "lord_cn": "土星"}]}
     layers.write_layered(
-        d, kind=kind, version="test", command="pytest 桩", steps=steps,
+        d, kind=kind, version="test",
+        command='pytest 桩 --outdir "<产物目录>"', steps=steps,
         data={"params": {"birth": {"date": "2000-04-22", "time": "21:18",
                                    "timezone": "Asia/Shanghai", "city": "鄱阳",
                                    "latitude": 29.0, "longitude": 116.7},
                          "config": {"house_system": "Placidus", "zodiac_type": "Tropical"}},
               "classical": {"house_rulers": [], "essential": [], "receptions": {},
                             "is_diurnal": True},
-              "validation": {"verify": {"ok": True, "failed": []}}},
+              "validation": {"verify": {"ok": True, "failed": []}},
+              **extra},
         title="测试报告", subtitle="pytest 桩",
         absent={"02": "测试桩未含", "03": "测试桩未含", "05": "测试桩未含"}
         if kind == "chart" else None,
