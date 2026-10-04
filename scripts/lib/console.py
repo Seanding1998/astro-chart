@@ -1,9 +1,9 @@
-"""控制台出口统一（⑧ 从 liuyao 移植）：Windows GBK 控制台会把中文输出变成乱码或
+"""控制台出口统一（⑧）：Windows GBK 控制台会把中文输出变成乱码或
 `UnicodeEncodeError`，看起来像「脚本异常」，实际只是编码。
 
 上一版的实测缺口：`scripts/` 与 `scripts/lib/` 里 `reconfigure` / `chcp` /
 `PYTHONIOENCODING` 命中数为 **0**，而 `preflight.py` 等会打印中文步骤名——在 GBK
-控制台上正是 liuyao 修过的那个坑。
+控制台上是实测踩过的坑。
 
 用法（每个入口脚本 `main()` 的第一行）：
 

@@ -3,8 +3,8 @@
 ## 为什么这么做
 
 用户要求（2026-10-03）：「要有生成的报告啊，输出也要有层次的目录，而不是你现在直接平铺」。
-参照物是 liuyao：`步骤0-自动排盘.md` … `步骤8-断后校验.md` + `liuyao-data.json` +
-`liuyao-report.html`，每步一个固定模板，块内列明「本步已加载 references 清单 + 关键句摘录」。
+做法是每个分步一个文件、固定模板，块内列明「本步已加载的 references 清单 + 关键句摘录」——
+这样读的人能按主题看，也能一眼看出某一步到底加载了什么。
 
 ## 硬约束：不重写内容、不动 `完整报告.txt` 一个字节
 
@@ -188,7 +188,7 @@ def step_md(key: str, *, body: list[str], command: str, data_source: str,
         ref_lines += [f"  - `{f}` · {where}" for f, where in refs]
         if key == "06":
             ref_lines.append("  - ⛔ **本节的 references 摘录由 agent 补齐**：只写文件名不算，"
-                             "必须逐条摘 1–2 句关键句（对齐 liuyao 铁律 15 的防假读门禁）")
+                             "必须逐条摘 1–2 句关键句（防假读门禁：只写文件名不算）")
         else:
             ref_lines.append("  - （本步是**事实层**，脚本不加载解读 references；"
                              "上面的加载要求是给解读步用的）")

@@ -501,6 +501,37 @@ def collect() -> list[Check]:
     checks.append(_bool("产物缓存 / maintenance 写明键的构成", "源码指纹",
                         None, "docs/maintenance.md", "源码指纹" in md))
 
+    # ---- 独立性：本 skill 不许引用别的 skill（用户 2026-10-04 明确要求）
+    banned = ("六爻", "liuyao", "卦例", "摇卦", "占卦", "问卦", "paipan", "--from-json", "铁律")
+    scanned = ["SKILL.md", "README.md", "CHANGELOG.md", "docs/maintenance.md",
+               "docs/api-notes.md", "docs/troubleshooting.md", "scripts/product_check.py",
+               "scripts/lib/product_check.py", "scripts/lib/layers.py",
+               "scripts/lib/product_cache.py", "scripts/lib/console.py",
+               "scripts/lib/exitcodes.py", "scripts/chart.py", "scripts/forecast.py",
+               "scripts/synastry.py", "tests/test_layers.py", "tests/conftest.py"]
+    hits: list[str] = []
+    for rel in scanned:
+        try:
+            body = _read(rel)
+        except OSError:
+            continue
+        for token in banned:
+            if token in body:
+                hits.append(f"{rel}:{token}")
+    checks.append(_bool("独立性 / 全库不引用别的 skill（六爻/liuyao/卦例…）",
+                        "0 处命中", "、".join(hits[:6]) if hits else "0 处",
+                        "SKILL/README/CHANGELOG/docs/scripts/tests", not hits))
+    refs_dir = SKILL_ROOT / "references"
+    ref_hits = []
+    for ref in sorted(refs_dir.glob("*.md")):
+        body = ref.read_text(encoding="utf-8", errors="replace")
+        for token in banned:
+            if token in body:
+                ref_hits.append(f"{ref.name}:{token}")
+    checks.append(_bool("独立性 / references 也不引用别的 skill",
+                        "0 处命中", "、".join(ref_hits[:6]) if ref_hits else "0 处",
+                        "references/*.md", not ref_hits))
+
     return checks
 
 

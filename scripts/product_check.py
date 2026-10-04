@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""产物完整性闸门 CLI（⑧ 从 liuyao 的 `--validate` 移植）。
+"""产物完整性闸门 CLI（⑧ 交付前自检）。
 
     venv/Scripts/python.exe scripts/product_check.py <产物目录>
     venv/Scripts/python.exe scripts/product_check.py <产物目录> --json

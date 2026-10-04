@@ -670,7 +670,7 @@ def main() -> None:
     except Exception as exc:                      # 画图失败不影响文字报告
         print(f"  星盘图生成失败（不影响报告）: {exc}")
 
-    # ⑧ 产物完整性闸门（对应 liuyao 的 --validate）：报告与产物都写完了才查。
+    # ⑧ 产物完整性闸门：报告与产物都写完了才查。
     #    不通过就以退出码 1 结束（不交付）。
     chk = product_check.check_products(outdir)
     if not chk.ok:

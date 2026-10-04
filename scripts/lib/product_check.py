@@ -1,19 +1,18 @@
-"""运行时**产物完整性闸门**（⑧ 从 liuyao 的 `--validate` 移植）。
+"""运行时**产物完整性闸门**（⑧ 交付前自检）。
 
 ## 为什么要有它
 
 `tests/test_output_stability.py` 那套逐字节基线是 **test-time** 的：它保证「输出没变」，
 但不保证「输出是完整的」。于是在交付前存在一个真空——**空报告、截断报告、占位文本、
-降级没留痕**，全都能一路走到用户手里。liuyao 把这件事做成运行时闸门
-（`generate_report.py --validate`，11 类校验），我们照做。
+降级没留痕**，全都能一路走到用户手里。所以在运行时加一道闸门：
+产物写完先自己查一遍结构与留痕，再决定交不交。
 
 ## 设计原则
 
 只做**结构性**检查，不做语义判断：宁可漏报，也不误报。因为误报的代价是「正常产物被
-判不通过」——`forecast.py` 拿它当改名门禁（不通过就停在临时名上），误报会让正常任务
-永远拿不到终名。
+判不通过」——`forecast.py` / `chart.py` 写完产物就调它，误报会让正常产物被判成不合格、交不出去。
 
-检查四类（对齐 liuyao 的做法）：
+检查四类：
 
 1. **文件齐全**：该有的产物都在，且非空
 2. **结构完整**：报告的必备小节都在、每月小节约有内容（防截断）
@@ -144,8 +143,11 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
         if k == "06" and AGENT_TODO_MARK in t:
             rep.warn(f"{f} 仍是**空骨架**（{AGENT_TODO_MARK}）：对外交付前必须由 agent 补齐"
                      f"断语依据 / 成立条件 / 反证条件 / references 关键句摘录（第 6 层独立审查把关）")
-        if k == "06":
-            # v1.5.0：06 必须**真的含断语**（五段式），否则报告又退回「只有星盘信息」。
+        if k == "06" and kind in ("chart", "forecast"):
+            # v1.5.0：chart/forecast 的 `06-断语与解读.md` 必须**真的含断语**（五段式），
+            # 否则报告又退回「只有星盘信息」——这是用户点名的失败模式。
+            # 合盘的分步号是 01–05、断语档在 `04-断语与解读.md`，且尚未自动化（由上面的
+            # 「空骨架」警告覆盖），所以这里只对 chart/forecast 判死。
             for mark in ("**断语**", "P1 取用神", "P2 盘面事实", "P5 依据与反证", "成色"):
                 if mark not in t:
                     rep.bad(f"{f} 缺断语要素: {mark}（报告不许只有星盘信息）")
@@ -341,7 +343,7 @@ def _check_provenance(prov: dict, rep: Report) -> None:
 
 
 def _check_degraded(prov: dict, text: str, d: Path, rep: Report) -> None:
-    """降级必须三处同真同假（⑧ 移植点：声明要留痕的事，得由机器查真留痕）。"""
+    """降级必须三处同真同假（⑧：声明要留痕的事，得由机器查真留痕）。"""
     degraded = prov.get("degraded")
     is_deg = bool(degraded)
     marked = DEGRADE_MARK in text
