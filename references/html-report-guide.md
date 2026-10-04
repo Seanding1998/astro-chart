@@ -131,6 +131,7 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 | 9 | **`报告数据.json` 与磁盘分步 md 同步** | agent 补齐 06 之后忘了重渲染 = HTML 陈旧副本（F-20） |
 | 10 | **星盘图（v1.7.0）**：`natal.chart` 存在且类型正确；有 `svg` 时它必须是 `<svg>`、无危险构造；**`report.html` 里必须有 `<svg`**（JSON 有图而 HTML 没有 = 陈旧副本） | 报告前面部分要有星盘图，且图与其余内容同源；「没图」只给**警告**，「图坏了」才阻断 |
 | 11 | **格局（v1.8.0）**：`natal.patterns` 是列表；每项的 `id ∈ GK-01…GK-08`、`status ∈ {严格成局, 成局}`；有格局时 `report.html` 里必须有 `class="pattern-table"` | 格局只有一个权威（`lib/patterns.py` → `#/patterns`）；报告里有几张 `pat-id` 行就有几项 |
+| 12 | **锚点（v1.8.0）**：`md_full` 与产物里出现的每个锚点（`NN-x.y`、`GK-nn`）都必须能在 `references/` 里解析 | 锚点是产物与知识库之间**唯一的指针**（库内已无外链与来源出处）；写错 = 指路指到空房子。解析实现：`lib/anchors.py` |
 
 ---
 

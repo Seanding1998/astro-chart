@@ -865,6 +865,22 @@ def _validate_review(rd: dict) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def _validate_anchors(rd: dict) -> tuple[list[str], list[str]]:
+    """v1.8.0：产物里出现的**每个锚点**都必须能在知识库里解析。
+
+    锚点是产物与知识库之间**唯一的指针**（库内已无外链与来源出处）——写错锚点等于指路指到
+    空房子，比不写更坏。这里扫分步 md 原文（`md_full`）与产出的锚点；解析实现只有
+    `lib/anchors.py` 一处（判据与产物共用，避免两套规则）。
+    """
+    from lib import anchors
+    text = "\n".join(str(v) for v in (rd.get("md_full") or {}).values())
+    bad = anchors.problems(text)
+    if not bad:
+        return [], []
+    return [f"产物里有指不到的锚点：{'、'.join(bad[:6])}"
+            "（锚点必须能在 `references/` 里解析，见 `lib/anchors.py`）"], []
+
+
 def _validate_patterns(rd: dict) -> tuple[list[str], list[str]]:
     """v1.8.0：格局段的结构判据（HTML ↔ JSON 的同源检查在 `validate()` 里做）。
 
@@ -996,6 +1012,9 @@ def validate(rd: dict, *, html: str | None = None, strict_look: bool = True) -> 
         e7, w7 = _validate_patterns(rd)
         errors += e7
         warnings += w7
+        e8, w8 = _validate_anchors(rd)
+        errors += e8
+        warnings += w8
     else:
         warnings = []
     stats: dict = {}

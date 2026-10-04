@@ -137,7 +137,7 @@ def routing_coverage(skill: str) -> dict:
 
     返回 `{"region_chars", "total", "uncovered": [..]}`。
     """
-    region_m = re.search(r"(?ms)^### 强制加载路由表.*?(?=^### )", skill)
+    region_m = re.search(r"(?ms)^## 参考资料加载条件表（唯一源点）.*?(?=^## |\Z)", skill)
     region = region_m.group(0) if region_m else ""
     per_file: dict[str, set[int]] = {}
     global_ord: set[int] = set()
@@ -275,6 +275,63 @@ def d5_report() -> dict:
     if len(rows10) != len(ents10):
         problems.append(f"10 盘型：表 {len(rows10)} 行 / 说明 {len(ents10)} 条")
     return {"problems": problems, "counts": counts}
+
+
+def index_report() -> dict:
+    """v1.8.0：规则编号注册表 + 锚点体检（唯一实现 `lib/anchors.py`）。
+
+    - 四族编号（AR/WF/PR/GK）齐备、GK 与 `lib/patterns.py` 一致
+    - 每行「定义源」里的锚点/文件**真实存在**（指到空房子比不写更坏）
+    - `scripts/**/*.py` 与 `references/**/*.md` 里出现的**每一个锚点**都必须可解析
+    """
+    from lib import anchors  # noqa: PLC0415（脚本内延迟导入，避免测试收集时循环）
+
+    problems: list[str] = []
+    idx = _read("references/rule-index.md")
+    fams: dict[str, list[str]] = {}
+    for p in ("AR", "WF", "PR", "GK"):
+        fams[p] = re.findall(rf"\b{p}-(\d{{2}})\b", idx)
+    counts = {k: len(set(v)) for k, v in fams.items()}
+    if counts["AR"] < 12:
+        problems.append(f"AR 段只有 {counts['AR']} 条（应 ≥12）")
+    if counts["WF"] < 12:
+        problems.append(f"WF 段只有 {counts['WF']} 条（应 ≥12）")
+    if counts["PR"] < 15:
+        problems.append(f"PR 段只有 {counts['PR']} 条（应 ≥15）")
+    if sorted(f"GK-{n}" for n in fams["GK"]) != [f"GK-{i:02d}" for i in range(1, 9)]:
+        problems.append(f"GK 段不是 GK-01…GK-08：{sorted(fams['GK'])}")
+    # 每行的「定义源」必须指得实
+    for row in idx.splitlines():
+        if not row.startswith("|"):
+            continue
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        if len(cells) < 4 or cells[0] in ("ID",) or set(cells[0]) <= set("-: "):
+            continue
+        src = cells[3]
+        for m in re.finditer(r"references/(\d\d)-[^`\s]*\.md\s*§\s*([0-9]+)(?:\.([0-9]+))?", src):
+            num, sec, sub = m.group(1), int(m.group(2)), m.group(3)
+            ok_src = (anchors.resolve(f"{num}-{sec}.{sub}") if sub is not None
+                      else anchors.resolve_section(num, sec))
+            if not ok_src:
+                problems.append(f"{cells[0]} 定义源小节不存在：{num} § {sec}"
+                                + (f".{sub}" if sub else ""))
+        for m in re.finditer(r"`([^`]+\.(?:py|md|json))`", src):
+            if not (SKILL_ROOT / m.group(1)).exists():
+                problems.append(f"{cells[0]} 定义源文件不存在：{m.group(1)}")
+    # 锚点：脚本与知识库里的都必须可解析
+    bad: list[str] = []
+    for p in sorted((SKILL_ROOT / "scripts").rglob("*.py")):
+        if p.name == "anchors.py":
+            continue
+        bad += [f"{p.name}:{a}" for a in anchors.problems(p.read_text(encoding="utf-8"))]
+    for p in sorted((SKILL_ROOT / "references").rglob("*.md")):
+        bad += [f"{p.name}:{a}" for a in anchors.problems(p.read_text(encoding="utf-8"))]
+    problems += [f"锚点不存在：{x}" for x in dict.fromkeys(bad)]
+    return {"problems": problems, "counts": counts,
+            "ids": counts and {k: len(v) for k, v in fams.items()},
+            "anchors_in_code": len(anchors.found(
+                "\n".join(p.read_text(encoding="utf-8")
+                          for p in sorted((SKILL_ROOT / "scripts").rglob("*.py")))))}
 
 
 def requirements_pins() -> dict[str, str]:
@@ -823,11 +880,12 @@ def collect() -> list[Check]:
         "SKILL.md 第 5 层路由表 ↔ references/NN-*.md 的 ## 节",
         not cov["uncovered"] and cov["total"] >= 70))
     checks.append(_bool(
-        "结构 / 路由表自称单一权威、且不再有第二份重复清单",
-        "「强制加载路由表（单一权威）」+ 旧清单已删",
-        "有" if "强制加载路由表（单一权威）" in skill else None,
-        "SKILL.md 第 5 层 / 参考文档段",
-        "强制加载路由表（单一权威）" in skill
+        "结构 / 加载条件只有一处源点（文末），且没有第二份重复清单",
+        "文末「参考资料加载条件表（唯一源点）」+ 第 5 层只有指针",
+        "有" if "## 参考资料加载条件表（唯一源点）" in skill else None,
+        "SKILL.md 文末 / 第 5 层",
+        "## 参考资料加载条件表（唯一源点）" in skill
+        and "### 强制加载路由表（单一权威）" not in skill
         and "`references/04-次限.md` — 次限的权重" not in skill))
     checks.append(_bool(
         "结构 / 08 的自带必读节清单已让位给路由表",
@@ -947,6 +1005,36 @@ def collect() -> list[Check]:
     checks.append(_bool("D5 / 四处表与说明一一对应（无孤儿条目）", "0 问题",
                         "；".join(d5["problems"][:4]) if d5["problems"] else "0 问题",
                         "references/02/04/07/10", not d5["problems"]))
+
+    # ‥ 4d) v1.8.0：规则编号注册表 + 锚点（加载条件唯一源点见文末）
+    idx = index_report()
+    ic = idx["counts"]
+    checks.append(_bool("索引 / references/rule-index.md 四族齐备（AR/WF/PR/GK）",
+                        "AR≥12 WF≥12 PR≥15 GK=8",
+                        f"AR={ic['AR']} WF={ic['WF']} PR={ic['PR']} GK={ic['GK']}",
+                        "references/rule-index.md",
+                        ic["AR"] >= 12 and ic["WF"] >= 12 and ic["PR"] >= 15
+                        and ic["GK"] == 8))
+    checks.append(_bool("索引 / 每行的「定义源」都指得实（锚点/文件存在）", "0 问题",
+                        "；".join(p for p in idx["problems"] if "定义源" in p)[:90] or "0 问题",
+                        "references/rule-index.md",
+                        not any("定义源" in p for p in idx["problems"])))
+    checks.append(_bool("锚点 / 脚本与知识库里的每个锚点都能解析", "0 个坏锚点",
+                        "；".join(p for p in idx["problems"] if "锚点" in p)[:120] or "0 个",
+                        "scripts/**/*.py + references/**/*.md",
+                        not any("锚点" in p for p in idx["problems"])))
+    checks.append(_bool("锚点 / 唯一实现 lib/anchors.py 存在且被产物引用", "存在 + 被引用",
+                        None, "scripts/lib/anchors.py",
+                        (SKILL_ROOT / "scripts" / "lib" / "anchors.py").is_file()
+                        and "anchors" in _read("scripts/lib/verdicts.py")))
+    checks.append(_bool("加载 / 第 5 层不再自带清单、源点只在文末一处",
+                        "第 5 层有指针 + 文末有节",
+                        f"指针={skill.count('### 加载条件：源点在文末')} "
+                        f"文末={skill.count('## 参考资料加载条件表（唯一源点）')}",
+                        "SKILL.md",
+                        "### 加载条件：源点在文末" in skill
+                        and "## 参考资料加载条件表（唯一源点）" in skill
+                        and "### 强制加载路由表（单一权威）" not in skill))
 
     # ‥ 5) 历史地方时（LMT）口径
     ct_src = _read("scripts/lib/civil_time.py")

@@ -14,7 +14,7 @@ import pytest
 
 from conftest import CHART_CMDS, run
 
-from lib import verdicts
+from lib import anchors, verdicts
 from lib.engine import NatalChart
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
@@ -39,8 +39,11 @@ def test_all_topics_have_five_sections(ben):
 
 
 def test_every_verdict_cites_reference(ben):
+    """v1.8.0：出处改成**库内锚点**（外链与来源出处已退役）——每条断语都必须带可解析锚点。"""
     md = "\n".join(verdicts.render(verdicts.build(ben.subject)))
-    assert md.count("references/09") >= 6
+    assert md.count("锚点") >= 6
+    assert anchors.problems(md) == [], anchors.problems(md)
+    assert len(anchors.found(md)) >= 5, anchors.found(md)
 
 
 def test_strength_line_is_recomputable(ben):

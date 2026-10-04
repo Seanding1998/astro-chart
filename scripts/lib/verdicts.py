@@ -71,8 +71,12 @@ class Topic:
     background: tuple[int, ...]      # 背景宫（只作参照，不单独下结论）
     natural: tuple[str, ...]         # 自然象征
     ask: str                         # 这个主题在问什么（P1 用）
-    ref: str                         # references/09 的锚点
+    ref: str                         # references/09 的锚点（人可读写法）
     falsify: tuple[tuple[str, str], ...]   # (条件键, 改写结论)
+    #: v1.8.0：五段式各块的**锚点**（P1 取用神／P2 盘面事实／P3 成色／P4 应期／P5 依据与反证）
+    #: 去掉来源出处之后，「这条结论凭什么」只能靠库内指针回答——产物里逐块印锚点，
+    #: 由 `lib/anchors.py` 的 `resolve()` 与一致性检查保证「写出来的锚点真的存在」。
+    anchors: tuple[tuple[str, str], ...] = ()
 
 
 #: 主题表——**逐条对应 `references/09` 第四节**（改这里要同步那份文件）
@@ -82,6 +86,8 @@ TOPICS: tuple[Topic, ...] = (
           natural=("Sun", "Moon"),
           ask="体质与性情、人生基调、以及「我是谁」这条线怎么走",
           ref="references/09 · 第三节 3.3（1 宫：问事人自身）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.0"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
           falsify=(("asc_ruler_retrograde", "性情与行动上反复、内耗"),
                    ("asc_ruler_harm", "体质偏弱或与环境的摩擦大"),
                    ("asc_ruler_combust", "自我被压制、难以独立表达"))),
@@ -90,6 +96,8 @@ TOPICS: tuple[Topic, ...] = (
           natural=("Jupiter", "Venus", "Saturn", "Moon"),
           ask="钱从哪来、能不能到手、到手后守不守得住",
           ref="references/09 · 第四节 4.1（Lilly CA 2 宫章）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.1"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
           falsify=(("ruler_in_loss_houses", "损耗/债务/被拖累"),
                    ("ruler_retrograde", "反复、先得后失"),
                    ("benefic_unconnected", "不得据吉星位置断发财（把象征当承诺）"),
@@ -100,6 +108,8 @@ TOPICS: tuple[Topic, ...] = (
           natural=("Mars", "Venus"),
           ask="事业/职业的方向、能否显达、升迁的阻力在哪",
           ref="references/09 · 第四节 4.2（Lilly CA《Of the Profession》）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.2"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
           falsify=(("ruler_weak_no_dignity", "发展受限、以稳定为主（不得断事业高峰）"),
                    ("ruler_retrograde", "升迁延迟、制度性阻力"),
                    ("pay_mismatch", "职位上升但收入不匹配"),
@@ -109,6 +119,8 @@ TOPICS: tuple[Topic, ...] = (
           natural=("Venus", "Moon"),
           ask="关系的实质、能否成、成的代价",
           ref="references/09 · 第四节 4.3（Lilly CA CHAP. XLIX）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.3"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
           falsify=(("no_contact", "无成事机制（无接触管道），不是「缘分尚可」"),
                    ("venus_strong_ruler_weak", "氛围浓但关系无承诺"),
                    ("ruler_combust", "对方状况不明/反复"),
@@ -118,6 +130,8 @@ TOPICS: tuple[Topic, ...] = (
           natural=("Saturn", "Mars"),
           ask="身体的基本盘、易受影响的部位与性质（**不给病名**）",
           ref="references/09 · 第四节 4.4（Lilly CA CHAP. XLIV）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.4"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-4.1")),
           falsify=(("asc_ruler_harm", "体质偏弱、恢复慢"),
                    ("malefic_hits_asc", "急性发作或外伤的倾向"))),
     Topic(key="study", name="学业与远行",
@@ -125,6 +139,8 @@ TOPICS: tuple[Topic, ...] = (
           natural=("Mercury", "Jupiter"),
           ask="高等学问/远行/迁移这条线顺不顺、什么时候动",
           ref="references/09 · 第四节（9 宫：长途旅行、学术、外邦）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.0"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
           falsify=(("ruler_in_loss_houses", "因犹豫或外部阻碍而推迟"),
                    ("ruler_retrograde", "反复、走了又回头"))),
 )
@@ -655,20 +671,28 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
     """把断语渲染成行。`markdown=True` 给分层交付的 md；`False` 给定宽的报告正文。"""
     L: list[str] = []
     for v in verdicts:
+        amap = dict(v.topic.anchors)
+        a_line = " · ".join(f"{k} {a}" for k, a in v.topic.anchors)
         if markdown:
-            L += ["", f"### {v.topic.name}", "", f"**断语**：{v.reading}", "",
-                  f"**成色**：{v.p3}（强度：{v.strength}）", ""]
+            L += ["", f"### {v.topic.name}", "", f"**断语**：{v.reading}", ""]
+            L += [f"**成色**：{v.p3}（强度：{v.strength}）"
+                  + (f"（锚点 {amap['P3']}）" if amap.get("P3") else ""), ""]
             blocks = [("P1 取用神", v.p1), ("P2 盘面事实", v.p2),
                       ("P4 应期（区间）", v.p4), ("P5 依据与反证", v.p5_basis + v.p5_falsify)]
             for title, items in blocks:
-                L += [f"**{title}**"] + [f"- {x}" for x in items] + [""]
+                key = title.split(" ")[0]
+                anchor = amap.get(key)
+                L += [f"**{title}**" + (f"（锚点 {anchor}）" if anchor else "")]
+                L += [f"- {x}" for x in items] + [""]
             # v1.6.0（独立终审 S3）：复核入口必须**真的在这个产物目录里**。
             # v1.5.0 一律写「报告/`_params.json`」，而 forecast/合盘产物**不写** `_params.json`，
             # 用户照这句话去核对只会撞空。改成两条都存在的机器可读文件。
             # v1.7.0（首轮独立审查 S3.5）：**P4 应期不在 `#/params` 里**——它来自
             # `chart-data.json#/timing`（可读版是 `05-应期节点.md`）。原句把一整套 P1–P5 都指到
             # `#/params`+01+04，照它去核对应期只会撞空。
-            L += [f"> 出处：{v.topic.ref}；P1–P3、P5 的每一步都能在 `chart-data.json#/params` 与 "
+            # v1.8.0：来源出处改成**库内锚点**（`references/NN-x.y`）——库内已无外链与来源列表，
+            # 「这条结论凭什么」只能靠锚点回答；锚点由 `lib/anchors.py` 统一解析。
+            L += [f"> 锚点：{a_line}。其中 P1–P3、P5 的每一步都能在 `chart-data.json#/params` 与 "
                   f"`01-本命盘.md`、`04-宫主星与接纳互容.md` 里逐字核对；"
                   f"**P4 应期**来自 `chart-data.json#/timing`（同一份数据的可读版是 `05-应期节点.md`）。"]
         else:
@@ -681,7 +705,7 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
             L += [f"  · 应期：{_plain(x)}" for x in v.p4]
             L += [f"  · 依据：{_plain(x)}" for x in v.p5_basis]
             L += [f"  · 反证：{_plain(x)}" for x in v.p5_falsify]
-            L += [f"  （出处 {v.topic.ref}）"]
+            L += [f"  （锚点 {a_line}）"]
     return L
 
 

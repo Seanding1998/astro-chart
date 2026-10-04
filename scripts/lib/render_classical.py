@@ -19,6 +19,12 @@ RULE_CHAR = "-"
 TITLE_HOUSE = "宫主星与接纳互容（古典技法）"
 TITLE_TIMING = "应期节点（主星限·月限·法达·太阳弧·ZR·主限）"
 TITLE_TEMPLATE = "断语模板索引（模板全文见 references/09）"
+#: 各段的**库内锚点**（v1.8.0）：库内已无外链与来源出处，「这段的依据在哪」靠锚点回答。
+#: ⚠ 锚点印在标题**方括号之外**——`product_check` 与冻结基线都按 `【原标题】` 逐字校验，
+#: 把锚点塞进标题里会把那段契约字符串改掉（实测会让 forecast 直接 exit 1）。
+ANCHOR_HOUSE = "07-3.1"
+ANCHOR_TIMING = "08-3.1"
+ANCHOR_TEMPLATE = "09-4.10"
 
 #: 报告里最多印几条主限方向（全量可到 200+ 条，报告只印最近的）
 PD_PRINT_LIMIT = 6
@@ -28,15 +34,17 @@ def _rule(width: int) -> str:
     return RULE_CHAR * width
 
 
-def _head(title: str, width: int, bracket: bool) -> list[str]:
+def _head(title: str, width: int, bracket: bool, anchor: str | None = None) -> list[str]:
     label = f"  【{title}】" if bracket else f"  {title}"
+    if anchor:
+        label += f"（锚点 {anchor}）"
     return ["", _rule(width), label, _rule(width)]
 
 
 def house_rulers_block(subject, *, width: int = 66, bracket: bool = False) -> list[str]:
     """宫主星表：宫头星座 →（古典庙主 / 现代守护星）→ 主星落座落宫与状态。"""
     rows = dignity.house_rulers(subject)
-    L = _head(TITLE_HOUSE, width, bracket)
+    L = _head(TITLE_HOUSE, width, bracket, ANCHOR_HOUSE)
     L.append("  口径：宫主星取「宫头所在星座」的古典庙主；现代守护星仅作说明（断事以古典为准）")
     L.append("  宫  宫头   古典主星  现代守护星  主星落座 落宫  主星尊贵/损害        主星状态")
     for r in rows:
@@ -62,7 +70,8 @@ def receptions_block(subject, *, width: int = 66, bracket: bool = False) -> list
     rc = dignity.receptions(subject)
     bonus = dignity._mutual_bonus(subject)
     L = [""]
-    L.append(f"  接纳与互容（互容 {len(rc['mutual'])} 条／单向接纳 {len(rc['one_way'])} 条）")
+    L.append(f"  接纳与互容（互容 {len(rc['mutual'])} 条／单向接纳 {len(rc['one_way'])} 条）"
+             f"（锚点 07-5.4）")
     L.append("  口径：接纳「存在」= 落在对方尊贵里；「生效」= 两星之间还有相位（Bonatti/Schoener）")
     for i in rc["mutual"]:
         eff = i["aspect_between"] or "无相位"
@@ -92,7 +101,7 @@ def timing_block(subject, start_year: int, end_year: int, *,
                  width: int = 72, bracket: bool = True) -> list[str]:
     """应期节点：主星限（含月限）+ 法达 + 太阳弧 + ZR + 主限。"""
     nodes = timing.timing_nodes(subject, start_year, end_year)
-    L = _head(TITLE_TIMING, width, bracket)
+    L = _head(TITLE_TIMING, width, bracket, ANCHOR_TIMING)
     L.append("  口径：主星限/月限=**整宫推进**（上升星座顺推，非 Placidus 宫头星座）；"
              "月限生日为起点、年÷12 等分；")
     L.append("        法达=阿布·马谢尔版（交点 70–75，不分子周期）；"
@@ -183,7 +192,7 @@ def template_index_block(subject, start_year: int | None = None, *,
                          width: int = 72, bracket: bool = True) -> list[str]:
     """本盘适用的断语模板索引：只给「该看哪些点」，规则全文见 references/09。"""
     rulers = {r["house"]: r for r in dignity.house_rulers(subject)}
-    L = _head(TITLE_TEMPLATE, width, bracket)
+    L = _head(TITLE_TEMPLATE, width, bracket, ANCHOR_TEMPLATE)
     L.append("  用法：下面是**本盘的关键点**；模板规则、成败判据、反证条件见 references/09")
     for name, houses, why in TEMPLATE_KEYS:
         parts = []
