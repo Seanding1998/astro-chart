@@ -266,11 +266,19 @@ def main() -> None:
 
     raw = subject.model_dump()
     _missing = [k for k in MAIN_POINTS if not raw.get(k)]
+    # 凯龙单独处理：某些后端（`KERYKEION_BACKEND=swisseph`）根本不返回它，
+    # 那不是「超出星历覆盖」，而是**后端能力**问题 → 记降级（硬规则 9 的三处留痕），
+    # 不能拿「超出覆盖区间」这句误导性的 INPUT(3) 把人赶走。
+    _chiron_missing = "chiron" in _missing
+    _missing = [k for k in _missing if k != "chiron"]
     if _missing:
         print(f"引擎没有返回这些天体：{_missing}", file=sys.stderr)
         print("→ 出生时刻**超出星历覆盖区间**：实测可用区间 1850-01-02 … 2149-12-31。"
               "缺天体的「完整本命盘」不许落盘（硬规则 9：不许静默降级）。", file=sys.stderr)
         sys.exit(exitcodes.INPUT)
+    if _chiron_missing and not degraded:
+        degraded = {"affected_points": ["凯龙（当前引擎后端未返回该天体）"],
+                    "reason": "chiron-unavailable-by-backend"}
     params = extract(subject, raw)
     # v1.6.0（P1-10）：把四柱**落盘**——「五项自检」里的四柱一项据此才有对照物
     # （v1.5.0 该检查恒 True，而 params 里没有任何四柱字段）。

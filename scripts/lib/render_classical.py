@@ -140,11 +140,14 @@ def timing_block(subject, start_year: int, end_year: int, *,
     L.append(f"  ── 黄道释放 ZR（福点，2 层；本命福点 {zr['lot_sign_cn']}）──")
     L.append(f"    当期一层段落：{_zr_chain(zr['periods'], start_year)}")
     pd = nodes.get("primary_directions") or []
-    L.append(f"  ── 主限（rate_key=ptolemy；区间内 {len(pd)} 条，列最近 {min(len(pd), PD_PRINT_LIMIT)} 条）──")
+    L.append(f"  ── 主限（rate_key=ptolemy；区间内 {len(pd)} 条，列最近 {min(len(pd), PD_PRINT_LIMIT)} 条，"
+             f"其余见 `chart-data.json#/timing/primary_directions`）──")
     for r in pd[:PD_PRINT_LIMIT]:
         conv = "逆向" if r["is_converse"] else "顺向"
-        L.append(f"    出生后 {r['years_after_birth']:>5.2f} 年  {r['promissor_cn']} → "
-                 f"{r['significator_cn']}  {r['aspect_cn']}  弧 {r['arc']:.4f}°  {conv}")
+        # v1.6.0（F-18c）：**给出日历日期**，不再只给「出生后 N 年」（要落到日期得自己加生日）
+        L.append(f"    {r.get('date', '—')}（出生后 {r['years_after_birth']:>5.2f} 年）  "
+                 f"{r['promissor_cn']} → {r['significator_cn']}  {r['aspect_cn']}  "
+                 f"弧 {r['arc']:.4f}°  {conv}")
     L.append("  说明：以上只给**候选时点**，成事/不成事与怎么取舍按 references/08 的"
              "层级与叠加规则判（主限＞主星限＞返照盘＞行运）")
     return L

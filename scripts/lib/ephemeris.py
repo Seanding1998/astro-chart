@@ -261,6 +261,11 @@ def patch_chiron(subject) -> float:
     返回改动量（度），便于调用方记录。
     """
     jd = float(subject.julian_day)
+    if getattr(subject, "chiron", None) is None:
+        # v1.6.0（P1-3）：设 `KERYKEION_BACKEND=swisseph` 时引擎不返回凯龙，
+        # v1.5.0 会在这里抛 `AttributeError: 'NoneType' object has no attribute 'abs_pos'`
+        # ——排盘直接崩在半成品上。这里如实返回 0.0（未打补丁），由 `apply_chiron` 记降级。
+        return 0.0
     lon, lat = chiron_deg(jd)
     delta = lon - float(subject.chiron.abs_pos)
     subject.chiron.abs_pos = lon
@@ -293,5 +298,9 @@ def apply_chiron(subject) -> dict | None:
     if not ok:
         return {"reason": msg, "affected_points": ["Chiron"],
                 "source": "libephemeris-keplerian-fallback"}
+    if getattr(subject, "chiron", None) is None:
+        # 当前后端（如 `KERYKEION_BACKEND=swisseph`）没有返回凯龙 → 不许静默（硬规则 9）
+        return {"reason": "当前引擎后端没有返回凯龙（`KERYKEION_BACKEND` 非 libephemeris？）",
+                "affected_points": ["Chiron"], "source": "backend-unavailable"}
     patch_chiron(subject)
     return None

@@ -198,10 +198,28 @@ def check_timezone(params: dict) -> dict:
     # 偏移 = 本地 - UTC，所以取负号：naive(utc) - naive(local) 是反的。
     got = local_dt.replace(tzinfo=None) - utc_dt.replace(tzinfo=None)
     ok = want is not None and abs((want - got).total_seconds()) < 1
-    hours = got.total_seconds() / 3600
-    detail = f"{tz_name}，UTC{hours:+.1f}"
-    if not ok:
-        detail += f"（zoneinfo 认为应是 UTC{want.total_seconds() / 3600:+.1f}）"
+
+    # v1.6.0（P1-5）：v1.5.0 这里用 `UTC{hours:+.1f}`，于是 1900 年那种**10 秒级**差异被
+    # 四舍五入成同一个数字，输出「UTC+8.1（zoneinfo 认为应是 UTC+8.1）」这种**自相矛盾的 FAIL**。
+    # 差 < 1 小时时改用 `+H:MM:SS`，两边就再也不会显示成同一个数。
+    def _fmt(td) -> str:
+        secs = int(round(td.total_seconds()))
+        sign = "-" if secs < 0 else "+"
+        secs = abs(secs)
+        if secs % 3600 == 0:                    # 整小时：保持旧格式（测试与文档都在用它）
+            return f"UTC{sign}{secs // 3600}"
+        if secs < 3600:
+            return f"UTC{sign}00:{secs // 60:02d}:{secs % 60:02d}"
+        return f"UTC{sign}{secs // 3600}:{(secs % 3600) // 60:02d}:{secs % 60:02d}"
+
+    detail = f"{tz_name}，{_fmt(got)}"
+    if not ok and want is not None:
+        detail += f"（zoneinfo 认为应是 {_fmt(want)}）"
+        if abs((want - got).total_seconds()) <= 60:
+            # kerykeion 有意用「经度/15 的地方平时」替代 tzdata 的历史 LMT 记录——
+            # 这是**已知系统偏差**，如实说明，不假装是脚本 bug（红线：不动四轴/星历算法）。
+            detail += ("；差 ≤60 秒：kerykeion 用「经度/15 的地方平时」替代 tzdata 的 1900 年前后"
+                       " LMT 记录造成（实测约 10 秒），不影响行星黄经，四轴约差 2′")
 
     notes = []
     # 中国 1986-1991 夏令时：出生在 4 月中~9 月中之间时容易出错
@@ -225,6 +243,23 @@ def check_engines(params: dict) -> dict:
     import swisseph as swe
 
     from lib import ephemeris as em
+
+    # v1.6.0（P1-3 / 审计）：**先把「这到底是不是两套引擎」查清楚**。
+    # v1.5.0 的「两引擎交叉校验」其实是个**环境属性**：设 `KERYKEION_BACKEND=swisseph` 后，
+    # kerykeion 与 `swe.calc_ut` 出自同一个库，偏差正好 0.000000′，而 verify.py 照旧 PASS
+    # ——脚本全库 0 处引用后端名，等于在拿自己跟自己比。
+    backend = None
+    try:
+        import kerykeion
+        backend = getattr(kerykeion, "BACKEND_NAME", None)
+    except Exception:                                # noqa: BLE001
+        backend = None
+    if backend and backend == "swisseph":
+        return {"ok": False, "skipped": False,
+                "detail": ("⚠ kerykeion 的活动后端是 `swisseph`（`KERYKEION_BACKEND=swisseph`）——"
+                           "此时「两引擎偏差」是**同一个库自比**，偏差必然 ≈0，没有鉴别力。"
+                           "要做真交叉校验：`unset KERYKEION_BACKEND`（或设为 `libephemeris`）后重跑。"),
+                "backend": backend}
 
     b = params["birth"]
     lat, lng, tz = b["latitude"], b["longitude"], b["timezone"]

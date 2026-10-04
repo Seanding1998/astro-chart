@@ -30,7 +30,7 @@
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from lib.report import ASPECT_CN, POINT_CN, SIGN_CN
 
@@ -227,6 +227,11 @@ def _birth_year(subject) -> int:
     return int(str(subject.iso_formatted_local_datetime)[:4])
 
 
+def _birth_date(subject) -> date:
+    """出生当地日期（主限落日期用）。"""
+    return datetime.fromisoformat(str(subject.iso_formatted_local_datetime)).date()
+
+
 #: Naibod 率：太阳日均运动（360/365.2422）。数值与出处见 R4 调研（Moira 源码 / Makransky）。
 #: 本 skill **不用**它算太阳弧，只作对照与校验。
 NAIBOD_PER_YEAR = 0.98564733
@@ -294,12 +299,18 @@ def primary_directions(subject, *, max_years: int = 80, start_year: int | None =
             continue
         if end_year is not None and yrs > end_year:
             continue
+        # v1.6.0（F-18c）：主限必须给出**日历日期**。v1.5.0 只给「出生后 69.37 年」，
+        # 要落到日期得自己加生日——审计实测 05 里主限只列 6/14 条且全无日期。
+        _bd = _birth_date(subject)
+        _rule = "生日 + N×365.2422 天（主限年＝回归年；N 由引擎 direction_years 给出）"
         rows.append({
             "promissor": x["promissor"], "promissor_cn": cn(x["promissor"]),
             "significator": x["significator"], "significator_cn": cn(x["significator"]),
             "aspect": x["aspect"], "aspect_cn": ASPECT_CN.get(x["aspect"], x["aspect"]),
             "arc": round(float(x["arc"]), 4),
             "years_after_birth": round(yrs, 2),
+            "date": (_bd + timedelta(days=yrs * 365.2422)).isoformat(),
+            "date_rule": _rule,
             "is_converse": bool(x.get("is_converse")),
             "rate_key": x.get("rate_key"),
         })
@@ -318,8 +329,13 @@ def timing_nodes(subject, start_year: int, end_year: int, *, sa_orb: float = 1.0
     """
     birth_year = _birth_year(subject)
     pro = []
-    for y in range(start_year, end_year + 1):
+    # v1.6.0（F-18d）：**区间尾部要覆盖到年底**。v1.5.0 只按 `range(start_year, end_year+1)`
+    # 取「该年 6 月所在的主星限」，于是 2028-10-01→2028-12-31 那一段**没有主星限行**
+    # （2028 年 10 月起才轮到的那一年被漏掉）。这里多算一年，只留下在区间内开始的。
+    for y in range(start_year, end_year + 2):
         p = profection(subject, f"{y}-06-01")
+        if int(p["year_start"][:4]) > end_year:
+            continue
         pro.append({k: p[k] for k in ("age", "house", "sign_cn", "lord_cn",
                                       "year_start", "year_end", "month_lord")})
     fd = []
