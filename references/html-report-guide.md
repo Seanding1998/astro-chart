@@ -1,0 +1,131 @@
+# html-report-guide · 报告 schema 与渲染契约（v1.6.0）
+
+> **这份文件是给「填字段的人/agent」看的，不是给出 HTML 的人看的。**
+> 报告的观感与结构由 `scripts/generate_report.py` 唯一决定；**任何情况下都不要手写 HTML**
+> （不手写 `<div>`、不手写 `<table>`、不手写 CSS）。
+>
+> 渲染器：`scripts/lib/report_render.py`（`scripts/generate_report.py` 是它的 CLI）
+> schema 常量：`REPORT_SCHEMA = "astro-chart/report/1"`
+
+---
+
+## 0. 工作方式（三步）
+
+```bash
+PY=venv/Scripts/python.exe
+# 1) 正常排盘：入口脚本写完分层产物后会自动生成 报告数据.json + report.html
+# 2) 你（agent）补齐 06-断语与解读.md 里的 references 关键句摘录
+# 3) 重渲染（不重算任何数值）+ 交付前校验
+$PY scripts/generate_report.py --outdir "<产物目录>" --republish-layers
+$PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过 = exit 1，不许交付
+```
+
+**全文保真铁则**：`md_full` 必须**逐字**承载磁盘上那份 md——**禁止总结、压缩、改写、删节**。
+`--validate` 会检查每步长度下限与「`报告数据.json` 与磁盘 md 是否同步」，
+低于下限或不同步直接报错阻断。
+
+**渲染器故意做窄**：只支持下面这个 markdown 子集。子集之外的写法一律当段落转义输出
+（不报错、不猜测）：标题 `#`–`####`／段落／加粗 `**`／行内码 `` ` ``／有序列表／无序列表／
+引用 `>`／管道表格／围栏代码块 ```` ``` ````／分隔线；
+外加本项目特有的一条：**定宽对齐块**（缩进两格、或列间两个以上空格、或规则线）
+整块进 `<pre class="md-fixed">`——本项目的报告正文大量使用空格对齐表，当段落渲染会丢光对齐。
+
+---
+
+## 1. 顶层域（**固定五个，字段名不得随意增删**）
+
+| 域 | 类型 | 数据来源 | 谁写 |
+| --- | --- | --- | --- |
+| `meta` | object | 入口参数 + `07-独立校验.md` + 附论口径表 | 脚本 |
+| `natal` | object | `chart-data.json#/params`、`#/aspects`、`#/classical` | 脚本 |
+| `transit` | object | `chart-data.json#/timing`、`#/range` | 脚本 |
+| `steps` | object（键 = 分步号） | `chart-data.json#/files` + 分步 md 首部 | 脚本 |
+| `md_full` | object（键 = 分步号） | **磁盘上的 `NN-*.md` 原文，逐字** | 脚本读文件 |
+
+顶层还有三个标量：`schema`（固定字符串）、`skill_version`、`kind`（`chart`/`forecast`/`synastry`）。
+
+---
+
+## 2. `meta` 逐字段
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `title` | string | ✓ | 报告标题（`星盘报告 · <名字>`） |
+| `subtitle` | string | ✓ | 副标题：盘型 + 出生参数/区间 + 版本 |
+| `command` | string | ✓ | 生成命令（原样可复跑） |
+| `generated_from.data` | string | ✓ | 固定 `chart-data.json`（机器权威） |
+| `generated_from.steps` | array | ✓ | 每步的 `{key,file,lines,generator,summary,note}` |
+| `degraded` | object \| null | ✓ | 与 `_params.json#/degraded` 同源；非空时报告必须出现「数据降级」 |
+| `review` | object \| null | ✓ | 从 `07-独立校验.md` 的 `## 独立审查结论` 解析 |
+| `review.verdict` | string | — | `PASS` / `FAIL` / `PASS（有保留）`；`未审查` 会给警告 |
+| `review.reviewed_at` | string | — | ISO 时间；未审查写 `—` |
+| `review.findings` | array | — | 审查发现（带 severity） |
+| `review.remediated` | array | — | 「改了哪一条 + 依据哪条修改项」；没改写「无」 |
+| `declared` | object | ✓ | **从附论口径表解析出来的口径声明**（用于口径一致性判据） |
+| `declared.aspect_kind_count` | int \| null | — | 只有写成 `N 种（…）` 才被当作声明 |
+| `declared.aspect_kinds` | array | — | 上面括号里点到的种类 |
+| `declared.orb_note` | string | — | 容许度一行原文 |
+| `declared.participants` | string | — | 参与点一行原文 |
+| `declared.house_system` | string | — | 宫位制一行原文 |
+| `validation` | object | 由渲染器写 | `--validate` 的结论（errors/warnings）；**闸门扫描占位串时跳过本字段** |
+
+## 3. `natal` 逐字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `birth` | object | `name/city/nation/local_datetime/utc_datetime/julian_day/latitude/longitude/timezone` |
+| `config` | object | `zodiac_type/house_system/house_system_id/house_system_actual(可选)/perspective` |
+| `angles` | object | `{"ASC 上升": 度, "MC 天顶": 度}` |
+| `diurnal` | bool | 日盘/夜盘 |
+| `planets` | array | 每项：`key/name/name_cn/sign/sign_cn/degree_in_sign/absolute_degree/house/house_cn/retrograde/precision_class/tags[]` |
+| `planets[].tags` | array | `tag-retro`（逆行）/`tag-combust`（燃烧）/`tag-dignity`（尊贵）/`tag-speed`（近似源） |
+| `houses` | array | 12 项：`index(1–12)/label(ASC/MC)/sign/sign_cn/cusp_absolute_degree` |
+| `aspects` | array | 每项：`p1/p2/aspect/aspect_cn/orb/aspect_degrees/movement` |
+| `classical` | object | 宫主星/尊贵/接纳互容（`chart-data.json#/classical` 原样） |
+
+## 4. `transit` 逐字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `range` | object \| null | `{start_year, end_year}`；本命盘为 `null` |
+| `counts.event_count` | int \| null | 流年事件数 |
+| `counts.exact_count` | int \| null | 精准成相数 |
+| `counts.eclipse_count` | int \| null | 日月食次数 |
+| `timing` | object | `chart-data.json#/timing` 原样（`profection`/`firdaria`/`solar_arc`/…） |
+| `windows` | array | 应期窗口卡：`{title,start,end,techniques[],theme}` |
+
+## 5. `steps` 与 `md_full`
+
+`steps[<分步号>]`：`{key, file, lines, generator, summary, note}`；
+`md_full[<分步号>]`：该 `file` 的**逐字全文**。
+
+- 键集合必须与 `chart-data.json#/layered.steps` 一致（chart：`01/04/06/07`；forecast：`01`–`07`；
+  synastry：`01`–`05`）。
+- `generator` 取值：`脚本` / `agent` / `脚本+agent`（06 是第三种：正文脚本生成、references 摘录 agent 补）。
+- 每步字符数下限（防压缩）：`01/02 ≥ 600`、`03/04/05 ≥ 300`、`06 ≥ 800`、`07 ≥ 200`，
+  合计 ≥ 2500。`06` 仍是未补齐骨架时，长度不足只给**警告**（正常中间态），一旦交付前仍如此则警告必须清零。
+
+---
+
+## 6. `--validate` 的判据（errors 非空即 exit 1，阻断）
+
+| # | 判据 | 为什么 |
+| --- | --- | --- |
+| 1 | 顶层五域齐全、`schema` 正确 | 报告不许只有半张表 |
+| 2 | `steps` 与 `md_full` 键一致、每步过长度下限、合计过下限 | 防「只贴文件名不摘正文」的压缩 |
+| 3 | `md_full` 不含占位文本（`待补充`/`TODO`/`未做分析`/`仅含排盘信息`） | 防交半成品 |
+| 4 | `0 ≤ 度 < 360`、`1 ≤ 宫 ≤ 12`、`orb ≥ 0`、年份在 1–3000 | 数值越界（v1.5.0 闸门对这类注入零防御） |
+| 5 | **口径串与实际相位种类一致** | F-05 的根：附论写「7 种」而正文只有 5 种 |
+| 6 | `degraded` 非空时正文必须出现「数据降级」 | 三处留痕自洽 |
+| 7 | `07` 的 `## 独立审查结论` 存在且 `verdict` 非空 | 让「到底审了没有」可被机器查 |
+| 8 | 观感判据：class/id 选择器 ≥ 40、内嵌 CSS ≥ 6 KB | 报告要能一眼分出盘面/断语/应期/风险/附录 |
+| 9 | **`报告数据.json` 与磁盘分步 md 同步** | agent 补齐 06 之后忘了重渲染 = HTML 陈旧副本（F-20） |
+
+---
+
+## 7. 不要做的事
+
+- ❌ 手写或手改 `report.html`（下次重渲染就没了，而且闸门查的是 `报告数据.json`）。
+- ❌ 手改 `报告数据.json` 里的 `md_full`（那是缓存副本；改 md 文件本身然后 `--republish-layers`）。
+- ❌ 改 `report_render.py` 的 CSS/类名来「调一下观感」——观感判据是机器校验的，改之前先看 `--validate`。
+- ❌ 在 `06` 里只写文件名不摘关键句（第 5 层的防假读门禁 + 第 6 层审查都会拦）。

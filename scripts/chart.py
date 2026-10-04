@@ -6,11 +6,13 @@
   python chart.py --name 张三 --date 1990-01-20 --time 12:07 \
       --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN
 
-产出（默认写进桌面的任务文件夹，可用 --outdir 指定别处）:
+产出（**必须**用 `--outdir` 指定目录；脚本不自己建目录、不改名）:
   <名字>_params.json   机器可读的完整参数
   <名字>_report.txt    中文文本报告
   <名字>_context.xml   事实性 XML，喂 LLM 用（不含解读）
   <名字>_natal.svg     星盘图
+  00-目录.md / 01-本命盘.md / 04-… / 06-… / 07-独立校验.md / 附论-…md /
+  chart-data.json / 报告数据.json / report.html（分层交付）
 """
 
 from __future__ import annotations
@@ -152,8 +154,8 @@ def main() -> None:
     console.utf8_console()
     ap = console.parser("排出西方占星本命盘参数")
     ap.add_argument("--name", default="命盘")
-    ap.add_argument("--date", required=True, help="YYYY-MM-DD")
-    ap.add_argument("--time", required=True, help="当地钟表时间 HH:MM")
+    ap.add_argument("--date", default=None, help="YYYY-MM-DD（除 --republish-layers 外必填）")
+    ap.add_argument("--time", default=None, help="当地钟表时间 HH:MM（除 --republish-layers 外必填）")
     ap.add_argument("--lat", type=float, default=None, help="纬度（可与 --city 二选一）")
     ap.add_argument("--lng", type=float, default=None, help="经度（可与 --city 二选一）")
     ap.add_argument("--tz", default=None, help="IANA 时区；不给则用 --city 查表")
@@ -177,18 +179,53 @@ def main() -> None:
                          "输出会二分「时间相关/时间无关」结论")
     ap.add_argument("--step", type=int, default=10, metavar="MIN",
                     help="敏感性扫描步长（默认 10 分钟）")
+    ap.add_argument("--republish-layers", action="store_true",
+                    help="只重渲染 report.html 与行数登记（agent 补齐 06 后用），不重算数值")
+    ap.add_argument("--gender", default=None,
+                    help="仅写入报告抬头（性别影响日/夜盘外的取舍；不给则不写）")
     args = console.parse(ap)
+
+    # v1.6.0（A7）：--republish-layers —— 只重渲染报告与行数登记，**不重算任何数值**。
+    # 典型用法：agent 补齐 06 的 references 摘录后，一条命令让 report.html 跟上，
+    # 不再出现「HTML 是旧版 06」的陈旧副本（F-20 / F-24）。
+    if args.republish_layers:
+        from lib import report_render
+        res = report_render.republish(Path(args.outdir))
+        for c in res.get("republished") or []:
+            print(f"↻ 已回写 {c}")
+        for w in res.get("warnings") or []:
+            print(f"⚠ {w}")
+        for e in res.get("errors") or []:
+            print(f"❌ {e}")
+        if res.get("errors"):
+            sys.exit(exitcodes.FAIL)
+        print(f"重渲染完成（未重算数值）: {Path(args.outdir) / report_render.HTML_FILE}")
+        return
+
+    if not args.date or not args.time:
+        ap.print_usage(sys.stderr)
+        print("chart.py: --date 与 --time 是必填（只有 --republish-layers 可以不给）",
+              file=sys.stderr)
+        sys.exit(exitcodes.INPUT)
+
     # 输入校验放在首检**之前**：与 forecast.py 一致，坏参数一律给 INPUT(3)。
     # （终审 N-N1：原先首检在前，环境没就绪时同一个「日期写错」会得到 2 ENV，契约不一致。）
     y, mo, d = inputs.date_tuple(args.date)
     h, mi = inputs.time_tuple(args.time)
     hs = inputs.house_system(args.house_system)   # 非法 id → INPUT(3)，不抛裸 traceback
+    # v1.6.0（C5）：三条以前会漏成「1 + traceback」的输入，现统一 INPUT(3)
+    args.name = inputs.name_token(args.name)
+    if args.tz:
+        inputs.timezone_name(args.tz)
+    if args.time_sensitive is not None:
+        args.step = inputs.step_minutes(args.step)
 
     # 出生地：显式经纬度优先；否则查城市表；查不到就把「该反问用户什么」原样交出去
     from lib import cities
     try:
         loc = cities.resolve(city=args.city, lat=args.lat, lng=args.lng, tz=args.tz,
-                             assume_beijing=args.assume_beijing_time)
+                             assume_beijing=args.assume_beijing_time,
+                             when=f"{y:04d}-{mo:02d}-{d:02d}T{h:02d}:{mi:02d}")
     except cities.NeedInput as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(exitcodes.INPUT)
@@ -200,20 +237,66 @@ def main() -> None:
     import preflight
     gate_degraded = preflight.gate(args.allow_degraded)
 
-    subject = AstrologicalSubjectFactory.from_birth_data(
-        name=args.name, year=y, month=mo, day=d, hour=h, minute=mi,
-        lng=loc.lng, lat=loc.lat, tz_str=loc.tz,
-        city=args.city, nation=args.nation,
-        online=False,
-        houses_system_identifier=hs,
-    )
+    # v1.6.0（C3 / 审计 P0-4）：**星历覆盖边界要明确报 INPUT，不许静默丢行星**。
+    # v1.5.0：1850-01-01 会让引擎返回 None 的 neptune/pluto，`extract` 里的
+    # `if not p: continue` 静默跳过 → params 只剩 10 个天体、`degraded=None`、
+    # 报告标题仍写「完整本命盘」，随后 `KeyError: 'neptune'`；2150-01-01 则是
+    # 未捕获的 KerykeionException。两种情况都违反硬规则 9。
+    try:
+        subject = AstrologicalSubjectFactory.from_birth_data(
+            name=args.name, year=y, month=mo, day=d, hour=h, minute=mi,
+            lng=loc.lng, lat=loc.lat, tz_str=loc.tz,
+            city=args.city, nation=args.nation,
+            online=False,
+            houses_system_identifier=hs,
+        )
+    except Exception as exc:
+        msg = str(exc)
+        print(f"排盘失败（{type(exc).__name__}）：{msg}", file=sys.stderr)
+        if any(k in msg.lower() for k in ("coverage", "outside", "leb", "not available")):
+            print("→ 出生时刻**超出星历覆盖区间**：实测可用区间 1850-01-02 … 2149-12-31。",
+                  file=sys.stderr)
+        print("按退出码契约，这属于 INPUT(3)（参数超出可算范围），不是数据没过自检。",
+              file=sys.stderr)
+        sys.exit(exitcodes.INPUT)
 
     # 凯龙：libephemeris 缺 body 15，退化成 Keplerian 近似（实测差 0.56~3.59 角分）。
     # 主行星/宫位不换引擎（它们与星历一致到 0.0065 角分），只把凯龙换成 se1。
     degraded = gate_degraded or eph_mod.apply_chiron(subject)
 
     raw = subject.model_dump()
+    _missing = [k for k in MAIN_POINTS if not raw.get(k)]
+    if _missing:
+        print(f"引擎没有返回这些天体：{_missing}", file=sys.stderr)
+        print("→ 出生时刻**超出星历覆盖区间**：实测可用区间 1850-01-02 … 2149-12-31。"
+              "缺天体的「完整本命盘」不许落盘（硬规则 9：不许静默降级）。", file=sys.stderr)
+        sys.exit(exitcodes.INPUT)
     params = extract(subject, raw)
+    # v1.6.0（P1-10）：把四柱**落盘**——「五项自检」里的四柱一项据此才有对照物
+    # （v1.5.0 该检查恒 True，而 params 里没有任何四柱字段）。
+    from lib import selfcheck as _selfcheck
+    params["sizhu"] = {k: v for k, v in _selfcheck.four_pillars(params).items()
+                       if k != "detail"}
+    # v1.6.0（C1）：把**实际使用的宫位制 id**记进 params——自检与闸门据此复算，
+    # 不再靠宫位制显示名反查（那是 P0-2 假 FAIL 的根因之一）。
+    params["config"]["house_system_id"] = hs
+    # v1.6.0（C2 / P0-3）：**写盘前核对引擎真的用了我们要的宫位制**。
+    # 高纬（实测 lat 66.57 起）kerykeion 会静默换成 Porphyry 而 config 仍写 Placidus，
+    # 于是报告谎报宫位制、闸门根本没跑、退出码 1 还把 agent 引向「去查数据」。
+    # 现在：如实记下实际用制，并按硬规则 9 走降级三处留痕。
+    from lib import selfcheck as _sc
+    _hs_used = _sc.detect_used_house_system(params)
+    if not _hs_used["ok"]:
+        params["config"]["house_system_actual"] = _hs_used["actual"]
+        _pt = (f"宫位制（请求 {_hs_used['requested']}，"
+               f"实际 {_hs_used['actual'] or '未知'}）")
+        if degraded:
+            degraded["affected_points"] = list(degraded.get("affected_points") or []) + [_pt]
+            degraded["reason"] = (f"{degraded.get('reason', '')}；"
+                                  f"house-system-silent-switch: {_hs_used['note']}")
+        else:
+            degraded = {"affected_points": [_pt],
+                        "reason": f"house-system-silent-switch: {_hs_used['note']}"}
 
     natal = ChartDataFactory.create_natal_chart_data(subject)
     aspects = sorted(
@@ -296,6 +379,7 @@ def main() -> None:
     #   07-独立校验.md / 附论-精度与不确定性.md / chart-data.json / report.html
     from lib import dignity as dignity_mod
     from lib import layers as layers_mod
+    from lib import report_render as report_render_mod
     from lib import selfcheck as selfcheck_mod
     from lib.version import skill_version
 
@@ -323,24 +407,21 @@ def main() -> None:
                    "command": "无（由前序数据推导）",
                    "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分）"]},
             "06": {"body": tpl_lines + narrative_mod.narrative(subject)
-                   + narrative_mod.evidence_appendix(subject) + [
-                "## agent 复核项（不影响脚本交付）", "",
-                "- 上面 N 条断语由脚本按 `references/09` 五段式生成，**结论都指回 P2 的盘面事实**",
-                "- 请按上方「已加载 references」清单**逐条摘 1–2 句关键句**（防假读门禁：只写文件名不算）",
-                "- 复核：强度分项是否与盘面一致、反证条件是否已触发、应期是否满足「两套技法同指」",
-                "- 未接入/引擎无实现的字段不得编造（清单见 `00-目录.md` 与附论）"],
-                "summary": "断语与解读：依据 / 成立条件 / 反证条件（脚本只落骨架 + 模板索引，由 agent 填）",
-                "data_source": "chart-data.json#/classical + references/09（模板）",
-                "command": "无（解读层由 agent 生成）",
-                "generator": layers_mod.GENERATOR_AGENT,
-                "title_note": "本节是**解读层**：脚本只落骨架与「本盘适用模板索引」，内容由 agent 补齐。",
-                "selfcheck": ["⛔ 待 agent 完成：断语依据 / 成立条件 / 反证条件 / references 关键句摘录"]},
+                   + narrative_mod.evidence_appendix(subject),
+                   "summary": "断语与解读：依据 / 成立条件 / 反证条件"
+                              "（脚本落正文与五段式，references 关键句摘录由 agent 补齐）",
+                   "data_source": "chart-data.json#/classical + references/09（模板）",
+                   "command": "无（references 关键句摘录由 agent 补齐）",
+                   "generator": layers_mod.GENERATOR_MIXED,
+                   "title_note": "本节**正文由脚本按 `references/09` 五段式生成**，"
+                                 "`references` 关键句摘录由 agent 补齐（防假读门禁）。",
+                   "selfcheck": ["⛔ 待 agent 完成：references 关键句摘录（1–2 句/篇）"]},
             "07": {"body": selfcheck_mod.render(ver_res).splitlines() + [
                 "", "## 产物闸门（运行时）", "",
-                "- 判据：文件齐全 / 结构完整 / 无占位文本 / 降级三处留痕自洽 / **分层产物齐全**",
-                "- 结论：见命令输出；未通过则任务**停在临时名**上（不会拿到终名）", "",
-                "> 独立审查（审查不可代）：对外交付前，终审必须由**独立子代理**执行，"
-                "结论追加到本节。"],
+                "- 判据：文件齐全 / 结构完整 / 无占位文本 / 降级三处留痕自洽 / **分层产物齐全** / "
+                "**报告 schema 校验（含口径串与实际相位种类一致）**",
+                "- 结论：见命令输出；未通过即 `exit 1`，**不交付**（修完再重跑）",
+                *report_render_mod.review_section()],
                 "summary": "独立校验：`verify.py` 五项自检 + 产物闸门判据（事实层复核入口）",
                 "data_source": "自检结果（`lib/selfcheck.py`）",
                 "command": cmd + " --verify",
@@ -353,7 +434,9 @@ def main() -> None:
               "classical": dignity_mod.summary(subject),
               "validation": {"verify": ver_res}},
         title=f"星盘报告 · {args.name}",
-        subtitle=f"本命盘（{args.date} {args.time}，{loc.tz}）· astro-chart v{skill_version()}",
+        subtitle=(f"本命盘（{args.date} {args.time}，{loc.tz}）"
+                  + (f" · {args.gender}" if args.gender else "")
+                  + f" · astro-chart v{skill_version()}"),
         absent={"02": "只排本命盘，未生成流年天象（用 `scripts/forecast.py` 可生成）",
                 "03": "同上：本任务未包含次限",
                 "05": "同上：应期节点需要年份范围（用 `scripts/forecast.py`）"},
@@ -373,6 +456,14 @@ def main() -> None:
         print("\n产物检查未通过：**不交付**（修完再重跑）。")
         sys.exit(exitcodes.FAIL)
     print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
+
+    # v1.6.0（C11 / R11）：**自检结果必须影响退出码**。
+    # v1.5.0 只在显式 `--verify` 时 exit 1，默认路径可以把一份自带「结论：FAIL」页的
+    # 产物 exit 0 交出去，与「数据没过 verify 不得进入解读」的硬规则 5 冲突。
+    if not ver_res["ok"]:
+        print(f"\n数据自检未通过：{ver_res.get('failed')}")
+        print("按硬规则 5，数据没过 verify 不得交付——产物已落盘，但本次 **exit 1**。")
+        sys.exit(exitcodes.FAIL)
 
     print(f"\n产出目录: {outdir.resolve()}")
 

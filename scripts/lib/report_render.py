@@ -1,0 +1,1173 @@
+"""schema 驱动报告渲染（v1.6.0 · 目标书 A 线 / 方法论 M-1）。
+
+## 为什么要有它
+
+v1.5.0 及以前，`report.html` 由 `layers.write_layered()` **把 agent 手写的 md 原文内嵌**拼出来，
+于是：① agent 补齐 `06-断语与解读.md` 之后 HTML 变成陈旧副本（F-20，无重生成入口）；
+② 没有样式层，agent 的自由文本直接决定观感（实测 class/id 选择器 **0 个**、CSS 1.4 KB）；
+③ `00-目录.md` 的行数登记与实际脱节（F-24）。
+
+本模块把这条链改成**四家 skill（六爻/八字/阳宅/吠陀）通行的形态**：
+**先定固定 schema → 只往 schema 里填字段 → 由脚本渲染 HTML**。
+
+## 输入契约（`报告数据.json`，`schema = astro-chart/report/1`）
+
+顶层**固定五个域，字段名固定、不得随意增删**：
+
+| 域 | 内容 | 数据来源 |
+|---|---|---|
+| `meta` | 标题/副标题/命令/降级/终审结论/口径声明 | 入口脚本参数 + `07-独立校验.md` + 附论口径表 |
+| `natal` | 出生信息、配置、四轴、行星表、宫位表、相位表、古典技法 | `chart-data.json#/params`、`#/aspects`、`#/classical` |
+| `transit` | 年份区间、计数、应期技法表、应期窗口 | `chart-data.json#/timing`、`#/range` |
+| `steps` | 每一步的 key/标题/文件名/行数/生成者/摘要/加载的 references | `chart-data.json#/files` + 分步 md 首部 |
+| `md_full` | **每一步 md 全文，逐字**（禁止凭记忆重写、禁止压缩） | 磁盘上的 `NN-*.md` 原样 |
+
+## 渲染器故意做窄（照吠陀 `build_report_html.py` 的 input contract 写法）
+
+支持且仅支持这个 markdown 子集：**标题（#–####）／段落／加粗 `**`／行内码 `` ` ``／
+有序列表／无序列表／引用（`>`）／表格（管道表）／围栏代码块（```）／分隔线**，
+外加一条本项目特有的扩展：**定宽对齐块**（列间两个以上空格的行、规则线、缩进两格的行）
+整块进 `<pre>`——因为本项目的报告正文大量使用空格对齐的固定宽度表，当段落渲染会丢掉全部对齐。
+
+**不在子集内的写法一律当段落原样转义输出**，不报错、不猜测。
+
+## 校验（`--validate`）
+
+`validate()` 返回 `(errors, warnings, stats)`：`errors` 非空即**阻断**（`--validate` exit 1）。
+判据见 `_validate_*` 各函数：顶层域齐全 / `md_full` 长度下限（防压缩）/ 占位文本 /
+数值范围（`0 ≤ 度 < 360`、`1 ≤ 宫 ≤ 12`、`orb ≥ 0`）/ **口径串与实际相位种类一致**。
+
+## 确定性
+
+`报告数据.json` 与 `report.html` **不含时间戳**，可做逐字节断言（与 `chart-data.json` 同规矩）。
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+# ── 契约常量 ───────────────────────────────────────────────────────
+REPORT_SCHEMA = "astro-chart/report/1"
+REPORT_FILE = "报告数据.json"
+DATA_FILE = "chart-data.json"
+TOC_FILE = "00-目录.md"
+HTML_FILE = "report.html"
+APPENDIX_FILE = "附论-精度与不确定性.md"
+STEP06_FILE = "06-断语与解读.md"
+REVIEW_HEADING = "## 独立审查结论"
+
+#: 观感判据（G5 机器侧）：`report.html` 里**不同**的 class/id 名 ≥ 40；内嵌 CSS ≥ 6 KB
+MIN_SELECTORS = 40
+MIN_CSS_BYTES = 6000
+
+#: `md_full` 每步字符数下限（防「只贴文件名不摘正文」的压缩）
+MIN_STEP_CHARS = {"01": 600, "02": 600, "03": 300, "04": 300, "05": 300,
+                  "06": 800, "07": 200}
+MIN_STEP_CHARS_DEFAULT = 200
+#: 全部 `md_full` 合计下限
+MIN_MD_TOTAL_CHARS = 2500
+
+#: 占位文本（**报错级**）：成品里一定不该出现
+PLACEHOLDER_PATTERNS = (
+    r"待补充", r"\bTODO\b", r"\bPLACEHOLDER\b", r"未做分析", r"仅含排盘信息",
+)
+#: 骨架标记（**警告级**）：`06` 还没被 agent 补齐时的正常中间态
+SKELETON_PATTERNS = (r"⛔\s*待\s*agent",)
+
+#: 口径表里「相位种类」一行声明的种类名 → 引擎相位名
+_LOGICAL_TO_ENGINE = {
+    "合": "conjunction", "冲": "opposition", "刑": "square",
+    "三合": "trine", "六合": "sextile",
+    "半六合": "semi_sextile", "梅花": "quincunx",
+    "半刑": "semi_square", "补十二": "sesquiquadrate",
+}
+_ASPECT_CN = {
+    "conjunction": "合", "opposition": "冲", "square": "刑", "trine": "三合",
+    "sextile": "六合", "semi_sextile": "半六合", "quincunx": "梅花",
+    "semi_square": "半刑", "sesquiquadrate": "补十二", "quintile": "五分",
+    "bi_quintile": "双五分",
+}
+
+
+# ── 窄渲染器 ────────────────────────────────────────────────────────
+_ESC = {"&": "&amp;", "<": "&lt;", ">": "&gt;"}
+
+
+def _esc(s: str) -> str:
+    return "".join(_ESC.get(c, c) for c in s)
+
+
+def _inline(s: str) -> str:
+    s = _esc(s)
+    s = re.sub(r"\*\*(.+?)\*\*", r"<strong class=\"md-strong\">\1</strong>", s)
+    s = re.sub(r"`(.+?)`", r"<code class=\"md-code\">\1</code>", s)
+    return s
+
+
+_RULE_RE = re.compile(r"^\s*[-=═─]{3,}\s*$")
+_ALIGNED_RE = re.compile(r"\S {2,}\S")
+
+
+def _looks_pre(ln: str) -> bool:
+    """这行像**定宽对齐表**吗？（本项目特有扩展，理由见模块 docstring）"""
+    if not ln.strip():
+        return False
+    if _RULE_RE.match(ln):
+        return True
+    if ln.startswith("  ") and ln.strip():
+        return True
+    return bool(_ALIGNED_RE.search(ln))
+
+
+def md_to_html(md: str) -> str:
+    """极简 Markdown → HTML（子集见模块 docstring）。
+
+    只支持子集内的结构；其余一律当段落转义输出。**故意不做**：嵌套列表、内联 HTML、
+    链接、图片、脚注——不做就不会猜错。
+    """
+    out: list[str] = []
+    lines = md.splitlines()
+    i = 0
+    in_code = False
+    in_pre = False
+    in_table = False
+    list_tag: str | None = None
+
+    def close_pre() -> None:
+        nonlocal in_pre
+        if in_pre:
+            out.append("</pre>")
+            in_pre = False
+
+    def close_table() -> None:
+        nonlocal in_table
+        if in_table:
+            out.append("</tbody></table>")
+            in_table = False
+
+    def close_list() -> None:
+        nonlocal list_tag
+        if list_tag:
+            out.append(f"</{list_tag}>")
+            list_tag = None
+
+    while i < len(lines):
+        ln = lines[i]
+        if ln.startswith("```"):
+            close_table(); close_list(); close_pre()
+            if in_code:
+                out.append("</pre>")
+                in_code = False
+            else:
+                out.append('<pre class="md-fence">')
+                in_code = True
+            i += 1
+            continue
+        if in_code:
+            out.append(_esc(ln))
+            i += 1
+            continue
+        if not ln.strip():
+            close_table(); close_list(); close_pre()
+            i += 1
+            continue
+        m = re.match(r"^(#{1,4}) (.*)$", ln)
+        if m:
+            close_table(); close_list(); close_pre()
+            lvl = min(6, len(m.group(1)) + 1)
+            out.append(f'<h{lvl} class="md-h{lvl}">{_inline(m.group(2))}</h{lvl}>')
+            i += 1
+            continue
+        if ln.lstrip().startswith("|") and i + 1 < len(lines) and \
+                re.match(r"^\s*\|[\s:\-|]+\|\s*$", lines[i + 1]):
+            close_list(); close_pre()
+            out.append('<table class="md-table"><thead><tr>')
+            for cell in ln.strip().strip("|").split("|"):
+                out.append(f"<th>{_inline(cell.strip())}</th>")
+            out.append("</tr></thead><tbody>")
+            in_table = True
+            i += 2
+            continue
+        if in_table and ln.lstrip().startswith("|"):
+            out.append("<tr>")
+            for cell in ln.strip().strip("|").split("|"):
+                out.append(f"<td>{_inline(cell.strip())}</td>")
+            out.append("</tr>")
+            i += 1
+            continue
+        close_table()
+        if _looks_pre(ln):
+            close_list()
+            if not in_pre:
+                out.append('<pre class="md-fixed">')
+                in_pre = True
+            out.append(_esc(ln))
+            i += 1
+            continue
+        close_pre()
+        if ln.startswith(">"):
+            close_list()
+            out.append(f'<blockquote class="md-quote">{_inline(ln.lstrip("> "))}</blockquote>')
+            i += 1
+            continue
+        m = re.match(r"^\s*[-*] (.*)$", ln)
+        if m:
+            if list_tag != "ul":
+                close_list(); out.append('<ul class="md-list">'); list_tag = "ul"
+            out.append(f"<li>{_inline(m.group(1))}</li>")
+            i += 1
+            continue
+        m = re.match(r"^\s*\d+\. (.*)$", ln)
+        if m:
+            if list_tag != "ol":
+                close_list(); out.append('<ol class="md-list md-list-ordered">'); list_tag = "ol"
+            out.append(f"<li>{_inline(m.group(1))}</li>")
+            i += 1
+            continue
+        close_list()
+        out.append(f'<p class="md-p">{_inline(ln)}</p>')
+        i += 1
+    close_table(); close_list(); close_pre()
+    if in_code:
+        out.append("</pre>")
+    return "\n".join(out)
+
+
+# ── 内嵌模板与 CSS（G5：class/id ≥ 40、CSS ≥ 6 KB）────────────────────
+_CSS = """
+/* ── astro-chart 报告样式（v1.6.0）────────────────────────────────
+   自建 class 体系。这些 class 不是审美偏好，是**信息层级**：
+   用户应当一眼分出「盘面 / 断语 / 应期窗口 / 风险 / 附录全文」五层。
+   ─────────────────────────────────────────────────────────────── */
+:root{
+  --fg:#1b1f24; --muted:#5b6673; --line:#d8dee4; --bg:#fbfcfd; --card:#fff;
+  --code:#f2f5f8; --accent:#0b5fa5; --accent-soft:#e8f1fa;
+  --warn:#8a5a00; --warn-soft:#fff6e0; --bad:#8d2b2b; --bad-soft:#fdeeee;
+  --ok:#1c6b3c; --ok-soft:#eaf7ef; --gold:#8a6d1f; --gold-soft:#fbf4df;
+  --radius:10px; --shadow:0 1px 2px rgba(27,31,36,.06);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);
+  font:15px/1.75 -apple-system,"Segoe UI","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+a{color:var(--accent)}
+code,.md-code{background:var(--code);border-radius:4px;padding:1px 5px;
+  font-family:ui-monospace,Consolas,"Cascadia Mono",monospace;font-size:13px}
+.md-fence code{background:none;padding:0}
+
+/* 顶部：标题 + 徽章 + 目录导航 */
+.report-header{position:sticky;top:0;z-index:9;background:var(--card);
+  border-bottom:1px solid var(--line);padding:14px 24px;box-shadow:var(--shadow)}
+.report-title{margin:0 0 4px;font-size:19px;letter-spacing:.2px}
+.report-meta{color:var(--muted);font-size:13px}
+.badge-row{margin:8px 0 2px;display:flex;flex-wrap:wrap;gap:6px}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;
+  padding:1px 10px;font-size:12px;background:var(--code);color:var(--muted)}
+.badge-kind{background:var(--accent-soft);color:var(--accent);border-color:#c3ddf3}
+.badge-version{background:var(--accent-soft);color:var(--accent)}
+.badge-degraded{background:var(--warn-soft);color:var(--warn);border-color:#f0d9a8;font-weight:600}
+.badge-review{background:var(--ok-soft);color:var(--ok);border-color:#bfe3cd}
+.badge-review-pending{background:var(--warn-soft);color:var(--warn);border-color:#f0d9a8}
+.toc-nav{margin-top:8px;display:flex;flex-wrap:wrap;gap:4px 14px}
+.toc-link{font-size:13.5px;text-decoration:none;border-bottom:1px dotted transparent}
+.toc-link:hover{border-bottom-color:var(--accent)}
+
+/* 主体 */
+.report-main{max-width:1120px;margin:0 auto;padding:22px 24px 8px}
+.report-section{border-top:1px solid var(--line);padding:20px 0 10px}
+.report-section:first-of-type{border-top:none}
+.section-title{margin:0 0 4px;font-size:17px}
+.section-note{color:var(--muted);font-size:13px;margin:0 0 12px}
+.layer-facts{border-left:3px solid #c3ddf3;padding-left:14px}
+.layer-transit{border-left:3px solid #cfe6d8;padding-left:14px}
+.layer-verdict{border-left:3px solid #e6d3a3;padding-left:14px}
+.layer-risk{border-left:3px solid #eec9c9;padding-left:14px}
+.layer-appendix{border-left:3px solid var(--line);padding-left:14px}
+
+/* 盘面三栏 */
+.chart-panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
+  gap:14px;margin:10px 0 6px}
+.panel-col{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:10px 12px;box-shadow:var(--shadow)}
+.panel-planets{border-top:3px solid #6f9fd0}
+.panel-houses{border-top:3px solid #79b489}
+.panel-angles{border-top:3px solid #c9a24a}
+.panel-title{margin:0 0 8px;font-size:14px;color:var(--muted);letter-spacing:.4px}
+.planet-table,.house-table,.angle-table,.aspect-table,.timing-table{width:100%;
+  border-collapse:collapse;font-size:13.5px}
+.planet-table th,.house-table th,.angle-table th,.aspect-table th,.timing-table th{
+  background:var(--code);border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}
+.planet-table td,.house-table td,.angle-table td,.aspect-table td,.timing-table td{
+  border-bottom:1px solid #eef1f4;padding:4px 6px;vertical-align:top}
+.aspect-grid{margin:10px 0 4px}
+.aspect-table td.orb,.timing-table td.orb{font-variant-numeric:tabular-nums;text-align:right}
+
+/* 标签（逆行/燃烧/尊贵） */
+.tag{display:inline-block;border-radius:4px;padding:0 6px;font-size:11.5px;margin-right:3px}
+.tag-retro{background:var(--bad-soft);color:var(--bad)}
+.tag-combust{background:var(--warn-soft);color:var(--warn)}
+.tag-dignity{background:var(--ok-soft);color:var(--ok)}
+.tag-speed{background:var(--accent-soft);color:var(--accent)}
+.tag-legend{margin-top:10px;color:var(--muted);font-size:12.5px;
+  border-top:1px dashed var(--line);padding-top:8px}
+
+/* 应期窗口卡 */
+.window-card{background:var(--card);border:1px solid var(--line);border-left:4px solid #b9a06a;
+  border-radius:var(--radius);padding:10px 14px;margin:10px 0;box-shadow:var(--shadow)}
+.window-card .window-title{font-weight:600;margin:0 0 4px}
+.window-card .window-range{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.window-card .window-theme{margin:6px 0 0}
+.timing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.timing-row{border-bottom:1px dashed var(--line);padding:4px 0;font-size:13.5px}
+
+/* 断语框 */
+.verdict-box{background:var(--gold-soft);border:1px solid #ecdcb0;border-radius:var(--radius);
+  padding:12px 14px;margin:10px 0}
+.verdict-box .verdict-head{font-weight:600;margin:0 0 6px}
+.verdict-severity{display:inline-block;border-radius:4px;padding:0 7px;font-size:12px;
+  background:var(--warn-soft);color:var(--warn);margin-left:6px}
+.verdict-item{margin:6px 0}
+.verdict-item .verdict-label{color:var(--muted);font-size:12.5px}
+
+/* 风险与反证 */
+.risk-card{background:var(--bad-soft);border:1px solid #f0d6d6;border-radius:var(--radius);
+  padding:10px 14px;margin:10px 0}
+.risk-list{margin:6px 0 0;padding-left:18px}
+.risk-list li{margin:3px 0}
+
+/* 附录全文 */
+.appendix-md{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:12px 16px}
+.appendix-md .md-fixed{font-size:12.5px}
+
+/* 独立审查结论 */
+.review-summary{background:var(--ok-soft);border:1px solid #bfe3cd;border-radius:var(--radius);
+  padding:10px 14px;margin:8px 0}
+.review-summary.review-pending{background:var(--warn-soft);border-color:#f0d9a8}
+.review-finding{font-size:13px;margin:4px 0}
+.severity{font-weight:600}
+.severity-s0{color:#7a1f1f}.severity-s1{color:var(--bad)}.severity-s2{color:var(--warn)}
+.severity-s3{color:#4a5560}.severity-s4{color:var(--muted)}
+
+/* 机器可读条与页脚 */
+.provenance-strip{margin-top:14px;color:var(--muted);font-size:12.5px;
+  border-top:1px dashed var(--line);padding-top:8px;word-break:break-all}
+.degraded-strip{background:var(--warn-soft);border:1px solid #f0d9a8;border-radius:var(--radius);
+  padding:8px 12px;margin:10px 0;color:var(--warn);font-size:13.5px}
+.report-footer{border-top:1px solid var(--line);margin-top:18px;padding:14px 24px;
+  color:var(--muted);font-size:13px}
+.footer-note{margin:2px 0}
+
+/* markdown 子集渲染出来的元素 */
+.md-h2,.md-h3,.md-h4{line-height:1.35;margin:14px 0 6px}
+.md-h5,.md-h6{line-height:1.35;margin:12px 0 6px;color:var(--muted)}
+.md-p{margin:6px 0}
+.md-fixed,.md-fence{background:var(--code);border:1px solid var(--line);border-radius:6px;
+  padding:10px 12px;overflow:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace;
+  white-space:pre-wrap}
+.md-table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13.5px}
+.md-table th,.md-table td{border:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top}
+.md-table th{background:var(--code)}
+.md-quote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--line);color:var(--muted);
+  background:#f7f9fb}
+.md-list{margin:6px 0 6px 4px;padding-left:20px}
+.md-list-ordered{list-style:decimal}
+.md-strong{font-weight:600}
+.step-meta{color:var(--muted);font-size:12.5px;margin:0 0 8px}
+.empty-note{color:var(--muted);font-style:italic}
+
+@media print{
+  .report-header{position:static}
+  .report-section{break-inside:avoid}
+  .toc-nav{display:none}
+}
+"""
+#: 公开别名（`lib/layers.py` 的兼容渲染路径与一致性检查会引用）
+CSS = _CSS
+
+
+# ── 由产物目录构建 schema 数据（A2：数据源 = chart-data.json + md 全文）──
+def _read(p: Path) -> str:
+    return p.read_text(encoding="utf-8")
+
+
+def _step_files(d: Path, data: dict) -> dict[str, str]:
+    """从 `chart-data.json#/files` 取分步 md 文件名（含 00-目录/附论之外的 NN-*.md）。"""
+    got: dict[str, str] = {}
+    for name in (data.get("files") or {}):
+        m = re.match(r"^(\d\d)-.+\.md$", str(name))
+        if m:
+            got[m.group(1)] = str(name)
+    if got:
+        return dict(sorted(got.items()))
+    # 回退：直接扫磁盘（chart-data.json 缺 files 时的容错路径）
+    for p in sorted(d.glob("[0-9][0-9]-*.md")):
+        got[p.name[:2]] = p.name
+    return got
+
+
+def _parse_appendix_declared(text: str) -> dict:
+    """从附论口径表里读出**被声明的**口径（口径串一致性判据的数据源）。
+
+    只有写成 `N 种（甲/乙/丙）` 才算「对相位种类做了声明」——没写数字就是**不声明**，
+    此时不做一致性判据（本命口径的权威是引擎默认值，不由附论自述）。
+    """
+    declared: dict = {"aspect_kinds": [], "aspect_kind_count": None, "orb_note": "",
+                      "participants": "", "house_system": "", "kind_text": ""}
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s.startswith("|"):
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        key, val = cells[0], cells[1]
+        if key == "相位种类":
+            declared["kind_text"] = val
+            # 只有 `N 种（甲/乙/丙）` 这种显式声明才被当作口径声明；
+            # 括注里点到的种类才算声明，正文里一句「不套用 X」不构成声明。
+            m = re.search(r"(\d+)\s*种\s*[（(]([^）)]*)[）)]", val)
+            if m:
+                declared["aspect_kind_count"] = int(m.group(1))
+                inner = m.group(2)
+                declared["aspect_kinds"] = [cn for cn in _LOGICAL_TO_ENGINE if cn in inner]
+        elif key == "容许度":
+            declared["orb_note"] = val
+        elif key == "参与点":
+            declared["participants"] = val
+        elif key == "宫位制":
+            declared["house_system"] = val
+    return declared
+
+
+def _parse_review(text: str) -> dict | None:
+    """读 `07-独立校验.md` 的 `## 独立审查结论`（B2 的落盘槽位）。"""
+    idx = text.find(REVIEW_HEADING)
+    if idx < 0:
+        return None
+    body = text[idx + len(REVIEW_HEADING):]
+    nxt = body.find("\n## ")
+    if nxt >= 0:
+        body = body[:nxt]
+    out: dict = {"verdict": "", "reviewed_at": "", "findings": [], "remediated": [],
+                 "raw": body.strip()}
+    m = re.search(r"^-\s*verdict\s*[:：]\s*(.*)$", body, re.M)
+    if m:
+        out["verdict"] = m.group(1).strip().strip("`")
+    m = re.search(r"^-\s*reviewed_at\s*[:：]\s*(.*)$", body, re.M)
+    if m:
+        out["reviewed_at"] = m.group(1).strip().strip("`")
+    for ln in body.splitlines():
+        s = ln.strip()
+        if s.startswith("- findings"):
+            out["findings"].append(s.split(":", 1)[-1].split("：", 1)[-1].strip())
+        elif s.startswith("- remediated"):
+            out["remediated"].append(s.split(":", 1)[-1].split("：", 1)[-1].strip())
+    return out
+
+
+def _natal_block(data: dict) -> dict:
+    params = (data.get("params") or {})
+    aspects = data.get("aspects") or []
+    planets = []
+    for key, p in (params.get("planets") or {}).items():
+        tags: list[str] = []
+        if p.get("retrograde"):
+            tags.append("tag-retro")
+        if p.get("precision_class") == "approximate":
+            tags.append("tag-speed")
+        planets.append({
+            "key": key,
+            "name": p.get("name"),
+            "name_cn": p.get("name_cn") or p.get("name"),
+            "sign": p.get("sign"),
+            "sign_cn": p.get("sign_cn"),
+            "degree_in_sign": p.get("degree_in_sign"),
+            "absolute_degree": p.get("absolute_degree"),
+            "house": p.get("house"),
+            "retrograde": bool(p.get("retrograde")),
+            "precision_class": p.get("precision_class"),
+            "tags": tags,
+        })
+    houses = []
+    for i in range(1, 13):
+        h = (params.get("houses") or {}).get(f"{i}宫")
+        if not h:
+            continue
+        houses.append({"index": i, "label": h.get("label") or "",
+                       "sign": h.get("sign"), "sign_cn": h.get("sign_cn"),
+                       "cusp_absolute_degree": h.get("cusp_absolute_degree")})
+    norm_aspects = []
+    from lib.report import ASPECT_CN, POINT_CN
+    for a in aspects:
+        name = a.get("aspect") or a.get("aspect_cn") or ""
+        norm_aspects.append({
+            # 星名一律映射成中文（chart/forecast 的 `aspects` 里存的是引擎英文名）
+            "p1": a.get("p1_cn") or POINT_CN.get(a.get("p1"), a.get("p1")),
+            "p2": a.get("p2_cn") or POINT_CN.get(a.get("p2"), a.get("p2")),
+            "aspect": name,
+            "aspect_cn": a.get("aspect_cn") or ASPECT_CN.get(name, _ASPECT_CN.get(name, name)),
+            "orb": a.get("orb"),
+            "aspect_degrees": a.get("aspect_degrees"),
+            "movement": a.get("movement"),
+        })
+    from lib.report import HOUSE_LABEL_CN  # 单一权威：宫位中文名只在 lib/report.py 定义
+    for p in planets:
+        p["house_cn"] = HOUSE_LABEL_CN.get(p.get("house") or "",
+                                           (p.get("house") or "").replace("_", " "))
+    return {
+        "birth": params.get("birth") or {},
+        "config": params.get("config") or {},
+        "angles": params.get("angles") or {},
+        "diurnal": params.get("diurnal"),
+        "planets": planets,
+        "houses": houses,
+        "aspects": norm_aspects,
+        "classical": data.get("classical") or {},
+    }
+
+
+def _transit_block(data: dict) -> dict:
+    timing = data.get("timing") or {}
+    rng = data.get("range") or {}
+    windows: list[dict] = []
+    for row in (timing.get("solar_arc_by_year") or []) if isinstance(timing, dict) else []:
+        if isinstance(row, dict):
+            windows.append({
+                "title": f"太阳弧 {row.get('year', '')}",
+                "start": str(row.get("year", "")),
+                "end": str(row.get("year", "")),
+                "techniques": ["太阳弧"],
+                "theme": row.get("theme") or "",
+            })
+    return {
+        "range": rng or None,
+        "counts": {"event_count": data.get("event_count"),
+                   "exact_count": data.get("exact_count"),
+                   "eclipse_count": data.get("eclipse_count")},
+        "timing": timing if isinstance(timing, dict) else {},
+        "windows": windows,
+    }
+
+
+def _review_section_template() -> list[str]:
+    """三个入口写进 `07-独立校验.md` 的固定小节（B2：终审落盘槽位）。"""
+    return [
+        "", REVIEW_HEADING, "",
+        "- verdict: 未审查",
+        "- reviewed_at: —",
+        "- findings: 无",
+        "- remediated: 无",
+        "",
+        "> 第 6 层「审查不可代」：对外交付前必须由**上下文隔离的独立子代理**执行一轮审查，"
+        "把结论按本小节格式写回（`verdict` / `findings[].severity` / `remediated[]`）。"
+        "修正如改动了断语，必须在 `remediated` 里写明「改了哪一条 + 依据哪条修改项」，"
+        "做不到不得交付。**一轮之后直接交付，不再起第二次审查。**"
+        "审查协议见 `references/独立审查协议.md`。",
+    ]
+
+
+def build_from_dir(outdir: str | Path, *, title: str = "", subtitle: str = "") -> dict:
+    """读产物目录里的 `chart-data.json` + 分步 md，组装 `报告数据.json`（A2）。
+
+    **禁止凭记忆重写**：`md_full` 一律是磁盘文件原文（逐字）。
+    """
+    d = Path(outdir)
+    data = json.loads(_read(d / DATA_FILE))
+    steps: dict[str, dict] = {}
+    md_full: dict[str, str] = {}
+    for key, fname in _step_files(d, data).items():
+        p = d / fname
+        md = _read(p) if p.is_file() else ""
+        md_full[key] = md
+        first = ""
+        m = re.search(r"^> (.*)$", md, re.M)
+        if m:
+            first = m.group(1)
+        steps[key] = {
+            "key": key,
+            "file": fname,
+            "lines": len(md.splitlines()),
+            "generator": (data.get("files") or {}).get(fname, {}).get("generator", "脚本"),
+            "summary": "",
+            "note": first,
+        }
+    ap = d / APPENDIX_FILE
+    appendix_text = _read(ap) if ap.is_file() else ""
+    v07 = d / next((f for k, f in _step_files(d, data).items() if k == "07"), "07-独立校验.md")
+    review = _parse_review(_read(v07)) if v07.is_file() else None
+    params = data.get("params") or {}
+    # 重发布时沿用已落盘的报告标题，避免"重渲染把标题改了"
+    old_meta: dict = {}
+    old_rp = d / REPORT_FILE
+    if old_rp.is_file():
+        try:
+            old_meta = (json.loads(_read(old_rp)) or {}).get("meta") or {}
+        except ValueError:
+            old_meta = {}
+    return {
+        "schema": REPORT_SCHEMA,
+        "skill_version": data.get("skill_version", ""),
+        "kind": data.get("kind", ""),
+        "meta": {
+            "title": (title or old_meta.get("title")
+                      or f"星盘报告 · {(params.get('birth') or {}).get('name', '')}"),
+            "subtitle": (subtitle or old_meta.get("subtitle")
+                         or f"{data.get('kind', '')} · astro-chart v{data.get('skill_version', '')}"),
+            "command": (data.get("location") or {}).get("command", ""),
+            "generated_from": {"data": DATA_FILE, "steps": list(steps.values())},
+            "degraded": data.get("degraded"),
+            "review": review,
+            "declared": _parse_appendix_declared(appendix_text),
+        },
+        "natal": _natal_block(data),
+        "transit": _transit_block(data),
+        "steps": steps,
+        "md_full": md_full,
+    }
+
+
+# ── 校验器 ──────────────────────────────────────────────────────────
+def _validate_domains(rd: dict) -> list[str]:
+    bad = []
+    if rd.get("schema") != REPORT_SCHEMA:
+        bad.append(f"schema 应为 {REPORT_SCHEMA}，实际 {rd.get('schema')!r}")
+    for dom in ("meta", "natal", "transit", "steps", "md_full"):
+        if dom not in rd:
+            bad.append(f"缺顶层域: {dom}")
+    return bad
+
+
+def _validate_step_text(rd: dict) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    steps = rd.get("steps") or {}
+    md_full = rd.get("md_full") or {}
+    if not md_full:
+        errors.append("md_full 为空（报告不许只有骨架）")
+        return errors, warnings
+    if set(steps) != set(md_full):
+        errors.append(f"steps 与 md_full 的键不一致：{sorted(set(steps) ^ set(md_full))}")
+    total = 0
+    for key, md in sorted(md_full.items()):
+        total += len(md)
+        lower = MIN_STEP_CHARS.get(key, MIN_STEP_CHARS_DEFAULT)
+        skeleton = any(re.search(p, md) for p in SKELETON_PATTERNS)
+        if len(md) < lower:
+            msg = (f"md_full[{key}] 只有 {len(md)} 字符（下限 {lower}）——"
+                   f"疑似被压缩/截断，报告不许只贴文件名")
+            (warnings if skeleton else errors).append(msg)
+        for pat in PLACEHOLDER_PATTERNS:
+            if re.search(pat, md):
+                errors.append(f"md_full[{key}] 出现占位文本：「{pat}」")
+        if skeleton:
+            warnings.append(f"md_full[{key}] 仍是**未补齐的骨架**（⛔ 待 agent）："
+                            f"对外交付前必须补齐断语依据/成立条件/反证条件/references 关键句摘录")
+    if total < MIN_MD_TOTAL_CHARS:
+        errors.append(f"md_full 合计只有 {total} 字符（下限 {MIN_MD_TOTAL_CHARS}）")
+    return errors, warnings
+
+
+def _validate_numbers(rd: dict) -> list[str]:
+    bad: list[str] = []
+    natal = rd.get("natal") or {}
+    for p in natal.get("planets") or []:
+        deg = p.get("absolute_degree")
+        if deg is None:
+            continue
+        if not (0 <= float(deg) < 360):
+            bad.append(f"行星 {p.get('name_cn') or p.get('key')} 绝对黄经越界：{deg}（应 0 ≤ 度 < 360）")
+    for h in natal.get("houses") or []:
+        idx = h.get("index")
+        if not isinstance(idx, int) or not (1 <= idx <= 12):
+            bad.append(f"宫号越界：{idx!r}（应 1 ≤ 宫 ≤ 12）")
+        cusp = h.get("cusp_absolute_degree")
+        if cusp is not None and not (0 <= float(cusp) < 360):
+            bad.append(f"{idx} 宫头越界：{cusp}（应 0 ≤ 度 < 360）")
+    for a in natal.get("aspects") or []:
+        orb = a.get("orb")
+        if orb is None:
+            continue
+        if float(orb) < 0:
+            bad.append(f"相位 orb 为负：{a.get('p1')}–{a.get('aspect_cn')}–{a.get('p2')} {orb}")
+    tr = rd.get("transit") or {}
+    rng = tr.get("range") or {}
+    for k in ("start_year", "end_year"):
+        v = rng.get(k)
+        if v is not None and not (1 < int(v) < 3000):
+            bad.append(f"transit.range.{k} 越界：{v}")
+    return bad
+
+
+def _validate_caliber(rd: dict) -> list[str]:
+    """口径串 ↔ 实际相位种类（A4；对应 F-05：附论写 7 种而正文只有 5 种）。"""
+    bad: list[str] = []
+    natal = rd.get("natal") or {}
+    declared = (rd.get("meta") or {}).get("declared") or {}
+    actual_names = []
+    for a in natal.get("aspects") or []:
+        nm = a.get("aspect") or a.get("aspect_cn")
+        if nm and nm not in actual_names:
+            actual_names.append(nm)
+    if not actual_names:
+        return bad
+    declared_kinds = declared.get("aspect_kinds") or []
+    declared_count = declared.get("aspect_kind_count")
+    if declared_kinds:
+        declared_engine = [_LOGICAL_TO_ENGINE[c] for c in declared_kinds
+                           if c in _LOGICAL_TO_ENGINE]
+        missing = [k for k in declared_engine if k not in actual_names]
+        if missing:
+            bad.append(f"口径串声明的相位种类 {missing} 在本盘相位表里一条都没有"
+                       f"（实际：{actual_names}）——口径串与产物不符")
+    if declared_count is not None and declared_count > len(actual_names):
+        bad.append(f"口径串声明「{declared_count} 种相位」，本盘实际只有 {len(actual_names)} 种"
+                   f"（{actual_names}）——口径串与产物不符")
+    orb_note = declared.get("orb_note") or ""
+    if re.search(r"本命[^|]{0,60}?8\s*°", orb_note):
+        # 本命口径由引擎默认决定，禁止把合盘的 8°/6° 写成必须随报告打印的技术前提（F-05）
+        bad.append("附论口径表把合盘口径当成本命口径（出现「本命…8°」字样）："
+                   "本命容许度由引擎默认决定，见 references/06")
+    return bad
+
+
+def _validate_degraded(rd: dict) -> list[str]:
+    bad: list[str] = []
+    deg = (rd.get("meta") or {}).get("degraded")
+    if not deg:
+        return bad
+    joined = "\n".join((rd.get("md_full") or {}).values())
+    if "数据降级" not in joined:
+        bad.append("meta.degraded 非空但报告正文里没有「数据降级」字样——三处留痕不自洽")
+    return bad
+
+
+def _validate_review(rd: dict) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    review = (rd.get("meta") or {}).get("review")
+    if not review:
+        return errors, warnings
+    if not (review.get("verdict") or "").strip():
+        errors.append(f"{STEP06_FILE.replace('06-断语与解读.md', '07-独立校验.md')} 的 "
+                      f"{REVIEW_HEADING} 小节存在但 verdict 为空")
+    elif review["verdict"].strip() in ("未审查", "—", "-"):
+        warnings.append("第 6 层独立审查尚未执行（verdict = 未审查）：对外交付前必须审查一轮")
+    return errors, warnings
+
+
+def selector_stats(html: str) -> dict:
+    """统计 `report.html` 的 class/id 选择器与内嵌 CSS 体量（G5 机器判据）。"""
+    classes: set[str] = set()
+    ids: set[str] = set()
+    for m in re.finditer(r'class="([^"]+)"', html):
+        classes.update(t for t in m.group(1).split() if t)
+    for m in re.finditer(r'id="([^"]+)"', html):
+        ids.add(m.group(1))
+    m = re.search(r"<style>(.*?)</style>", html, re.S)
+    css_bytes = len(m.group(1).encode("utf-8")) if m else 0
+    return {"classes": len(classes), "ids": len(ids), "selectors": len(classes) + len(ids),
+            "css_bytes": css_bytes, "class_names": sorted(classes), "id_names": sorted(ids)}
+
+
+def validate(rd: dict, *, html: str | None = None, strict_look: bool = True) -> dict:
+    """返回 `{"errors": [...], "warnings": [...], "stats": {...}}`。errors 非空即阻断。"""
+    errors = _validate_domains(rd)
+    if not errors:
+        e2, w2 = _validate_step_text(rd)
+        errors += e2
+        warnings = w2
+        errors += _validate_numbers(rd)
+        errors += _validate_caliber(rd)
+        errors += _validate_degraded(rd)
+        e3, w3 = _validate_review(rd)
+        errors += e3
+        warnings += w3
+    else:
+        warnings = []
+    stats: dict = {}
+    if html is not None:
+        stats = selector_stats(html)
+        if strict_look:
+            if stats["selectors"] < MIN_SELECTORS:
+                errors.append(f"report.html 的 class/id 选择器只有 {stats['selectors']} 个"
+                              f"（下限 {MIN_SELECTORS}）")
+            if stats["css_bytes"] < MIN_CSS_BYTES:
+                errors.append(f"report.html 内嵌 CSS 只有 {stats['css_bytes']} 字节"
+                              f"（下限 {MIN_CSS_BYTES}）")
+    return {"errors": errors, "warnings": warnings, "stats": stats}
+
+
+# ── HTML 渲染 ───────────────────────────────────────────────────────
+def _tag_spans(tags: list[str]) -> str:
+    label = {"tag-retro": "逆行", "tag-combust": "燃烧", "tag-dignity": "尊贵",
+             "tag-speed": "近似"}
+    return "".join(f'<span class="tag {t}">{label.get(t, t)}</span>' for t in tags)
+
+
+def _natal_panel(natal: dict) -> str:
+    planets = natal.get("planets") or []
+    rows = []
+    for p in planets:
+        rows.append(
+            "<tr>"
+            f'<td class="p-name">{_esc(str(p.get("name_cn") or ""))}</td>'
+            f'<td class="p-sign">{_esc(str(p.get("sign_cn") or ""))}</td>'
+            f'<td class="p-deg">{p.get("degree_in_sign") if p.get("degree_in_sign") is not None else ""}</td>'
+            f'<td class="p-house">{_esc(str(p.get("house_cn") or ""))}</td>'
+            f'<td class="p-tags">{_tag_spans(p.get("tags") or [])}</td>'
+            "</tr>")
+    houses = "".join(
+        f'<tr><td>{h.get("index")}</td><td>{_esc(str(h.get("sign_cn") or ""))}</td>'
+        f'<td class="orb">{h.get("cusp_absolute_degree")}</td>'
+        f'<td>{_esc(str(h.get("label") or ""))}</td></tr>'
+        for h in (natal.get("houses") or []))
+    angles = natal.get("angles") or {}
+    angle_rows = "".join(
+        f'<tr><td>{_esc(k)}</td><td class="orb">{v}</td></tr>'
+        for k, v in angles.items())
+    aspects = "".join(
+        f'<tr><td>{_esc(str(a.get("p1") or ""))}</td>'
+        f'<td class="a-name">{_esc(str(a.get("aspect_cn") or ""))}</td>'
+        f'<td>{_esc(str(a.get("p2") or ""))}</td>'
+        f'<td class="orb">{a.get("orb")}°</td></tr>'
+        for a in (natal.get("aspects") or []))
+    return f"""<div class="chart-panel">
+  <div class="panel-col panel-planets">
+    <h3 class="panel-title">行星 / 虚点</h3>
+    <table class="planet-table"><thead><tr><th>天体</th><th>星座</th><th>度数</th><th>宫位</th><th>标记</th></tr></thead>
+    <tbody>{''.join(rows)}</tbody></table>
+  </div>
+  <div class="panel-col panel-houses">
+    <h3 class="panel-title">宫位</h3>
+    <table class="house-table"><thead><tr><th>宫</th><th>宫头星座</th><th>宫头黄经</th><th>四轴</th></tr></thead>
+    <tbody>{houses}</tbody></table>
+  </div>
+  <div class="panel-col panel-angles">
+    <h3 class="panel-title">四轴</h3>
+    <table class="angle-table"><thead><tr><th>轴</th><th>黄经</th></tr></thead>
+    <tbody>{angle_rows}</tbody></table>
+    <div class="tag-legend">标记含义：<span class="tag tag-retro">逆行</span>
+      <span class="tag tag-combust">燃烧</span><span class="tag tag-dignity">尊贵</span>
+      <span class="tag tag-speed">近似</span>（凯龙等走 Keplerian 近似的点位）</div>
+  </div>
+</div>
+<div class="aspect-grid">
+  <h3 class="panel-title">本命相位（{len(natal.get('aspects') or [])} 条，按误差排序）</h3>
+  <table class="aspect-table"><thead><tr><th>星 A</th><th>相位</th><th>星 B</th><th>误差</th></tr></thead>
+  <tbody>{aspects}</tbody></table>
+</div>"""
+
+
+def _transit_panel(tr: dict) -> str:
+    rng = tr.get("range") or {}
+    counts = tr.get("counts") or {}
+    if not rng and not counts.get("event_count"):
+        return '<p class="empty-note">本产物不含流年段（用 <code>scripts/forecast.py</code> 生成）。</p>'
+    cards = []
+    for w in tr.get("windows") or []:
+        cards.append(
+            '<div class="window-card">'
+            f'<p class="window-title">{_esc(str(w.get("title") or ""))}</p>'
+            f'<p class="window-range">{_esc(str(w.get("start") or ""))} → {_esc(str(w.get("end") or ""))}'
+            f' · 技法：{"、".join(w.get("techniques") or []) or "—"}</p>'
+            f'<p class="window-theme">{_esc(str(w.get("theme") or ""))}</p></div>')
+    prof = (tr.get("timing") or {}).get("profection") or []
+    prof_rows = "".join(
+        f'<div class="timing-row">{_esc(str(r.get("year_start") or r.get("year") or ""))}'
+        f' → {_esc(str(r.get("year_end") or ""))} · {_esc(str(r.get("lord") or ""))}</div>'
+        for r in prof if isinstance(r, dict))
+    return f"""<div class="timing-grid">
+  <div class="panel-col">
+    <h3 class="panel-title">区间与计数</h3>
+    <table class="timing-table"><tbody>
+      <tr><td>年份区间</td><td class="orb">{rng.get('start_year', '—')}–{rng.get('end_year', '—')}</td></tr>
+      <tr><td>精准成相</td><td class="orb">{counts.get('exact_count') if counts.get('exact_count') is not None else '—'}</td></tr>
+      <tr><td>流年事件</td><td class="orb">{counts.get('event_count') if counts.get('event_count') is not None else '—'}</td></tr>
+      <tr><td>日月食</td><td class="orb">{counts.get('eclipse_count') if counts.get('eclipse_count') is not None else '—'}</td></tr>
+    </tbody></table>
+  </div>
+  <div class="panel-col">
+    <h3 class="panel-title">主星限（年）</h3>
+    {prof_rows or '<p class="empty-note">—</p>'}
+  </div>
+</div>
+{''.join(cards)}"""
+
+
+def _review_panel(rd: dict) -> str:
+    review = (rd.get("meta") or {}).get("review") or {}
+    verdict = (review.get("verdict") or "未审查").strip()
+    pending = verdict in ("未审查", "—", "-")
+    cls = "review-summary review-pending" if pending else "review-summary"
+    findings = "".join(
+        f'<p class="review-finding"><span class="severity severity-s2">•</span> {_inline(str(f))}</p>'
+        for f in (review.get("findings") or []) if str(f).strip() not in ("无", ""))
+    remediated = "".join(
+        f'<p class="review-finding"><span class="severity severity-s0">✓</span> {_inline(str(f))}</p>'
+        for f in (review.get("remediated") or []) if str(f).strip() not in ("无", ""))
+    return f"""<div class="{cls}">
+  <p class="verdict-head">独立审查结论：<span class="verdict-severity">{_esc(verdict)}</span></p>
+  <p class="section-note">reviewed_at: {_esc(str(review.get('reviewed_at') or '—'))}</p>
+  {findings or '<p class="review-finding">findings：无</p>'}
+  {remediated or '<p class="review-finding">remediated：无</p>'}
+</div>"""
+
+
+def render_html(rd: dict) -> str:
+    """把 `报告数据.json` 渲染成自包含 HTML（A1/A5/A6）。"""
+    meta = rd.get("meta") or {}
+    natal = rd.get("natal") or {}
+    tr = rd.get("transit") or {}
+    md_full = rd.get("md_full") or {}
+    steps = rd.get("steps") or {}
+    titles = {"01": "本命盘", "02": "流年天象", "03": "次限", "04": "宫主星与接纳互容",
+              "05": "应期节点", "06": "断语与解读", "07": "独立校验"}
+    order = sorted(md_full)
+    verdict_keys = [k for k in order if k in ("06", "04")] if rd.get("kind") == "synastry" \
+        else [k for k in order if k == "06"]
+    other_keys = [k for k in order if k not in verdict_keys and k != "07"]
+
+    nav = ['<a class="toc-link" href="#sec-natal">盘面</a>']
+    if tr.get("range") or (tr.get("counts") or {}).get("event_count"):
+        nav.append('<a class="toc-link" href="#sec-transit">流年与应期窗口</a>')
+    if verdict_keys:
+        nav.append('<a class="toc-link" href="#sec-verdict">断语</a>')
+    for k in other_keys:
+        nav.append(f'<a class="toc-link" href="#step-{k}">{_esc(titles.get(k, k))}</a>')
+    nav.append('<a class="toc-link" href="#sec-risk">风险与反证</a>')
+    nav.append('<a class="toc-link" href="#sec-review">独立审查结论</a>')
+    nav.append('<a class="toc-link" href="#sec-appendix">附录全文</a>')
+
+    badges = [f'<span class="badge badge-kind">{_esc(str(rd.get("kind") or ""))}</span>',
+              f'<span class="badge badge-version">v{_esc(str(rd.get("skill_version") or ""))}</span>']
+    degraded = meta.get("degraded")
+    if degraded:
+        badges.append('<span class="badge badge-degraded">数据降级</span>')
+    review = meta.get("review") or {}
+    v = (review.get("verdict") or "").strip()
+    if v and v not in ("未审查", "—", "-"):
+        badges.append(f'<span class="badge badge-review">终审：{_esc(v)}</span>')
+    else:
+        badges.append('<span class="badge badge-review-pending">终审：待审查</span>')
+
+    degraded_strip = ""
+    if degraded:
+        pts = degraded.get("affected_points") or degraded.get("chiron") or "见报告"
+        degraded_strip = (f'<div class="degraded-strip">⚠ <strong>数据降级</strong>：'
+                          f'{_esc(str(pts))}（{_esc(str(degraded.get("reason") or ""))}）</div>')
+
+    verdict_html = ""
+    if verdict_keys:
+        inner = "".join(
+            f'<section class="report-section layer-verdict" id="step-{k}">'
+            f'<h2 class="section-title">{k} · {_esc(titles.get(k, k))}</h2>'
+            f'<div class="verdict-box">{md_to_html(md_full[k])}</div></section>'
+            for k in verdict_keys)
+        verdict_html = f'<div id="sec-verdict">{inner}</div>'
+
+    steps_html = ""
+    for k in other_keys:
+        st = steps.get(k) or {}
+        cls = "layer-appendix" if k == "07" else ("layer-transit" if k in ("02", "03", "05") else "layer-facts")
+        note = f'<p class="step-meta">{_esc(str(st.get("note") or ""))}</p>'
+        steps_html += (f'<section class="report-section {cls}" id="step-{k}">'
+                       f'<h2 class="section-title">{k} · {_esc(titles.get(k, k))}</h2>'
+                       f'{note}{md_to_html(md_full[k])}</section>')
+
+    risk_keys = [k for k in order if "反证" in md_full[k]]
+    risk_html = ""
+    if risk_keys:
+        items = "".join(f'<li>风险与反证见 <a href="#step-{k}">{_esc(titles.get(k, k))}</a></li>'
+                        for k in risk_keys)
+        risk_html = ('<section class="report-section layer-risk" id="sec-risk">'
+                     '<h2 class="section-title">风险与反证</h2>'
+                     '<div class="risk-card"><ul class="risk-list">'
+                     f'{items}</ul></div></section>')
+
+    appendix_key = "07" if "07" in order else (order[-1] if order else None)
+    appendix_html = ""
+    if appendix_key:
+        appendix_html = ('<section class="report-section layer-appendix" id="sec-appendix">'
+                         '<h2 class="section-title">附录全文</h2>'
+                         f'<div class="appendix-md">{md_to_html(md_full[appendix_key])}</div></section>')
+
+    declared = meta.get("declared") or {}
+    calibre = ("；".join(x for x in [f"容许度：{declared.get('orb_note')}" if declared.get("orb_note") else "",
+                                     f"相位种类：{declared.get('kind_text')}" if declared.get("kind_text") else "",
+                                     f"参与点：{declared.get('participants')}" if declared.get("participants") else ""]
+                         if x) or "—")
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{_esc(str(meta.get('title') or ''))}</title><style>{_CSS}</style></head>
+<body>
+<header class="report-header" id="report-header">
+  <h1 class="report-title">{_esc(str(meta.get('title') or ''))}</h1>
+  <div class="report-meta">{_esc(str(meta.get('subtitle') or ''))}　·　{_esc(str(meta.get('command') or ''))}</div>
+  <div class="badge-row">{''.join(badges)}</div>
+  <nav class="toc-nav">{''.join(nav)}</nav>
+</header>
+<main class="report-main" id="report-main">
+  {degraded_strip}
+  <section class="report-section layer-facts" id="sec-natal">
+    <h2 class="section-title">盘面（本命）</h2>
+    <p class="section-note">事实层：星体位置、宫位与四轴、相位。由脚本从 <code>{DATA_FILE}</code> 渲染，非人工填写。</p>
+    {_natal_panel(natal)}
+  </section>
+  <section class="report-section layer-transit" id="sec-transit">
+    <h2 class="section-title">流年与应期窗口</h2>
+    {_transit_panel(tr)}
+  </section>
+  {verdict_html}
+  {steps_html}
+  {risk_html}
+  <section class="report-section" id="sec-review">
+    <h2 class="section-title">独立审查结论（第 6 层）</h2>
+    {_review_panel(rd)}
+  </section>
+  {appendix_html}
+  <div class="provenance-strip">口径声明：{_esc(calibre)}<br>
+    数据来源：<code>{DATA_FILE}</code>（机器权威）+ 分步 md 全文（逐字）；渲染器：<code>scripts/generate_report.py</code>；
+    schema：<code>{REPORT_SCHEMA}</code>。本 HTML **不手工编辑**——改了 md 之后用 <code>--republish-layers</code> 重渲染。</div>
+</main>
+<footer class="report-footer">
+  <p class="footer-note">astro-chart v{_esc(str(rd.get('skill_version') or ''))} · schema 驱动报告（{_esc(str(rd.get('kind') or ''))}）</p>
+  <p class="footer-note">机器可读数据见 <code>{DATA_FILE}</code>；改分步 md 后重渲染不会重算任何数值。</p>
+</footer>
+</body></html>
+"""
+
+
+# ── 落盘与重发布 ────────────────────────────────────────────────────
+def review_section() -> list[str]:
+    """`07-独立校验.md` 的固定小节（B1/B2：单轮审查的机器可读落盘槽位）。
+
+    三个入口都调用它，保证「终审到底审了没有」有唯一可查的载体；
+    正文里**不再有任何二次审查或多轮委派语义**（对齐 M-2 单轮制）。
+    """
+    return _review_section_template()
+
+
+def load_report(outdir: str | Path) -> dict | None:
+    """读磁盘上的 `报告数据.json`（`report.html` 的实际输入）；不存在返回 None。"""
+    p = Path(outdir) / REPORT_FILE
+    if not p.is_file():
+        return None
+    try:
+        obj = json.loads(_read(p))
+    except ValueError:
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def stale_steps(rd: dict, outdir: str | Path) -> list[str]:
+    """`报告数据.json` 与磁盘上的分步 md 是否**已经不同步**（F-20/F-24 的机器判据）。
+
+    agent 补齐 `06-断语与解读.md` 之后忘了重渲染时，`report.html` 就是陈旧副本——
+    v1.5.0 没有任何机制能发现这件事。
+    """
+    d = Path(outdir)
+    out: list[str] = []
+    for key, md in sorted((rd.get("md_full") or {}).items()):
+        fname = ((rd.get("steps") or {}).get(key) or {}).get("file")
+        if not fname:
+            continue
+        p = d / fname
+        if not p.is_file():
+            out.append(f"{fname} 在磁盘上不存在，但 {REPORT_FILE} 里记着它")
+            continue
+        disk = _read(p)
+        if disk != md:
+            out.append(f"{fname} 与 {REPORT_FILE} 不同步"
+                       f"（磁盘 {len(disk)} 字符 / 报告数据 {len(md)} 字符）"
+                       f"——跑一次 `generate_report.py --republish-layers` 重渲染")
+    return out
+
+
+def write_report(outdir: str | Path, rd: dict, *, validate_look: bool = True) -> dict:
+    """写 `报告数据.json` + `report.html`，返回校验结果（errors 非空即未通过）。"""
+    d = Path(outdir)
+    d.mkdir(parents=True, exist_ok=True)
+    html = render_html(rd)
+    res = validate(rd, html=html, strict_look=validate_look)
+    rd.setdefault("meta", {})["validation"] = {"errors": res["errors"],
+                                               "warnings": res["warnings"]}
+    (d / REPORT_FILE).write_text(json.dumps(rd, ensure_ascii=False, indent=2),
+                                 encoding="utf-8")
+    (d / HTML_FILE).write_text(html, encoding="utf-8")
+    return res
+
+
+def publish(outdir: str | Path, *, validate_look: bool = True,
+            title: str = "", subtitle: str = "") -> dict:
+    """由产物目录现成文件构建 + 渲染（写盘路径调用它，A1/A7）。"""
+    rd = build_from_dir(outdir, title=title, subtitle=subtitle)
+    return write_report(outdir, rd, validate_look=validate_look)
+
+
+_ROW_RE = re.compile(r"^\|\s*`([^`]+)`\s*\|(.*)$")
+
+
+def _rewrite_toc_rows(toc: str, files: dict) -> tuple[str, list[str]]:
+    """把 `00-目录.md` 文件清单表的**行数/生成者**按 chart-data.json#/files 回写（A8）。"""
+    changed: list[str] = []
+    out: list[str] = []
+    for ln in toc.splitlines():
+        m = _ROW_RE.match(ln.strip())
+        if not m:
+            out.append(ln)
+            continue
+        name = m.group(1)
+        info = files.get(name)
+        if not info:
+            out.append(ln)
+            continue
+        cells = ln.split("|")
+        # cells: ['', ' `name` ', ' summary ', ' lines ', ' generator ', ' refs ', '']
+        if len(cells) < 6:
+            out.append(ln)
+            continue
+        old_lines, old_gen = cells[3].strip(), cells[4].strip()
+        new_lines = str(info.get("lines", old_lines))
+        new_gen = str(info.get("generator", old_gen))
+        if old_lines != new_lines or old_gen != new_gen:
+            changed.append(f"{name}: {old_lines}→{new_lines} 行，生成者 {old_gen}→{new_gen}")
+        cells[3] = f" {new_lines} "
+        cells[4] = f" {new_gen} "
+        out.append("|".join(cells))
+    return "\n".join(out) + ("\n" if toc.endswith("\n") else ""), changed
+
+
+def republish(outdir: str | Path, *, validate_look: bool = True) -> dict:
+    """`--republish-layers`：只重渲染、不重算（A7/A8）。
+
+    做的事：① 按磁盘上的分步 md 重算行数，回写 `chart-data.json#/files` 与 `00-目录.md`
+    文件清单表；② 重建 `报告数据.json`；③ 重渲染 `report.html`。
+    **不调用任何排盘/推运代码**——数值一个不改。
+    """
+    d = Path(outdir)
+    data_path = d / DATA_FILE
+    data = json.loads(_read(data_path))
+    files = data.setdefault("files", {})
+    changed: list[str] = []
+    for name in list(files):
+        p = d / name
+        if not p.is_file():
+            continue
+        n = len(_read(p).splitlines())
+        if files[name].get("lines") != n:
+            changed.append(f"chart-data.json files[{name}].lines {files[name].get('lines')}→{n}")
+            files[name]["lines"] = n
+    toc_path = d / TOC_FILE
+    if toc_path.is_file():
+        toc, ch = _rewrite_toc_rows(_read(toc_path), files)
+        if ch:
+            toc_path.write_text(toc, encoding="utf-8")
+            changed += [f"{TOC_FILE} {c}" for c in ch]
+    if changed:
+        data_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    res = publish(d, validate_look=validate_look)
+    res["republished"] = changed
+    return res

@@ -19,9 +19,7 @@
 """
 from __future__ import annotations
 
-import html as _html
 import json
-import re
 from pathlib import Path
 
 SCHEMA = "astro-chart/data/1"
@@ -57,6 +55,14 @@ HTML_FILE = "report.html"
 
 GENERATOR_SCRIPT = "脚本"
 GENERATOR_AGENT = "agent"
+#: v1.6.0：06 的真实形态——**正文由脚本按模板生成、references 关键句摘录由 agent 补齐**。
+#: 用一个统一口径说清它，消灭「头部写 agent 生成 / 尾部写脚本生成」的自相矛盾（F-22）。
+GENERATOR_MIXED = "脚本+agent"
+_GENERATOR_SENTENCE = {
+    GENERATOR_SCRIPT: "本节由 `脚本` 生成",
+    GENERATOR_AGENT: "本节由 `agent` 生成",
+    GENERATOR_MIXED: "本节**正文由 `脚本` 生成**、`references` 关键句摘录由 `agent` 补齐",
+}
 
 #: 各步「解读时必须加载」的 references（内容与 `SKILL.md` 第 5 层路由表一致）。
 #: 脚本步的事实层**不加载**解读 references，但必须在【本节·输出】里写明解读该段时的加载要求——
@@ -179,8 +185,8 @@ def step_md(key: str, *, body: list[str], command: str, data_source: str,
     L = [title, ""]
     if title_note:
         L += [f"> {title_note}", ""]
-    L += [f"> 本节由 `{generator}` 生成；数据来源：`{_plain(data_source)}`；"
-          f"口径见 `SKILL.md` 第 3 层与 `references/`。", ""]
+    L += [f"> {_GENERATOR_SENTENCE.get(generator, f'本节由 `{generator}` 生成')}；"
+          f"数据来源：`{_plain(data_source)}`；口径见 `SKILL.md` 第 3 层与 `references/`。", ""]
 
     refs = ref_guide(kind, key)
     if refs:
@@ -235,8 +241,10 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
     L += [f"| `{APPENDIX_FILE}` | 口径表、未验证边界、本版未接入清单 | "
           f"{appendix_lines} | {GENERATOR_SCRIPT} | — |",
           f"| `{DATA_FILE}` | {data_desc} | — | {GENERATOR_SCRIPT} | — |",
-          f"| `{HTML_FILE}` | 自包含 HTML：顶部目录 + 逐节内嵌上述 md 全文 | — | "
-          f"{GENERATOR_SCRIPT} | — |", ""]
+          f"| `{REPORT_FILE}` | 报告 schema 数据（`meta`/`natal`/`transit`/`steps`/`md_full`）——"
+          f"`report.html` 的唯一输入 | — | {GENERATOR_SCRIPT} | — |",
+          f"| `{HTML_FILE}` | 自包含 HTML：**由 `scripts/generate_report.py` 从 `{REPORT_FILE}` "
+          f"渲染**（schema 驱动，非手工拼装） | — | {GENERATOR_SCRIPT} | — |", ""]
 
     L += ["## 建议阅读顺序", "",
           f"1. 本文件（`{TOC_FILE}`）——先看有哪些节、口径是什么、本版没接入什么"]
@@ -259,7 +267,8 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
 
     L += ["## 口径声明（本产物实际使用）", "",
           f"- 生成命令：`{command}`",
-          "- 宫位制 / 黄道 / 容许度 / 参与点：见 `附论-精度与不确定性.md` 口径表（与 `_params.json` 同源）",
+          f"- 宫位制 / 黄道 / 容许度 / 参与点：见 `附论-精度与不确定性.md` 口径表"
+          f"（与 `chart-data.json#/params` 同源）",
           "- 古典技法口径：宫主星取**宫头星座的古典庙主**（现代守护星仅说明）；三分性 Dorothean；"
           "界为**埃及界**；主星限/月限为**整宫推进**；法达为**阿布·马谢尔版**；"
           "太阳弧为**真实太阳弧（黄经度量）**", ""]
@@ -294,14 +303,38 @@ def appendix_md(*, params: dict, kind: str, version: str,
                       f"（非 se1）；受影响点位：{points} |")
     else:
         chiron_row = "| 凯龙数据源 | se1（`seas_18.se1`） |"
+    # ── v1.6.0（C7 / F-05）：口径表**按 kind 分支出表** ────────────────────
+    # v1.5.0 及以前这里写死「日月 8°、其余 6°（含半六合/梅花）+ 相位 7 种」，
+    # 而本命实际是引擎默认（5 种主相位、6°/5°、日月 +1.5°）——**每份本命/流年产物
+    # 都自带一张与自身正文矛盾、且违反 references/02:466 硬约束的技术前提表**。
+    # 8°/6° 只属于 `lib/contexts.py` 的**合盘/敏感度**路径。
+    if kind == "synastry":
+        orb_row = "| 容许度 | 日月 8°、其余 6°（含半六合 30°、梅花 150°）——**合盘口径**（`lib/contexts.py`） |"
+        kind_row = ("| 相位种类 | 7 种（合/冲/刑/三合/六合 + 半六合 30° + 梅花 150°；"
+                    "**无 45°/135°**）——**合盘口径** |")
+        point_row = "| 参与点 | 14 点（十大行星 + 凯龙 + 北交点 + ASC + MC；**无 DSC/IC**）——合盘口径 |"
+    else:
+        orb_row = ("| 容许度 | **本命**相位由**引擎默认**决定：合/冲/刑/三合 6°、六合 5°，"
+                   "日月 +1.5°（→ 日月主相位 7.5°、日月六合 6.5°）。"
+                   "**8°/6° 是合盘与敏感性扫描的口径，不适用于本命表**（`references/02:466`） |")
+        kind_row = ("| 相位种类 | **以本报告实际打印的为准**（引擎默认主相位："
+                    "合／冲／刑／三合／六合；本产物**不套用合盘口径**，合盘另见 `references/02`）。"
+                    "逐条误差见正文【本命相位】段 |")
+        # v1.6.0（独立终审 S3）：本命相位表**含上升/天顶**（实测 28 条里 8 条涉及四轴），
+        # 而流年的受相点集合不含四轴（`references/03`）。v1.5.0 那句「四分轴另见流年段」
+        # 两边都不对，会被读成「本命也不含四轴」。
+        point_row = ("| 参与点 | 本命相位**含上升/天顶**（四轴参与本命相位表）；"
+                     + ("流年受相点集合**不含四轴**（见 `references/03`） |"
+                        if kind == "forecast"
+                        else "十大行星 + 凯龙 + 北交点 + 四轴 |"))
     L = ["# 附论 · 精度与不确定性", "",
          "> 本节由 `脚本` 生成；数据来源：`chart-data.json#/params`。", "", "## 口径表", "",
          "| 项 | 值 |", "|---|---|",
          f"| 宫位制 | {config.get('house_system', '—')} |",
          f"| 黄道 | {config.get('zodiac_type', '—')} |",
-         f"| 容许度 | 日月 8°、其余 6°（含半六合 30°、梅花 150°） |",
-         f"| 参与点 | 14 点（十大行星 + 凯龙 + 北交点 + ASC + MC；**无 DSC/IC**） |",
-         f"| 相位种类 | 7 种（合/冲/刑/三合/六合 + 半六合 30° + 梅花 150°；**无 45°/135°**） |",
+         orb_row,
+         point_row,
+         kind_row,
          f"| 出生时间 | {birth.get('local_datetime', '—')}（{birth.get('timezone', '—')}） |",
          f"| 出生地 | {birth.get('city') or '—'}（纬 {birth.get('latitude')}，经 {birth.get('longitude')}） |",
          chiron_row,
@@ -315,7 +348,11 @@ def appendix_md(*, params: dict, kind: str, version: str,
          f"| 太阳弧 | **真实太阳弧 · 黄经度量**（非 1°/年、非 Naibod 0.98564733） |",
          f"| 主限 | `rate_key = ptolemy`（引擎实现） |",
          f"| 接纳 | 「存在」= 落在对方尊贵里；「生效」= 两星之间还有相位；五档（庙/旺/三分性/界/面） |",
-         f"| 互容计分 | Lilly：庙 +5、旺 +4；陷 −5、落 −4（只对古典七曜判尊贵） |", ""]
+         f"| 互容计分 | Lilly：庙 +5、旺 +4；陷 −5、落 −4（只对古典七曜判尊贵） |",
+         # v1.6.0（独立终审 S3）：分值口径必须声明，否则两套计分混用会翻结论
+         f"| 偶然状态计分 | **引擎简化分**：角宫 +2 / 续宫 +1 / 果宫 0；逆行 −2；太阳光束内 −1"
+         f"（`lib/verdicts.py`）。⚠ 与 `references/07` 引的 Lilly《CA》p.115（7/4/11 宫 +4、"
+         f"2/5 宫 +3、6/8 宫 −2、光束内 −4）**不是同一套**——本报告一律用前者，比较时别混用 |", ""]
 
     L += ["## 不确定与撤回规则", "",
           "- 出生时间精度不足时，按 `SKILL.md` 第 1 层的降级表**撤回**上升/天顶/宫头/宫位归属等结论，"
@@ -326,9 +363,25 @@ def appendix_md(*, params: dict, kind: str, version: str,
     L += ["", "## 本版未接入 / 引擎无实现", ""]
     L += [f"- {x}" for x in NOT_WIRED]
     L += [f"- {x}" for x in NOT_IMPLEMENTED_ENGINE]
+    # v1.6.0（D10 / F-06、F-11）：复核入口必须**真能跑通**——v1.5.0 给每份产物都印
+    # 「`scripts/verify.py <params.json>`」，而 forecast/合盘产物里根本没有 `_params.json`，
+    # 用户照这句话去复核只会撞空。
+    name = birth.get("name") or "命盘"
+    if kind == "chart":
+        fact_row = f"- 逐行事实：`{name}_report.txt`；机器可读：`chart-data.json`"
+        verify_row = f"- 数据自检：`scripts/verify.py {name}_params.json`（本命入口会写这份文件）"
+    elif kind == "synastry":
+        fact_row = "- 逐行事实：`合盘_报告.txt`；机器可读：`chart-data.json`"
+        verify_row = ("- 数据自检：`scripts/verify.py --all <本目录>`"
+                      "（合盘产物不单写 `_params.json`）")
+    else:
+        fact_row = ("- 逐行事实：`完整报告.txt`；精确成相：`流年相位.csv` / `.json`；"
+                    "机器可读：`chart-data.json`")
+        verify_row = ("- 数据自检：`scripts/verify.py --all <本目录>`"
+                      "（forecast 产物不单写 `_params.json`）")
     L += ["", "## 复核入口", "",
-          "- 逐行事实：`完整报告.txt`；精确成相：`流年相位.csv` / `.json`",
-          "- 机器可读：`chart-data.json`；数据自检：`scripts/verify.py <params.json>`",
+          fact_row,
+          verify_row,
           f"- skill 版本与发布状态：`CHANGELOG.md`（当前 `{version}`）"]
     return "\n".join(L) + "\n"
 
@@ -340,194 +393,14 @@ def _count_lines(entries: list[dict], fname: str) -> int:
     return 0
 
 
-# ─────────────────────────── md → HTML（自包含，无依赖）
+# ─────────────────────────── md → HTML（单一权威：lib/report_render.py）
+#
+# v1.6.0：渲染器整体搬到 `lib/report_render.py`（与 `scripts/generate_report.py` 共用同一份），
+# 本模块只留一个薄别名。**不许在这里再写第二套 md→HTML**——那正是「报告有两套实现」的病。
+from lib import report_render as report_render  # noqa: E402
 
-_ESC = {"&": "&amp;", "<": "&lt;", ">": "&gt;"}
-
-
-def _esc(s: str) -> str:
-    return "".join(_ESC.get(c, c) for c in s)
-
-
-def _inline(s: str) -> str:
-    s = _esc(s)
-    s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
-    s = re.sub(r"`(.+?)`", r"<code>\1</code>", s)
-    return s
-
-
-_RULE_RE = re.compile(r"^\s*[-=═─]{3,}\s*$")
-_ALIGNED_RE = re.compile(r"\S {2,}\S")
-
-
-def _looks_pre(ln: str) -> bool:
-    """这行像**定宽对齐表**吗？
-
-    报告的表格是空格对齐的固定宽度文本（不是 Markdown 表），HTML 里若当段落渲染会
-    丢掉全部对齐。这里识别「规则线」与「列间有两个以上空格」的行，整块塞进 `<pre>`。
-    """
-    if not ln.strip():
-        return False
-    if _RULE_RE.match(ln):
-        return True
-    if ln.startswith("  ") and ln.strip():
-        return True
-    return bool(_ALIGNED_RE.search(ln))
-
-
-def md_to_html(md: str) -> str:
-    """极简 Markdown → HTML（标题/表格/围栏代码/**定宽对齐块**/列表/引用/段落）。"""
-    out: list[str] = []
-    lines = md.splitlines()
-    i = 0
-    in_code = False
-    in_pre = False
-    in_table = False
-    list_tag: str | None = None
-
-    def close_pre() -> None:
-        nonlocal in_pre
-        if in_pre:
-            out.append("</pre>")
-            in_pre = False
-
-    def close_table() -> None:
-        nonlocal in_table
-        if in_table:
-            out.append("</tbody></table>")
-            in_table = False
-
-    def close_list() -> None:
-        nonlocal list_tag
-        if list_tag:
-            out.append(f"</{list_tag}>")
-            list_tag = None
-
-    while i < len(lines):
-        ln = lines[i]
-        if ln.startswith("```"):
-            close_table(); close_list(); close_pre()
-            if in_code:
-                out.append("</pre>")
-                in_code = False
-            else:
-                out.append("<pre>")
-                in_code = True
-            i += 1
-            continue
-        if in_code:
-            out.append(_esc(ln))
-            i += 1
-            continue
-        if not ln.strip():
-            close_table(); close_list(); close_pre()
-            i += 1
-            continue
-        m = re.match(r"^(#{1,4}) (.*)$", ln)
-        if m:
-            close_table(); close_list(); close_pre()
-            lvl = min(6, len(m.group(1)) + 1)
-            out.append(f"<h{lvl}>{_inline(m.group(2))}</h{lvl}>")
-            i += 1
-            continue
-        if ln.lstrip().startswith("|") and i + 1 < len(lines) and \
-                re.match(r"^\s*\|[\s:\-|]+\|\s*$", lines[i + 1]):
-            close_list(); close_pre()
-            out.append("<table><thead><tr>")
-            for cell in ln.strip().strip("|").split("|"):
-                out.append(f"<th>{_inline(cell.strip())}</th>")
-            out.append("</tr></thead><tbody>")
-            in_table = True
-            i += 2
-            continue
-        if in_table and ln.lstrip().startswith("|"):
-            out.append("<tr>")
-            for cell in ln.strip().strip("|").split("|"):
-                out.append(f"<td>{_inline(cell.strip())}</td>")
-            out.append("</tr>")
-            i += 1
-            continue
-        close_table()
-        if _looks_pre(ln):
-            close_list()
-            if not in_pre:
-                out.append("<pre>")
-                in_pre = True
-            out.append(_esc(ln))
-            i += 1
-            continue
-        close_pre()
-        if ln.startswith(">"):
-            close_list()
-            out.append(f"<blockquote>{_inline(ln.lstrip('> '))}</blockquote>")
-            i += 1
-            continue
-        m = re.match(r"^\s*[-*] (.*)$", ln)
-        if m:
-            if list_tag != "ul":
-                close_list(); out.append("<ul>"); list_tag = "ul"
-            out.append(f"<li>{_inline(m.group(1))}</li>")
-            i += 1
-            continue
-        m = re.match(r"^\s*\d+\. (.*)$", ln)
-        if m:
-            if list_tag != "ol":
-                close_list(); out.append("<ol>"); list_tag = "ol"
-            out.append(f"<li>{_inline(m.group(1))}</li>")
-            i += 1
-            continue
-        close_list()
-        out.append(f"<p>{_inline(ln)}</p>")
-        i += 1
-    close_table(); close_list(); close_pre()
-    if in_code:
-        out.append("</pre>")
-    return "\n".join(out)
-
-
-_CSS = """
-:root{--fg:#1f2328;--muted:#59636e;--line:#d0d7de;--bg:#fff;--code:#f6f8fa}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);
- font:15px/1.7 -apple-system,"Segoe UI","Noto Sans CJK SC",sans-serif}
-header{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);padding:14px 22px;z-index:5}
-header h1{margin:0 0 6px;font-size:18px}
-header .meta{color:var(--muted);font-size:13px}
-nav a{display:inline-block;margin:6px 12px 0 0;color:#0969da;text-decoration:none;font-size:14px}
-main{max-width:1080px;margin:0 auto;padding:22px}
-section{border-top:1px solid var(--line);padding:18px 0 6px}
-h2,h3,h4{line-height:1.35}
-pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px 12px;
- overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap}
-code{background:var(--code);border-radius:4px;padding:1px 4px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
-pre code{background:none;padding:0}
-table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14px}
-th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
-th{background:var(--code)}
-blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--line);color:var(--muted)}
-footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding:14px 22px}
-"""
-
-
-def render_html(*, title: str, subtitle: str, steps: list[tuple[str, str, str]],
-                footer: str) -> str:
-    """自包含 HTML：顶部目录 + 逐节内嵌 md 渲染。steps = [(锚点, 标题, md 文本)]。"""
-    nav = "".join(f'<a href="#{a}">{_esc(t)}</a>' for a, t, _ in steps)
-    body = []
-    for anchor, t, md in steps:
-        body.append(f'<section id="{anchor}"><h2>{_esc(t)}</h2>\n{md_to_html(md)}</section>')
-    return f"""<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{_esc(title)}</title><style>{_CSS}</style></head>
-<body>
-<header><h1>{_esc(title)}</h1><div class="meta">{_esc(subtitle)}</div><nav>{nav}</nav></header>
-<main>
-{"".join(body)}
-</main>
-<footer>{_esc(footer)}</footer>
-</body></html>
-"""
+md_to_html = report_render.md_to_html
+REPORT_FILE = report_render.REPORT_FILE
 
 
 def _relativize(data, paths: tuple = ()):
@@ -611,10 +484,22 @@ def write_layered(outdir: str | Path, *, kind: str, version: str, command: str,
     (outdir / DATA_FILE).write_text(
         json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    html_doc = render_html(title=title, subtitle=subtitle, steps=payload,
-                           footer=f"astro-chart v{version} · 分层交付（{kind}）"
-                                  f" · 机器可读数据见 {DATA_FILE}")
-    (outdir / HTML_FILE).write_text(html_doc, encoding="utf-8")
+    # v1.6.0（A1/A2/A7）：HTML 不再由本模块拼 —— 交给 schema 驱动报告器。
+    # 先把 `报告数据.json` 落盘（md_full 逐字取磁盘原文），再渲染 `report.html`。
+    # 校验未过**不在这里阻断**（06 未补齐的骨架是正常中间态），阻断在 `--validate`
+    # 与产物闸门；这里只把结论写到 stdout 与 报告数据.json#/meta/validation。
+    res = report_render.publish(outdir, title=title, subtitle=subtitle)
+    for w in res.get("warnings") or []:
+        print(f"⚠ 报告校验警告：{w}")
+    if res.get("errors"):
+        print(f"⚠ 报告校验未通过（{len(res['errors'])} 项，可交付前必须清零）：")
+        for e in res["errors"]:
+            print(f"   - {e}")
 
+    status = "全部通过" if res.get("errors") == [] else f"未通过（{len(res.get('errors') or [])} 项）"
+    print(f"报告渲染: {HTML_FILE} + {REPORT_FILE}（观感判据 "
+          f"class/id {((res.get('stats') or {}).get('selectors'))} 个、"
+          f"CSS {((res.get('stats') or {}).get('css_bytes'))} 字节；校验 {status}）")
     return {"toc": TOC_FILE, "data": DATA_FILE, "html": HTML_FILE,
+            "report": REPORT_FILE,
             "steps": [e["file"] for e in entries], "absent": absent}

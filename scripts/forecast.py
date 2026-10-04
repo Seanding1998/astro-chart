@@ -279,7 +279,7 @@ def monthly_section(events: list, start_year: int, end_year: int,
          "        例: 『流年木星 刑 本命土星』= 天上的木星走到与本命土星成 90° 处。",
          "",
          "  分层: 慢行星(木土天海冥) = 长期主题，管全年；",
-         "        火星 = 当月触发点；日月水金 = 细碎相位太多，另存 CSV。"]
+         "        火星 = 当月触发点；日水金 = 细碎相位太多，另存 CSV（行运点集合里没有月亮）。"]
 
     for year in range(start_year, end_year + 1):
         L += ["", "", "#" * 72, f"#  {year} 年", "#" * 72]
@@ -347,7 +347,8 @@ def monthly_section(events: list, start_year: int, end_year: int,
 
             fast = [e for _, e in items if e.p1_name in FAST]
             if fast:
-                L.append(f"    （本月另有 {len(fast)} 条日月水金细碎相位，见 CSV）")
+                L.append(f"    （本月另有 {len(fast)} 条日水金细碎相位，见 CSV——"
+                 f"行运点集合里没有月亮，所以文件名与提示语都写「日水金」）")
 
     return "\n".join(L)
 
@@ -381,7 +382,10 @@ def progression_section(start_year: int, end_year: int, birth_year: int) -> str:
                      + pad(f"{p.position:.2f}", 9, ">") + "  "
                      + pad(f"第{HOUSE_CN[house_of(p.abs_pos, NATAL_CUSPS) - 1]}宫", 12))
 
-        L += ["", "  ◆ 次限与本命的关键相位（误差 3° 内，按紧密程度排序）:"]
+        L += ["", "  ◆ 次限与本命的关键相位（误差 3° 内，按紧密程度排序）:",
+          "      ⚠ 上表 3° 是**事实筛选阈值**，不是解读阈值：照 `references/04` §7.1 的硬规定，",
+          "        解读必须按 ≤1°–1.5° 重新筛选，跨年 orb 几乎不变的滞留条目**不解读**。",
+          "        （v1.6.0 起本行显式声明；v1.5.0 只说「关键相位」，会诱导直接引用全表。）"]
         asp = res.progressed_to_natal_aspects
         if asp:
             for a in sorted(asp, key=lambda x: x.orb):
@@ -396,6 +400,33 @@ def progression_section(start_year: int, end_year: int, birth_year: int) -> str:
 
 
 # ────────────────────────────  导出 CSV  ────────────────────────────
+
+def _natal_aspects(subject) -> list[dict]:
+    """本命相位表（D10 / F-11）：forecast 的 `chart-data.json` 从此也带 `aspects`。
+
+    形状与 `chart.py` 的 `_params.json#/aspects` 完全一致——两条交付路径的机读
+    schema 必须同形，否则「可在 `_params.json` 里逐字核对」这类承诺只在一半产物里成立。
+    """
+    from kerykeion import ChartDataFactory
+
+    natal = ChartDataFactory.create_natal_chart_data(subject)
+    return sorted(({"aspect": a.aspect, "aspect_degrees": a.aspect_degrees,
+                    "p1": a.p1_name, "p2": a.p2_name,
+                    "orb": round(a.orbit, 4),
+                    "movement": getattr(a, "aspect_movement", None)}
+                   for a in natal.aspects), key=lambda x: x["orb"])
+
+
+def _timing_with_zr(timing_mod, subject, start_year: int, end_year: int) -> dict:
+    """应期数据 + 黄道释放（ZR）——`05-应期节点.md` 声明的来源必须真的存在（F-10）。"""
+    nodes = timing_mod.timing_nodes(subject, start_year, end_year)
+    try:
+        nodes = {**nodes, "zodiacal_releasing":
+                 timing_mod.zodiacal_releasing(subject, f"{start_year}-06-01")}
+    except Exception as exc:                      # noqa: BLE001 —— 引擎没实现时如实留痕
+        nodes = {**nodes, "zodiacal_releasing": {"error": f"{type(exc).__name__}: {exc}"}}
+    return nodes
+
 
 def export_events(events: list, outdir: Path) -> None:
     rows = []
@@ -421,7 +452,10 @@ def export_events(events: list, outdir: Path) -> None:
     for fname, subset in (("流年相位.csv", rows),
                           ("流年相位_日月水金细相位.csv",
                            [r for r in rows if r["流年星"] in ("太阳", "金星", "水星")])):
-        with open(outdir / fname, "w", encoding="utf-8-sig", newline="") as fh:
+        # v1.6.0（D10 / F-26）：**不带 BOM** 写盘。v1.5.0 用 `utf-8-sig`，首列名实际是
+        # `\ufeff北京时间`——闸门的表头比对能过，但用户 `df['北京时间']` 直接 KeyError。
+        # 闸门读取用 `utf-8-sig`，因此对带/不带 BOM 都能读（兼容旧产物）。
+        with open(outdir / fname, "w", encoding="utf-8", newline="") as fh:
             wr = csv.DictWriter(fh, fieldnames=EVENT_COLUMNS)
             wr.writeheader()
             wr.writerows(subset)
@@ -437,8 +471,8 @@ def main() -> None:
     ap = console.parser(
         description="本命盘 + 逐月流年天象 + 次限推运")
     ap.add_argument("--name", default="命盘")
-    ap.add_argument("--date", required=True, help="出生日期 YYYY-MM-DD")
-    ap.add_argument("--time", required=True, help="出地当地钟表时间 HH:MM")
+    ap.add_argument("--date", default=None, help="出生日期 YYYY-MM-DD（除 --republish-layers 外必填）")
+    ap.add_argument("--time", default=None, help="出地当地钟表时间 HH:MM（除 --republish-layers 外必填）")
     ap.add_argument("--lat", type=float, default=None,
                     help="纬度，北纬为正（可与 --city 二选一）")
     ap.add_argument("--lng", type=float, default=None,
@@ -450,26 +484,66 @@ def main() -> None:
                     help="用户确认按北京时间（UTC+8）处理时用；会在产物里留痕并提示经度差")
     ap.add_argument("--gender", default="", help="男/女，仅写入报告抬头")
     ap.add_argument("--house-system", default="P", help="P=Placidus（默认）")
-    ap.add_argument("--start-year", type=int, required=True, help="流年起始年")
-    ap.add_argument("--end-year", type=int, required=True, help="流年结束年")
+    ap.add_argument("--start-year", type=int, default=None, help="流年起始年（除 --republish-layers 外必填）")
+    ap.add_argument("--end-year", type=int, default=None, help="流年结束年（除 --republish-layers 外必填）")
     ap.add_argument("--outdir", required=True,
                     help="产物目录（必填；脚本不自己建桌面文件夹）")
     ap.add_argument("--verbose", action="store_true",
                     help="恢复星历库的降级警告（排查凯龙数据源时用）")
     ap.add_argument("--allow-degraded", action="store_true",
                     help="首检未过时继续（报告会显式标注降级）")
+    ap.add_argument("--republish-layers", action="store_true",
+                    help="只重渲染 report.html 与行数登记（agent 补齐 06 后用），不重算数值")
+    # v1.6.0（F-19）：把 chart 侧的能力面补齐——流派选择与「出生时间不确定」这两件事
+    # 在流年判断里比在本命里更要紧，而 v1.5.0 的 forecast 一样都没有。
+    ap.add_argument("--verify", action="store_true",
+                    help="额外把自检明细打到 stdout（自检结果**始终**影响退出码）")
+    ap.add_argument("--json", action="store_true", help="与 --verify 同用：自检结果以 JSON 输出")
+    ap.add_argument("--time-sensitive", type=int, default=None, metavar="MIN",
+                    help="出生时间敏感性扫描：以 --time 为基点扫 ±MIN 分钟")
+    ap.add_argument("--step", type=int, default=10, metavar="MIN",
+                    help="敏感性扫描步长（默认 10 分钟）")
     args = console.parse(ap)
+
+    # v1.6.0（A7）：只重渲染，不重算——见 chart.py 同名分支。
+    if args.republish_layers:
+        from lib import report_render
+        res = report_render.republish(Path(args.outdir))
+        for c in res.get("republished") or []:
+            print(f"↻ 已回写 {c}")
+        for w in res.get("warnings") or []:
+            print(f"⚠ {w}")
+        for e in res.get("errors") or []:
+            print(f"❌ {e}")
+        if res.get("errors"):
+            sys.exit(exitcodes.FAIL)
+        print(f"重渲染完成（未重算数值）: {Path(args.outdir) / report_render.HTML_FILE}")
+        return
+
+    if not (args.date and args.time and args.start_year and args.end_year):
+        ap.print_usage(sys.stderr)
+        print("forecast.py: --date/--time/--start-year/--end-year 是必填"
+              "（只有 --republish-layers 可以不给）", file=sys.stderr)
+        sys.exit(exitcodes.INPUT)
+
+    # v1.6.0（C5）：坏时区/坏名字一律 INPUT(3)，不给 1 + traceback
+    args.name = inputs.name_token(args.name)
+    if args.tz:
+        inputs.timezone_name(args.tz)
     # 输入校验放在最前：调用方写错参数是 INPUT(3)，与环境(2)/数据(1)分清
     inputs.year_range(args.start_year, args.end_year)
     y, mo, d = inputs.date_tuple(args.date)
     h, mi = inputs.time_tuple(args.time)
     hs = inputs.house_system(args.house_system)   # 非法 id → INPUT(3)，不抛裸 traceback
+    if args.time_sensitive is not None:
+        args.step = inputs.step_minutes(args.step)   # v1.6.0（C5/F-19）
 
     # 出生地：显式经纬度优先；否则查城市表；查不到就把「该反问用户什么」原样交出去
     from lib import cities
     try:
         loc = cities.resolve(city=args.city, lat=args.lat, lng=args.lng, tz=args.tz,
-                             assume_beijing=args.assume_beijing_time)
+                             assume_beijing=args.assume_beijing_time,
+                             when=f"{y:04d}-{mo:02d}-{d:02d}T{h:02d}:{mi:02d}")
     except cities.NeedInput as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(exitcodes.INPUT)
@@ -563,12 +637,19 @@ def main() -> None:
     #   chart-data.json / report.html
     from lib import dignity as dignity_mod
     from lib import layers as layers_mod
+    from lib import report_render as report_render_mod
     from lib import selfcheck as selfcheck_mod
     from lib import timing as timing_mod
     from lib.engine import load_params_from_subject
     from lib.version import skill_version
 
     fc_params = load_params_from_subject(NATAL)
+    # v1.6.0（P1-10）：四柱落盘（自检据此比对，不再恒 True）
+    from lib import selfcheck as _selfcheck
+    fc_params["sizhu"] = {k: v for k, v in _selfcheck.four_pillars(fc_params).items()
+                          if k != "detail"}
+    # v1.6.0（C1）：记下实际使用的宫位制 id（自检据此复算，不再写死 Placidus）
+    fc_params.setdefault("config", {})["house_system_id"] = hs
     # forecast 不产出完整 _params.json（只在降级时写占位），所以自检在**临时文件**上做，
     # 不往产物目录里塞额外文件。
     import tempfile
@@ -582,17 +663,34 @@ def main() -> None:
            f'--date {args.date} --time {args.time} --lat {loc.lat} --lng {loc.lng} '
            f'--tz {loc.tz} --start-year {args.start_year} --end-year {args.end_year}'
            + (' --assume-beijing-time' if args.assume_beijing_time else ''))
+    # v1.6.0（F-19）：流年判断里「出生时间不确定」比本命更要紧（整条应期线都会移宫），
+    # 所以 forecast 也接上 --time-sensitive；结论落进 02-流年天象.md。
+    sens_lines: list[str] = []
+    if args.time_sensitive is not None:
+        from lib import sensitivity
+        res = sensitivity.scan(
+            name=args.name, date=args.date, time=args.time,
+            lat=loc.lat, lng=loc.lng, tz=loc.tz,
+            minutes=args.time_sensitive, step=args.step,
+            city=args.city, nation=args.nation, house_system=hs)
+        sens_text = sensitivity.render(res)
+        print("\n" + sens_text)
+        sens_lines = ["", "## 时间敏感扫描（`--time-sensitive`）", "",
+                      f"- 扫描范围：±{args.time_sensitive} 分钟，步长 {args.step} 分钟",
+                      "- 用途：出生时间不准时，看哪些**应期与落宫**结论会翻面（翻面的一律撤回）",
+                      ""] + sens_text.splitlines()
     layers_mod.write_layered(
         outdir, kind="forecast", version=skill_version(), command=cmd,
         steps={
             "01": {"body": natal_text.splitlines(),
                    "summary": "本命盘：星体/虚点、宫位与四轴、本命相位（事实层）",
-                   "data_source": f"{args.name}_params.json（若降级则见完整报告抬头）",
+                   "data_source": "完整报告.txt（本命段）+ chart-data.json#/params"
+                                  "（**本产物不单独写 `_params.json`**）",
                    "command": cmd,
                    "selfcheck": ["数据已过 `verify.py` 五项自检"
                                  if ver_res["ok"] else
                                  "⚠ verify.py 未通过：" + str(ver_res.get("failed"))]},
-            "02": {"body": monthly_text.splitlines(),
+            "02": {"body": monthly_text.splitlines() + sens_lines,
                    "summary": f"流年天象 {args.start_year}–{args.end_year}：逐月月相/换座/"
                               f"慢行星过运/火星触发 + 日月食",
                    "data_source": "流年相位.csv / .json + 完整报告.txt",
@@ -618,25 +716,26 @@ def main() -> None:
                                  "劫夺盘会逐行披露「整宫 vs 引擎宫头」的差异"]},
             "06": {"body": tpl_lines + narrative_mod.narrative(
                     NATAL, start_year=args.start_year, end_year=args.end_year) + narrative_mod.evidence_appendix(
-                    NATAL, start_year=args.start_year, end_year=args.end_year) + [
-                "## agent 复核项（不影响脚本交付）", "",
-                "- 上面断语由脚本按 `references/09` 五段式生成；应期已按 `references/08` 的层级"
-                "（主限 ＞ 主星限 ＞ 返照盘 ＞ 行运）**只认两套技法同指的年份**",
-                "- 请按上方「已加载 references」清单**逐条摘 1–2 句关键句**（防假读门禁）",
-                "- 复核：强度分项、已触发的反证条件、以及应期窗口是否成立",
-                "- 未接入/引擎无实现的字段不得编造"],
-                "summary": "断语：按 references/09 五段式生成（含成色/强度/应期区间/反证）；agent 补 references 摘录",
+                    NATAL, start_year=args.start_year, end_year=args.end_year),
+                "summary": "断语：按 references/09 五段式生成（含成色/强度/应期区间/反证）；"
+                           "agent 补 references 摘录",
                 "data_source": "chart-data.json#/timing + references/08、09",
-                "command": "无（解读层由 agent 生成）",
-                "generator": layers_mod.GENERATOR_AGENT,
-                "title_note": "本节是**解读层**：脚本只落骨架与「本盘适用模板索引」，内容由 agent 补齐。",
-                "selfcheck": ["⛔ 待 agent 完成：断语依据 / 成立条件 / 反证条件 / references 关键句摘录"]},
+                "command": "无（references 关键句摘录由 agent 补齐）",
+                "generator": layers_mod.GENERATOR_MIXED,
+                "title_note": "本节**正文由脚本按 `references/09` 五段式生成**，"
+                              "`references` 关键句摘录由 agent 补齐（防假读门禁）；"
+                              "应期已按 `references/08` 层级只认两套技法同指的年份。",
+                "selfcheck": ["⛔ 待 agent 完成：references 关键句摘录（1–2 句/篇）"]},
             "07": {"body": selfcheck_mod.render(ver_res).splitlines() + [
+                "",
+                "> 说明：forecast 产物**不单独落盘 `_params.json`**（自检在一份临时文件上跑，"
+                "其路径已相对化为文件名）。要复核机器可读数据请用 `chart-data.json`："
+                "`#/params`（参数）、`#/aspects`（相位）、`#/validation`（自检结论）。",
                 "", "## 产物闸门（运行时）", "",
-                "- 判据：文件齐全 / 结构完整 / 无占位文本 / 降级三处留痕自洽 / **分层产物齐全**",
-                "- 结论：见命令输出；未通过则任务**停在临时名**上（不会拿到终名）", "",
-                "> 独立审查（审查不可代）：对外交付前，终审必须由**独立子代理**执行，"
-                "结论追加到本节。"],
+                "- 判据：文件齐全 / 结构完整 / 无占位文本 / 降级三处留痕自洽 / **分层产物齐全** / "
+                "**报告 schema 校验（含口径串与实际相位种类一致）**",
+                "- 结论：见命令输出；未通过即 `exit 1`，**不交付**（修完再重跑）",
+                *report_render_mod.review_section()],
                 "summary": "独立校验：`verify.py` 五项自检 + 产物闸门判据",
                 "data_source": "自检结果（`lib/selfcheck.py`）",
                 "command": cmd,
@@ -646,10 +745,18 @@ def main() -> None:
               "location": {"source": loc.source, "lat": loc.lat, "lng": loc.lng,
                            "tz": loc.tz, "notes": loc.notes},
               "params": fc_params,
+              # v1.6.0（D10 / F-06、F-11）：**forecast 的交付里也要有机读相位表**。
+              # v1.5.0 这里没有 `aspects`，于是「06 每条断语都能在报告/`_params.json` 里
+              # 逐字核对」这句承诺在 forecast 交付里是死路：既没有 `_params.json`，
+              # 也没有机读相位表，相位只能肉眼在报告文本里找。
+              "aspects": _natal_aspects(NATAL),
               "range": {"start_year": args.start_year, "end_year": args.end_year,
                         "events": len(events)},
               "classical": dignity_mod.summary(NATAL),
-              "timing": timing_mod.timing_nodes(NATAL, args.start_year, args.end_year),
+              # v1.6.0（D10 / F-10）：ZR 段进 `chart-data.json`——`05-应期节点.md` 印了
+              # ZR 却声明来源是 `chart-data.json#/timing`，而那份 JSON 里根本没有 ZR，
+              # 于是「二层只到 2027-08-02」这条关键限制无法机器复核。
+              "timing": _timing_with_zr(timing_mod, NATAL, args.start_year, args.end_year),
               "validation": {"verify": ver_res}},
         title=f"星盘报告 · {args.name}",
         subtitle=f"本命 + 流年 {args.start_year}–{args.end_year} + 次限"
@@ -661,7 +768,11 @@ def main() -> None:
                                         loc_notes=[n for n in loc.notes
                                                    if n.startswith("出生地经度")]),
         degraded=degraded,
-        paths=(tmp_params.name,))
+        # v1.6.0（C4 / F-04）：v1.5.0 这里传的是 `tmp_params.name`（**只有文件名**），
+        # 于是 `verify_one` 回传的绝对路径剥不掉目录前缀，随机临时目录名被写进
+        # 07-独立校验.md / chart-data.json / report.html 三件产物 ⇒ 天生不可复现，
+        # 而且交付物引用了一个**已经被删掉的路径**。chart.py 传的是完整路径，两侧口径不一致。
+        paths=(tmp_params,))
 
     try:
         chart = ChartDataFactory.create_natal_chart_data(NATAL)
@@ -679,9 +790,23 @@ def main() -> None:
         sys.exit(exitcodes.FAIL)
     print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
 
+    # v1.6.0（F-19）：--verify 只是把明细打出来；**自检结果始终影响退出码**（见下）
+    if args.verify:
+        print("\n" + selfcheck_mod.render(ver_res))
+        if args.json:
+            print(json.dumps(ver_res, ensure_ascii=False, indent=2))
+
+    # v1.6.0（C11 / R11）：forecast 过去**没有任何能影响退出码的自检**——它可以带着一页
+    # 写着「结论：FAIL」的自检页 exit 0 交付出去（与硬规则 5 冲突）。
+    if not ver_res["ok"]:
+        print(f"\n数据自检未通过：{ver_res.get('failed')}")
+        print("按硬规则 5，数据没过 verify 不得交付——产物已落盘，但本次 **exit 1**。")
+        sys.exit(exitcodes.FAIL)
+
     print(f"\n产出 → {outdir.resolve()}")
     print("  完整报告.txt / 流年相位.csv / 流年相位.json / "
-          "流年相位_日月水金细相位.csv / 本命盘.svg / _provenance.json")
+          "流年相位_日月水金细相位.csv = 日水金细碎相位（历史文件名，内容不含月亮）/ "
+        "本命盘.svg / _provenance.json")
 
 
 if __name__ == "__main__":

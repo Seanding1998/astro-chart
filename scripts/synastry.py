@@ -38,8 +38,8 @@ def main() -> int:
     from lib import console
     console.utf8_console()
     ap = console.parser("两张盘的合盘")
-    ap.add_argument("--a", required=True, help="A 的 _params.json")
-    ap.add_argument("--b", required=True, help="B 的 _params.json")
+    ap.add_argument("--a", default=None, help="A 的 _params.json（除 --republish-layers 外必填）")
+    ap.add_argument("--b", default=None, help="B 的 _params.json（除 --republish-layers 外必填）")
     ap.add_argument("--name-a", default="A")
     ap.add_argument("--name-b", default="B")
     ap.add_argument("--outdir", required=True,
@@ -49,20 +49,57 @@ def main() -> int:
                     help="报告里「紧密相位」的阈值（默认 3°）")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--allow-degraded", action="store_true")
+    ap.add_argument("--republish-layers", action="store_true",
+                    help="只重渲染 report.html 与行数登记（agent 补齐 04 后用），不重算数值")
     args = console.parse(ap)
 
-    em.quiet(args.verbose)
-    import preflight
-    gate_degraded = preflight.gate(args.allow_degraded)
+    # v1.6.0（A7）：只重渲染，不重算——见 chart.py 同名分支。
+    if args.republish_layers:
+        from lib import report_render
+        res = report_render.republish(Path(args.outdir))
+        for c in res.get("republished") or []:
+            print(f"↻ 已回写 {c}")
+        for w in res.get("warnings") or []:
+            print(f"⚠ {w}")
+        for e in res.get("errors") or []:
+            print(f"❌ {e}")
+        if res.get("errors"):
+            sys.exit(exitcodes.FAIL)
+        print(f"重渲染完成（未重算数值）: {Path(args.outdir) / report_render.HTML_FILE}")
+        return
 
+    if not (args.a and args.b):
+        ap.print_usage(sys.stderr)
+        print("synastry.py: --a 与 --b 是必填（只有 --republish-layers 可以不给）",
+              file=sys.stderr)
+        sys.exit(exitcodes.INPUT)
+
+    # v1.6.0（C5 / F-07 的同类根因）：**输入校验必须放在环境门禁之前**。
+    # chart.py/forecast.py 早就这么做了（`chart.py:181-185` 的注释写明理由），只有合盘漏了——
+    # 于是环境没就绪时，同一个「文件路径写错」会得到 2 ENV 而不是 3 INPUT，契约不一致。
     pa, pb = Path(args.a), Path(args.b)
     for p in (pa, pb):
         if not p.exists():
             print(f"找不到 {p}", file=sys.stderr)
             return exitcodes.INPUT
 
-    a = contexts.load_chart(pa, args.name_a)
-    b = contexts.load_chart(pb, args.name_b)
+    # v1.6.0（C5）：名字要能安全当文件名（v1.5.0 未净化 → 可写出 outdir 之外）
+    from lib import inputs as inputs_mod
+    args.name_a = inputs_mod.name_token(args.name_a, field="--name-a")
+    args.name_b = inputs_mod.name_token(args.name_b, field="--name-b")
+
+    em.quiet(args.verbose)
+    import preflight
+    gate_degraded = preflight.gate(args.allow_degraded)
+
+    try:
+        a = contexts.load_chart(pa, args.name_a)
+        b = contexts.load_chart(pb, args.name_b)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        # v1.5.0：坏 JSON 会让 `--a <坏 json>` 以 1 + traceback 结束（应为 INPUT=3）
+        print(f"读取 _params.json 失败（{type(exc).__name__}）：{exc}", file=sys.stderr)
+        print("这两个文件必须是用 `scripts/chart.py` 产出的 `*_params.json`。", file=sys.stderr)
+        return exitcodes.INPUT
     if set(a.points) != set(b.points):
         print("两张盘的点位不一致，无法合盘", file=sys.stderr)
         return exitcodes.INPUT
@@ -99,6 +136,7 @@ def main() -> int:
     #   00-目录.md / 01-跨盘相位.md / 02-叠宫.md / 03-合盘报告.md / 04-断语与解读.md /
     #   05-独立校验.md / 附论-精度与不确定性.md / chart-data.json / report.html
     from lib import layers as layers_mod
+    from lib import report_render as report_render_mod
     from lib import selfcheck as selfcheck_mod
     from lib.version import skill_version
 
@@ -157,10 +195,10 @@ def main() -> int:
             "05": {"body": selfcheck_mod.render(ver["a"]).splitlines() + [
                 "", f"## 另一张盘（{args.name_b}）"] + selfcheck_mod.render(ver["b"]).splitlines() + [
                 "", "## 产物闸门（运行时）", "",
-                "- 判据：CSV/报告齐全 / 四轴运动列为 `—` / 叠宫落宫 1–12 / **分层产物齐全**",
-                "- 结论：见命令输出；未通过则任务**停在临时名**上（不会拿到终名）", "",
-                "> 独立审查（审查不可代）：对外交付前，终审必须由**独立子代理**执行，"
-                "结论追加到本节。"],
+                "- 判据：CSV/报告齐全 / 四轴运动列为 `—` / 叠宫落宫 1–12 / **分层产物齐全** / "
+                "**报告 schema 校验**",
+                "- 结论：见命令输出；未通过即 `exit 1`，**不交付**（修完再重跑）",
+                *report_render_mod.review_section()],
                 "summary": "独立校验：两张盘各五项自检 + 合盘产物闸门判据",
                 "data_source": "自检结果（`lib/selfcheck.py`）",
                 "command": cmd,
@@ -216,6 +254,14 @@ def main() -> int:
         print("\n产物检查未通过：**不交付**（修完再重跑）。", file=sys.stderr)
         return exitcodes.FAIL
     print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
+
+    # v1.6.0（C11）：两张盘的自检结果同样必须影响退出码（数据没过 verify 不得交付）
+    if not both_ok:
+        print(f"\n数据自检未通过：{[k for k, v in ver.items() if not v['ok']]}",
+              file=sys.stderr)
+        print("按硬规则 5，数据没过 verify 不得交付——产物已落盘，但本次 **exit 1**。",
+              file=sys.stderr)
+        return exitcodes.FAIL
 
     print(f"\n产出 → {outdir.resolve()}")
     print(f"  跨盘相位 {len(fwd)} 条（单向）/ {len(rev)} 条（反向）；"
