@@ -6,8 +6,10 @@
   python scripts/verify.py --all "<产物目录>"
   python scripts/verify.py --all "<产物目录>" --json
 
-⚠ 不要拿它去验 `tests/baseline/` 里的 fixture：那是「凯龙换 se1 之前」的产物，
-   凯龙偏差约 −0.81′ 会判 FAIL（预期行为）。verify.py 用于验**新排出来的盘**。
+现行 `tests/baseline/` 已重录为 se1 产物，验它应当 **PASS**（凯龙 0.001′）。
+「凯龙换 se1 之前」的对照样本在 `tests/frozen/v1.1.0_*_params.keplerian.json`；
+拿它去验会因凯龙偏差约 −0.81′ 判 FAIL——那是**预期行为**，用来证明 0.5′ 阈值有鉴别力。
+（v1.6.0 更正：v1.5.0 这段写「baseline fixture 会因凯龙判 FAIL」，与实测相反。）
 
 退出码（见 lib/exitcodes.py）：0 全过；1 有项目 FAIL（数据问题）；3 参数/文件问题（INPUT）。
 

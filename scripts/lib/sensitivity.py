@@ -21,7 +21,10 @@ from dataclasses import dataclass, field
 from datetime import date as _date, timedelta
 
 from lib.engine import NatalChart, house_of
-from lib.contexts import ORB_LUM, ORB_OTHER   # 容许度唯一权威在这里（别在别处再抄一份）
+
+# 容许度：本模块**不再自算相位**（v1.6.0 / C14）——行星之间的相位一律走引擎的本命相位表
+# （`dignity._engine_aspects`，与报告印的同一张表）。所以这里不需要 ORB_LUM/ORB_OTHER；
+# 这两个常量只属于 `lib/contexts.py` 的**合盘/跨盘**路径。
 
 SIGN_CN_LIST = ["白羊", "金牛", "双子", "巨蟹", "狮子", "处女",
                 "天秤", "天蝎", "射手", "摩羯", "水瓶", "双鱼"]
@@ -38,6 +41,22 @@ KEY_CN = {"sun": "太阳", "moon": "月亮", "mercury": "水星", "venus": "金�
 
 MAJOR_ASPECTS = [("conjunction", 0), ("sextile", 60), ("square", 90),
                  ("trine", 120), ("opposition", 180)]
+
+
+def _arc_span(values: list[float]) -> float:
+    """环形跨度：覆盖全部取值的**最短弧长**（v1.6.0 / C-环形 / 审计 P1-2）。
+
+    v1.5.0 直接 `max - min`：当扫描区间跨 0° 白羊时，上升从 双鱼29.5° 走到 白羊1.5°
+    会被算成 **356.36°**（真值 ≈21.8°），而该数字会被写进交付物 `01-本命盘.md`——
+    出生时间不确定时的核心结论直接失真。
+    """
+    if not values:
+        return 0.0
+    s = sorted(v % 360 for v in values)
+    if len(s) == 1:
+        return 0.0
+    gaps = [s[i + 1] - s[i] for i in range(len(s) - 1)] + [360.0 - s[-1] + s[0]]
+    return 360.0 - max(gaps)
 
 
 def dms(deg: float) -> str:
@@ -93,6 +112,7 @@ def scan(name: str, date: str, time: str, lat: float, lng: float, tz: str,
     yy, mo, dd = (int(x) for x in date.split("-"))
     moments: list[Moment] = []
     positions: dict[str, float] = {}
+    base_subject = None
     for off in offsets:
         tot = base_total + off
         day_shift, mins = divmod(tot, 24 * 60)
@@ -103,6 +123,7 @@ def scan(name: str, date: str, time: str, lat: float, lng: float, tz: str,
         if off == 0:
             positions = {k: float(dump[k]["abs_pos"]) for k in STAR_KEYS
                          if k in dump}
+            base_subject = chart.subject
         moments.append(Moment(
             time=t, asc=chart.cusps[0], mc=chart.cusps[9],
             cusps=list(chart.cusps),
@@ -113,8 +134,8 @@ def scan(name: str, date: str, time: str, lat: float, lng: float, tz: str,
     base_i = offsets.index(0)
     base = moments[base_i]
 
-    asc_span = max(m.asc for m in moments) - min(m.asc for m in moments)
-    mc_span = max(m.mc for m in moments) - min(m.mc for m in moments)
+    asc_span = _arc_span([m.asc for m in moments])
+    mc_span = _arc_span([m.mc for m in moments])
     cusp_max_shift = max(
         max(abs((m.cusps[i] - base.cusps[i] + 180) % 360 - 180)
             for i in range(12))
@@ -130,23 +151,38 @@ def scan(name: str, date: str, time: str, lat: float, lng: float, tz: str,
         name=name, base_time=time, step=step, offsets=offsets,
         moments=moments, base_index=base_i, positions=positions,
         asc_span=asc_span, mc_span=mc_span, cusp_max_shift=cusp_max_shift,
-        changed=changed, aspects=_planet_aspects(positions))
+        changed=changed,
+        aspects=_engine_planet_aspects(base_subject) if base_subject is not None else [])
 
 
-def _planet_aspects(positions: dict[str, float]) -> list[tuple]:
-    """行星之间的相位（与出生时间无关，用来证明「哪些结论站得住」）。"""
+#: 四轴/非行星点在引擎相位表里的名字——它们**随出生时间移动**，
+#: 所以不算「时间无关」那一类（v1.6.0：改用引擎表后必须显式排掉）。
+_ANGLE_NAMES = {"Ascendant", "Medium_Coeli", "Descendant", "Imum_Coeli",
+                "上升", "天顶", "下降", "天底", "ASC", "MC", "DSC", "IC"}
+
+#: 引擎的行星名 → 排序权重（太阳在前，与 `STAR_KEYS` 同序，保证输出稳定可读）
+_CANON_EN = ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn",
+             "Uranus", "Neptune", "Pluto", "Chiron", "True_North_Lunar_Node"]
+
+
+def _engine_planet_aspects(subject) -> list[tuple]:
+    """行星之间的相位——**直接用引擎的本命相位表**（与报告印的同一张表）。
+
+    v1.6.0（C14 / 审计 P0-1）：v1.5.0 这里自算一份（`MAJOR_ASPECTS` + `contexts` 的
+    8°/6°），而引擎默认是 5 种主相位、6°/5°、日月 +1.5° —— **三张盘全部对不上**：
+    多出来的 `chiron 六合 mercury`（orb 5.2976）/`neptune 六合 pluto`（5.7869）/
+    `chiron 刑 sun`（7.6968）被写进**同一份** `01-本命盘.md`，与同文件的本命相位表
+    直接矛盾，而那段文字抬头还写着「时间无关（**可信**）」。
+    这就是 liuyao 病①（同一件事两套实现）的复发——治它的办法只有**删掉重复实现**。
+    """
+    from lib import dignity
+    from lib.report import ASPECT_CN, POINT_CN
     out = []
-    keys = [k for k in STAR_KEYS if k in positions]
-    for i, a in enumerate(keys):
-        for b in keys[i + 1:]:
-            sep = abs(positions[a] - positions[b]) % 360
-            sep = min(sep, 360 - sep)
-            orb_allowed = (ORB_LUM if ("sun" in (a, b) or "moon" in (a, b))
-                           else ORB_OTHER)
-            for name, angle in MAJOR_ASPECTS:
-                orb = abs(sep - angle)
-                if orb <= orb_allowed:
-                    out.append((round(orb, 2), KEY_CN[a], name, KEY_CN[b]))
+    for pair, (aspect, orb) in dignity._engine_aspects(subject).items():
+        if any(x in _ANGLE_NAMES for x in pair):
+            continue        # 四轴相位随出生时间变，不属于「时间无关」段
+        a, b = sorted(pair, key=lambda x: _CANON_EN.index(x) if x in _CANON_EN else 99)
+        out.append((round(orb, 2), POINT_CN.get(a, a), aspect, POINT_CN.get(b, b)))
     return sorted(out)
 
 

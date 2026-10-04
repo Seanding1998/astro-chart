@@ -79,20 +79,10 @@ def cn_aspect(name: str) -> str:
     return ASPECT_CN.get(name, name)
 
 
-def write_events_csv(rows: list[dict], outdir: Path) -> None:
-    """流年相位 CSV/JSON 的公共导出（口径与原 forecast.export_events 一致）。"""
-    if not rows:
-        return
-    (outdir / "流年相位.json").write_text(
-        json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
-    for fname, subset in (
-            ("流年相位.csv", rows),
-            ("流年相位_日月水金细相位.csv",
-             [r for r in rows if r["流年星"] in ("太阳", "金星", "水星")])):
-        with open(outdir / fname, "w", encoding="utf-8-sig", newline="") as fh:
-            wr = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
-            wr.writeheader()
-            wr.writerows(subset)
+# v1.6.0（D10 / 审计 §5.5 死代码）：这里原先有一个 `write_events_csv()`，
+# 是 `forecast.export_events` 的**整份重复实现**，而且全库零调用。
+# 「同一件事有两套实现」正是本 skill 第 4 条硬规则点名要防的病（liuyao 病①），
+# 所以直接删掉，不再保留任何转发壳。流年 CSV 的唯一实现在 `scripts/forecast.py`。
 
 
 def write_csv(path: Path, rows: Iterable[dict], fieldnames: list[str]) -> None:

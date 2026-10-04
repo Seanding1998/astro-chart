@@ -266,6 +266,13 @@ def patch_chiron(subject) -> float:
     subject.chiron.abs_pos = lon
     subject.chiron.position = lon % 30
     subject.chiron.ecliptic_latitude = lat
+    # v1.6.0（F-18a）：打上补丁之后，`precision_class` 不能还是 `approximate`。
+    # v1.5.0 这里不改该字段，于是同一份产物里一处说「凯龙数据源 se1」、
+    # 另一处说「precision_class=approximate 的点: 凯龙星」——自己打自己。
+    try:
+        subject.chiron.precision_class = "ephemeris"     # se1（Swiss Ephemeris）
+    except Exception:                    # noqa: BLE001 — 模型不允许赋值时也不该挡住排盘
+        pass
     return delta
 
 

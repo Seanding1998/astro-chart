@@ -34,6 +34,65 @@ SWE_BODIES = [
 GAN = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"]
 ZHI = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"]
 
+#: 引擎的宫位制**显示名**（kerykeion `houses_system_name`）→ swisseph `hsys` 字节。
+#: 名字取自 kerykeion 6.0.2 实测（13 个 id 逐个跑出来的原文），不是猜的。
+HOUSE_SYSTEM_BYTES: dict[str, bytes] = {
+    "Placidus": b"P",
+    "Koch": b"K",
+    "equal/ whole sign": b"W",          # 注意：W 的显示名就长这样（含空格与斜杠）
+    "equal": b"A",
+    "equal/Vehlow": b"V",
+    "Regiomontanus": b"R",
+    "Campanus": b"C",
+    "Porphyry": b"O",
+    "Alcabitius": b"B",
+    "Polich/Page": b"T",
+    "axial rotation system/Meridian houses": b"X",
+    "Morinus": b"M",
+    "horizon/azimut": b"H",
+}
+#: 高纬下 Placidus 退化时，引擎可能**静默换**成哪几种（用于点名，不用于甩锅）
+_HIGH_LAT_FALLBACKS = (b"O", b"R", b"C", b"B", b"A", b"W")
+
+
+def house_system_byte(params: dict) -> bytes:
+    """从 `params.config` 取被测盘真实使用的宫位制字节（C1 / F-01）。
+
+    优先用 v1.6.0 起写入的 `house_system_id`（写入时记下，最可靠）；老产物退回按
+    显示名映射；再退回 Placidus 并**在 detail 里说明是退回值**（不假装知道）。
+    """
+    cfg = params.get("config") or {}
+    explicit = cfg.get("house_system_id")
+    if explicit:
+        return str(explicit).encode("ascii", "replace")[:1] or b"P"
+    name = str(cfg.get("house_system") or "")
+    return HOUSE_SYSTEM_BYTES.get(name, b"P")
+
+
+def _suspect_silent_switch(params: dict, jd: float, lat: float, lng: float,
+                           hs: bytes, diff) -> list[str]:
+    """宫头对不上时，看看是不是「引擎换了另一个宫位制」——点名它，别只说超阈值。
+
+    审计 P0-2/P0-3：lat 66.6 时 `params.config.house_system` 仍写 Placidus，
+    而宫头与 Porphyry 吻合到 0.0029′ —— 报告在谎报宫位制。
+    """
+    import swisseph as swe
+    hits: list[str] = []
+    for cand in _HIGH_LAT_FALLBACKS:
+        if cand == hs:
+            continue
+        try:
+            cusps, _ = swe.houses(jd, lat, lng, cand)
+        except Exception:
+            continue
+        worst = max(abs(diff(cusps[i],
+                             params["houses"][f"{i + 1}宫"]["cusp_absolute_degree"]))
+                    for i in range(12))
+        if worst <= 0.5:
+            hits.append(f"宫头与 {cand.decode()} 号制吻合到 {worst:.4f}′"
+                        f"（请求的是 {hs.decode()}）")
+    return hits
+
 
 def load_params(path: str | Path) -> tuple[dict, dict]:
     """返回 (params 段, 顶层 dict)。"""
@@ -66,14 +125,15 @@ def check_houses(params: dict) -> dict:
     }
 
 
-def check_four_pillars(params: dict) -> dict:
-    """检查 2：sxtwl 复算四柱。sxtwl 要能用（venv 装了就有）。"""
+def four_pillars(params: dict) -> dict:
+    """sxtwl 复算四柱（**只算不比**）——排盘时写进 `params["sizhu"]` 用它。
+
+    返回 `{"year","year_chunjie","month","day","hour","detail"}`；sxtwl 不可用时返回 `{}`。
+    """
     try:
         import sxtwl
-    except ImportError as exc:
-        return {"ok": True, "skipped": True,
-                "detail": f"跳过（未安装 sxtwl: {exc}）；"
-                          f"四柱复核请用系统 Python 跑 scripts/verify.py"}
+    except ImportError:
+        return {}
 
     b = params["birth"]
     local = datetime.fromisoformat(b["local_datetime"])
@@ -90,9 +150,34 @@ def check_four_pillars(params: dict) -> dict:
     hour = gz(sxtwl.getShiGz(dg.tg, local.hour))
     detail = (f"{y_lichun}年 {month}月 {day_s}日 {hour}时（立春日界）"
               + (f"；春节界为 {y_chunjie}年" if y_chunjie != y_lichun else ""))
-    return {"ok": True, "detail": detail, "pillars": {
-        "year": y_lichun, "year_chunjie": y_chunjie,
-        "month": month, "day": day_s, "hour": hour}}
+    return {"year": y_lichun, "year_chunjie": y_chunjie,
+            "month": month, "day": day_s, "hour": hour, "detail": detail}
+
+
+def check_four_pillars(params: dict) -> dict:
+    """检查 2：sxtwl 复算四柱，并与落盘的 `params["sizhu"]` 逐项比对。
+
+    v1.6.0（P1-10）：v1.5.0 全路径 `return {"ok": True}`（假通过）。
+    现在缺字段即 FAIL、值不符即 FAIL——最脆弱的历法逻辑终于有回归。
+    """
+    try:
+        import sxtwl  # noqa: F401
+    except ImportError as exc:
+        return {"ok": True, "skipped": True,
+                "detail": f"跳过（未安装 sxtwl: {exc}）；"
+                          f"四柱复核请用系统 Python 跑 scripts/verify.py"}
+
+    pillars = four_pillars(params)
+    detail = pillars.pop("detail", "")
+    stored = params.get("sizhu")
+    if not isinstance(stored, dict):
+        return {"ok": False, "detail":
+                "params 里没有 `sizhu` 字段（四柱结果没有落盘，无法核对）——"
+                "排盘脚本必须写入该字段", "pillars": pillars}
+    diff = [f"{k}: 落盘 {stored.get(k)!r} != sxtwl 复算 {v!r}"
+            for k, v in pillars.items() if str(stored.get(k)) != str(v)]
+    return {"ok": not diff, "detail": detail + ("；一致" if not diff else "；" + "；".join(diff)),
+            "pillars": pillars}
 
 
 def check_timezone(params: dict) -> dict:
@@ -177,12 +262,29 @@ def check_engines(params: dict) -> dict:
     except Exception as exc:
         return {"ok": False, "detail": f"凯龙计算失败: {exc}"}
 
-    # 12 宫头
-    cusps, _ascmc = swe.houses(jd, lat, lng, b"P")
+    # 12 宫头（v1.6.0 / C1 / P0-2）：**必须用被测盘自己的宫位制**。
+    # v1.5.0 这里写死 `b"P"`，于是 `--house-system W/A/E/K` 必然假 FAIL（实测 W 的
+    # 宫头 max 1167.958′ → exit 1），并把「结论：FAIL（未过: 两引擎偏差）」写进交付物；
+    # 而 SKILL.md 对外宣称支持 13 个 id，inputs.py 也把 13 个都暴露给用户。
+    hs = house_system_byte(params)
+    try:
+        cusps, _ascmc = swe.houses(jd, lat, lng, hs)
+    except Exception as exc:                      # C2：极区/引擎异常要判 FAIL，不许崩在半成品上
+        return {"ok": False, "worst_main": worst_main, "worst_cusp": None,
+                "chiron": chiron_d, "source": "se1" if use_se1 else "Moshier 回退",
+                "house_system": hs.decode("ascii", "replace"), "rows": rows,
+                "detail": f"宫头复算失败（宫位制 {hs.decode('ascii', 'replace')}，"
+                          f"lat={lat}）：{exc}——引擎在高纬可能没有良定义宫头系统"}
     worst_cusp = 0.0
     for i in range(12):
         d = diff(cusps[i], params["houses"][f"{i + 1}宫"]["cusp_absolute_degree"])
         worst_cusp = max(worst_cusp, abs(d))
+
+    # C2 延伸：**引擎静默换宫位制**检测（审计 P0-2/P0-3：lat 66.6 时 params 仍写 Placidus，
+    # 宫头却与 Porphyry 吻合到 0.0029′ —— 报告在谎报宫位制）。
+    silent = []
+    if worst_cusp > MAIN_TOL_ARCMIN:
+        silent = _suspect_silent_switch(params, jd, lat, lng, hs, diff)
 
     ok_main = worst_main <= MAIN_TOL_ARCMIN
     ok_cusp = worst_cusp <= MAIN_TOL_ARCMIN
@@ -198,15 +300,72 @@ def check_engines(params: dict) -> dict:
                                             for n, d in rows
                                             if abs(d) > MAIN_TOL_ARCMIN))
         if not ok_cusp:
-            bad.append(f"宫头 {worst_cusp:.3f}′")
+            bad.append(f"宫头 {worst_cusp:.3f}′"
+                       + (f"（宫位制 {hs.decode('ascii', 'replace')}）"))
         if not ok_chiron:
             bad.append(f"凯龙 {abs(chiron_d):.3f}′ > {CHIRON_TOL_ARCMIN}′"
                        + ("（se1 未生效，凯龙退化成 Keplerian 近似）"
                           if not use_se1 else ""))
+        if silent:
+            bad.append("**疑似引擎静默换宫位制**：" + "；".join(silent))
         detail += " ← 超阈值：" + "；".join(bad)
     return {"ok": ok_main and ok_cusp and ok_chiron, "detail": detail,
             "worst_main": worst_main, "worst_cusp": worst_cusp,
-            "chiron": chiron_d, "source": src, "rows": rows}
+            "chiron": chiron_d, "source": src, "rows": rows,
+            "house_system": hs.decode("ascii", "replace"),
+            "silent_switch": silent}
+
+
+def detect_used_house_system(params: dict) -> dict:
+    """**排盘时就查一次**：引擎实际用的宫位制 == 我们请求的宫位制吗？
+
+    审计 P0-3：lat 66.6 时 kerykeion 静默换成 Porphyry，而 `params.config.house_system`
+    仍写 "Placidus" —— **报告在谎报宫位制**。这个函数在写盘前把真相取出来，调用方据此
+    留痕（`house_system_actual` + 降级三处留痕），而不是等自检去猜。
+
+    返回 `{"requested": "P", "actual": "O"|None, "note": str|None, "ok": bool}`。
+    """
+    import swisseph as swe
+    b = params.get("birth") or {}
+    try:
+        utc = datetime.fromisoformat(b["utc_datetime"])
+    except (KeyError, ValueError):
+        return {"requested": "P", "actual": None, "note": "缺少 utc_datetime，跳过宫位制核对",
+                "ok": True}
+    lat, lng = b.get("latitude"), b.get("longitude")
+    ut = utc.hour + utc.minute / 60 + utc.second / 3600
+    jd = swe.julday(utc.year, utc.month, utc.day, ut, swe.GREG_CAL)
+    hs = house_system_byte(params)
+    name_of = {v: k for k, v in HOUSE_SYSTEM_BYTES.items()}
+
+    def worst_for(code: bytes) -> float | None:
+        try:
+            cusps, _ = swe.houses(jd, lat, lng, code)
+        except Exception:
+            return None
+        try:
+            return max(abs(((cusps[i] - params["houses"][f"{i + 1}宫"]["cusp_absolute_degree"]
+                             + 180) % 360 - 180) * 60) for i in range(12))
+        except KeyError:
+            return None
+
+    w = worst_for(hs)
+    if w is not None and w <= MAIN_TOL_ARCMIN:
+        return {"requested": hs.decode(), "actual": hs.decode(), "note": None, "ok": True}
+    # 请求的制算不出/对不上：找实际吻合的那一个
+    for code in [*_HIGH_LAT_FALLBACKS, b"P", b"K", b"T", b"X", b"M", b"V", b"H"]:
+        if code == hs:
+            continue
+        w2 = worst_for(code)
+        if w2 is not None and w2 <= 0.5:
+            return {"requested": hs.decode(), "actual": code.decode(),
+                    "note": (f"引擎实际用的是 {name_of.get(code, code.decode())}"
+                             f"（请求 {name_of.get(hs, hs.decode())}）"
+                             f"——宫头吻合到 {w2:.4f}′"),
+                    "ok": False}
+    return {"requested": hs.decode(), "actual": None, "note":
+            "请求的宫位制算不出宫头，且没有任何已知宫位制与落盘宫头吻合一"
+            "（该纬度可能没有良定义宫位制）", "ok": False}
 
 
 def check_degraded(params: dict, top: dict) -> dict:

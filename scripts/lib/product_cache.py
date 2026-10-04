@@ -52,6 +52,10 @@ RUN_FILE = "_run.json"
 ENV_DIR = "ASTRO_CHART_CACHE_DIR"
 #: 只统计真正影响产物的源码（改这些会让缓存失效）
 CODE_GLOBS = ("*.py", "lib/*.py")
+#: v1.6.0（P1-12）：**非 `.py` 的输入也要进指纹**。v1.5.0 只算 `*.py`，
+#: 于是改 `lib/city_data.tsv`（城市坐标/时区）不会让缓存失效 → 测试可能复用旧坐标产物；
+#: 升引擎版本同理（v1.5.0 的键里只有本 skill 的版本）。
+EXTRA_INPUTS = ("lib/city_data.tsv",)
 
 
 def cache_root() -> Path:
@@ -70,8 +74,23 @@ def _version() -> str:
         return "unknown"
 
 
+def _engine_versions() -> dict:
+    """引擎版本（进指纹）：升引擎必须让缓存失效（v1.5.0 的键里没有它们）。"""
+    out: dict[str, str] = {}
+    try:
+        from importlib.metadata import PackageNotFoundError, version
+        for name in ("kerykeion", "libephemeris", "pyswisseph", "sxtwl", "tzdata"):
+            try:
+                out[name] = version(name)
+            except PackageNotFoundError:
+                out[name] = "missing"
+    except Exception:                                  # noqa: BLE001
+        pass
+    return out
+
+
 def code_digest() -> str:
-    """参与生成的源码指纹（任何改动都会让缓存失效）。"""
+    """参与生成的指纹：源码 + **非 `.py` 输入** + 引擎版本（任何一项变都会失效）。"""
     h = hashlib.sha256()
     files: list[Path] = []
     for pat in CODE_GLOBS:
@@ -79,6 +98,12 @@ def code_digest() -> str:
     for p in files:
         h.update(p.name.encode("utf-8"))
         h.update(p.read_bytes())
+    for rel in EXTRA_INPUTS:                            # P1-12：city_data.tsv 等
+        p = SCRIPTS / rel
+        if p.is_file():
+            h.update(rel.encode("utf-8"))
+            h.update(p.read_bytes())
+    h.update(json.dumps(_engine_versions(), sort_keys=True).encode("utf-8"))
     return h.hexdigest()[:16]
 
 

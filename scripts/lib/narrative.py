@@ -82,6 +82,7 @@ def _grade(subject, topic, states, path, has_rec, triggered) -> tuple[str, list[
     if len(totals) > 1 and sorted(totals)[-2] >= 4:
         idx = min(4, idx + 1)
         why.append(f"第二条线也有力（{sorted(totals)[-2]:+d}）→ 上调到「{GRADES[idx]}」")
+    shared = _shared_ruler(subject, states)
     if path in ("三合", "六合", "合", "合相"):
         if has_rec:
             idx = min(4, idx + 1)
@@ -92,6 +93,9 @@ def _grade(subject, topic, states, path, has_rec, triggered) -> tuple[str, list[
         else:
             idx = max(0, idx - 1)
             why.append(f"刑冲且无接纳 → 下调到「{GRADES[idx]}」")
+    elif path is None and len(states) > 1 and shared:
+        why.append("本题主象征星即上升宫主（两宫共主）→「无接触机制」判据**不适用**，"
+                   "本项不下调（`references/09`）")
     elif path is None and len(states) > 1:
         idx = max(0, idx - 1)
         why.append(f"无接触机制 → 下调到「{GRADES[idx]}」")
@@ -102,19 +106,71 @@ def _grade(subject, topic, states, path, has_rec, triggered) -> tuple[str, list[
     return GRADES[idx], why
 
 
-# ── 事件候选（按主题；带条件，不写成「必定」）────────────────────
+# ── 事件候选（按主题；**按年龄段分层**；带条件，不写成「必定」）──────────
+# v1.6.0（D11 / F-16）：v1.5.0 只有一张不分年龄的表，于是 70 岁的客户会读到
+# 「开始独立」「跳槽转岗」这类**明显不适用**的候选（审计实测：年龄 70 岁 + 10 宫水瓶·土星
+# 主星限，事业/身份类本就不该当主线）。模板不含年龄维度 = 交付可信度直接受损。
+# `young`: ≤35 岁；`mid`: 36–59；`senior`: ≥60。缺哪一档就用 `all` 兜底。
 EVENTS = {
-    "self": ["身份标签变化（换城市/换身份/开始独立）", "精力与体感的起伏（该歇就该歇）"],
-    "wealth": ["进项增加（新合约、奖金、副业）", "回款与欠款（借出、被拖付）",
-               "大额支出（置产、学费、医疗）", "因他人破财或担保"],
-    "career": ["岗位调整（跳槽、转岗、被指派）", "名分落定（升职、职称、签约）",
-               "方向转轨（换行、自立门户）", "制度性阻力（卡在审批/资历/上头）"],
-    "love": ["关系确定（同居、订婚、领证）", "分手或长期冷战", "聚少离多、异地",
-             "第三方或家里意见介入"],
-    "health": ["旧疾反复（按星座/星性定部位）", "需要休整（过劳、睡眠、情绪）",
-               "体检或小手术类安排"],
-    "study": ["进修、考证、录取", "搬迁、远行、外派", "申请与手续的反复"],
+    "self": {
+        "young": ["身份标签变化（换城市/换身份/开始独立）",
+                  "精力与体感的起伏（该歇就该歇）"],
+        "mid": ["角色重心转移（家庭/事业此消彼长）", "体能与作息的调整期"],
+        "senior": ["身份与节奏的再安排（退居二线/换生活方式）",
+                   "体能与恢复力的起伏（该歇就歇、别硬扛）"],
+    },
+    "wealth": {
+        "young": ["进项增加（新合约、副业、第一份稳定收入）",
+                  "回款与欠款（借出、被拖付）", "大额支出（置产、学费）"],
+        "mid": ["进项结构变化（主业外收入、投资回报）",
+                "回款与欠款（应收、担保）", "大额支出（置产、子女教育）"],
+        "senior": ["退休金/被动收入的调整", "资产处置与传承安排",
+                   "医疗与照护类支出", "因他人破财或担保"],
+    },
+    "career": {
+        "young": ["岗位调整（跳槽、转岗、被指派）", "名分落定（入职、转正、签约）",
+                  "方向转轨（换行、进修后转岗）"],
+        "mid": ["岗位调整（晋升或平调）", "方向转轨（换行、自立门户）",
+                "制度性阻力（卡在审批/资历/上头）"],
+        "senior": ["角色转换（交棒、顾问化、退居二线）",
+                   "制度性阻力（卡在审批/资历/上头）",
+                   "以经验变现的安排（讲课、评审、顾问）"],
+    },
+    "love": {
+        "young": ["关系确定（同居、订婚、领证）", "分手或长期冷战", "聚少离多、异地"],
+        "mid": ["关系再定位（分工、共同目标、家庭与事业平衡）",
+                "聚少离多、异地", "第三方或家里意见介入"],
+        "senior": ["陪伴与照护的分工", "家庭内部意见介入",
+                   "关系节奏变化（同住/分住、异地探亲）"],
+    },
+    "health": {
+        "young": ["旧疾反复（按星座/星性定部位）", "需要休整（过劳、睡眠、情绪）",
+                  "体检类安排"],
+        "mid": ["旧疾反复（按星座/星性定部位）", "需要休整（过劳、睡眠、情绪）",
+                "体检类安排"],
+        "senior": ["旧疾反复（按星座/星性定部位）", "需要休整（睡眠、情绪、体力）",
+                   "常规复查与随访安排"],
+    },
+    "study": {
+        "young": ["进修、考证、录取", "搬迁、远行、外派", "申请与手续的反复"],
+        "mid": ["进修、考证（职业相关）", "外派、驻场", "申请与手续的反复"],
+        "senior": ["系统学习/兴趣进修", "远行、探亲、旅居", "手续与证件类事务"],
+    },
 }
+
+
+def _age_band(age: int | None) -> str:
+    if age is None:
+        return "mid"
+    return "young" if age <= 35 else ("mid" if age <= 59 else "senior")
+
+
+def _events_for(topic_key: str, age: int | None) -> list[str]:
+    """取事件候选：按年龄段分层（v1.6.0 / F-16）。"""
+    table = EVENTS.get(topic_key, [])
+    if isinstance(table, dict):
+        return list(table.get(_age_band(age), table.get("mid", [])))
+    return list(table)                     # 兼容旧结构
 
 
 def narrative(subject, *, start_year: int | None = None, end_year: int | None = None,
@@ -127,10 +183,10 @@ def narrative(subject, *, start_year: int | None = None, end_year: int | None = 
         grade, why = _grade(subject, topic, states, _path(subject, topic, states),
                             bool(_recs(subject, topic, states)), v.triggered)
         out += ["", f"══ {topic.name} · 吉凶：{grade} ══", ""]
-        out += _para_layout(subject, topic, states, v)
+        out += _para_layout(subject, topic, states, v, grade)
         out += _para_industry(subject, topic, states)
         out += _para_timeline(subject, topic, v)
-        out += _para_events(subject, topic, v, grade)
+        out += _para_events(subject, topic, v, grade, as_of_year=start_year)
         out += [f"吉凶依据：{'；'.join(why)}。"]
         out += [f"限度：{_limits(subject, topic, v)}"]
         out += [f"证据：{'；'.join(v.p2[:2])}"]
@@ -145,6 +201,20 @@ def _states(subject, topic):
 
 def _asc(subject):
     return vd._asc_ruler(subject)                                        # noqa: SLF001
+
+
+def _shared_ruler(subject, states) -> bool:
+    """本题主象征星是否**就是上升宫主**（两宫共主）。
+
+    v1.6.0（独立终审 S2）：健康题常见——1 宫头与 6 宫头同由金星主管。此时
+    `_path()` 会拿「金星 vs 金星」去比相位，必然得 None，于是被当成「无接触机制」降级。
+    独立终审点名这是错判：`references/09` 要求这类盘**显式声明该判据失效**（本题
+    主象征星就是问事人象征星，不存在「两者接触」问题），不许拿它降级。
+    """
+    if not states:
+        return False
+    asc, _ = _asc(subject)
+    return bool(asc) and asc == states[0][0]
 
 
 def _path(subject, topic, states):
@@ -164,7 +234,7 @@ def _recs(subject, topic, states):
     return vd._receptions_for(subject, asc, states[0][0])                # noqa: SLF001
 
 
-def _para_layout(subject, topic, states, v) -> list[str]:
+def _para_layout(subject, topic, states, v, grade: str) -> list[str]:
     if not states:
         return ["这条线缺宫主星数据，不下结论。"]
     _p, st, why = states[0]
@@ -179,10 +249,19 @@ def _para_layout(subject, topic, states, v) -> list[str]:
             f"{'、且处于' + st['harm'][0] + '位' if st['harm'] else ''}——"
             f"{vd._sign_tone(st['sign'])}的底色，{vd.RULER_IN_HOUSE.get(st['house'] or 0, '')}；"
             f"{ang_txt}。")
-    tail = ("综合看，这条线"
-            + ("撑得住，属于能自己推动的类型" if total >= vd.STRONG_AT else
-               "偏弱，得靠他人、制度或时机" if total < vd.WEAK_BELOW else
-               "中等，成不成取决于你肯投入多久以及外部机会"))
+    # v1.6.0（独立终审 S3）：这句必须与**本节标题的等级**同源。
+    # v1.5.0 只按「主象征星强度」判，于是出现了「标题写中下、正文写综合看中等」的自相矛盾
+    # （等级还包含第二颗加成、成事路径、反证扣分）。
+    tone = ("撑得住，属于能自己推动的类型" if grade in ("上", "中上") else
+            "偏弱，得靠他人、制度或时机" if grade in ("下", "中下") else
+            "中等，成不成取决于你肯投入多久以及外部机会")
+    tail = f"综合看，这条线{tone}（本节等级：{grade}）"
+    if v.reading and "关系上：" in v.reading:
+        tail += "；" + v.reading.split("关系上：", 1)[1].rstrip("。")
+    if v.p3 not in ("本条按宫主自身状态断",) and "成" in v.p3:
+        tail += f"；与问事人的关系判定为「{v.p3}」"
+    return [head + body + tail + "。",
+            f"（盘面依据：{' '.join(parts) if parts else '无尊贵/损害加减项'} → {total:+d}）"]
     if v.reading and "关系上：" in v.reading:
         tail += "；" + v.reading.split("关系上：", 1)[1].rstrip("。")
     if v.p3 not in ("本条按宫主自身状态断",) and "成" in v.p3:
@@ -201,7 +280,18 @@ def _para_industry(subject, topic, states) -> list[str]:
     venus = vd._planet_state(subject, "Venus")                           # noqa: SLF001
     mt, _ = vd._strength(mars)                                           # noqa: SLF001
     vt, _ = vd._strength(venus)                                          # noqa: SLF001
-    stronger = "火星" if mt > vt else "金星" if vt > mt else "火金相当"
+    # v1.6.0（D11 / F-15）：**火金强度相等时不给行业定性**。
+    # v1.5.0 硬造了一个「火金相当所主的行当」并配上三组行业词，在求财/事业/学业三条线里
+    # 逐字重复三次；而这正是「不许给无依据断语」的反面——`references/09 §4.2` 的决断条件
+    # （取较有力的一颗）在相等时**不成立**，那就该如实说「不成立」，而不是编一个。
+    if mt == vt:
+        return [f"行业落点：宫主在{st['sign_cn']}——照 Lilly 的表是「{ind}」；"
+                f"它落第 {st['house'] or '—'} 宫，场域偏「{field}」。",
+                f"→ **本盘火金相当（火星 {mt:+d}、金星 {vt:+d}）："
+                f"`references/09 §4.2` 的决断条件不成立，因此**不作行业定性**。"
+                f"上面那句「{ind.split('（')[0]}」只是该星座的 Lilly 表值，"
+                f"不能替客户选定方向；请结合现实履历与技能判断。"]
+    stronger = "火星" if mt > vt else "金星"
     return [f"行业落点：宫主在{st['sign_cn']}——照 Lilly 的表是「{ind}」；"
             f"它落第 {st['house'] or '—'} 宫，场域偏「{field}」；"
             f"§4.2 要求「取火星与金星里较有力的一颗定行业性质」，本盘"
@@ -226,8 +316,19 @@ def _para_timeline(subject, topic, v) -> list[str]:
     return lines
 
 
-def _para_events(subject, topic, v, grade) -> list[str]:
-    ev = EVENTS.get(topic.key, [])
+def _subject_age(subject, as_of_year: int | None = None) -> int | None:
+    """主体在某年的年龄（`as_of_year` 为空时按今年）。取不到就返回 None → 用 mid 档兜底。"""
+    from datetime import date as _date
+    try:
+        birth_year = int(str(subject.iso_formatted_local_datetime)[:4])
+    except (AttributeError, ValueError, TypeError):
+        return None
+    return (as_of_year or _date.today().year) - birth_year
+
+
+def _para_events(subject, topic, v, grade, as_of_year: int | None = None) -> list[str]:
+    age = _subject_age(subject, as_of_year)
+    ev = _events_for(topic.key, age)
     if not ev:
         return []
     tone = ("最可能发生的是" if grade in ("中上", "上", "中") else "更可能先遇到的是")

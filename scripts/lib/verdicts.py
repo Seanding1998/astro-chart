@@ -308,7 +308,8 @@ def _reading(subject, topic: Topic, states: list[tuple[str, dict, str]],
     if recs:
         s4 += "关系上：" + "；".join(recs) + "。"
     elif len(states) > 1 and not has_contact:
-        s4 += "两个象征星之间没有相位——两条线各自发展，缺一个把它们接起来的机制。"
+        s4 += ("问事人象征星（上升宫主）与本题**主象征星**之间没有相位——"
+               "没有接触管道，两条线各自发展（本题内部其它主星之间的相位见 P2）。")
     return s1 + s2 + s3 + s4
 
 
@@ -363,12 +364,17 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
             f"／损害 {'＋'.join(st['harm']) or '无'}；偶然 {'、'.join(st['tags']) or '无'}"
             f"〔强度 {total:+d} = {' '.join(parts) or '0'} → {_grade(total)}〕")
     asp = _aspect_between(subject, asc_ruler, chief[0][0]) if chief else None
-    if asp:
+    _shared_here = bool(chief) and asc_ruler == chief[0][0]
+    if asp and not _shared_here:
         v.p2.append(f"上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)} 与主象征星 "
                     f"{POINT_CN.get(chief[0][0], chief[0][0])}：{asp[0]}，容许度 {asp[1]}°，{asp[2]}")
     elif self_topic:
         v.p2.append("（「自身」这条线的象征星就是上升宫主，不需要再跟别人比相位——"
                     "按它自己的尊贵、宫位、顺逆与偶然状态断）")
+    elif _shared_here:
+        # 两宫共主：拿同一颗星自比没有意义，按 references/09 显式声明判据失效
+        v.p2.append(f"上升宫主与主象征星**是同一颗星**（{POINT_CN.get(asc_ruler, asc_ruler)}，"
+                    "两宫共主）→「无接触管道」这条判据**不适用**，本项不据此下调")
     else:
         v.p2.append(f"上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)} 与主象征星 "
                     f"{POINT_CN.get(chief[0][0], chief[0][0])} 之间**没有任何相位**"
@@ -381,6 +387,21 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
         v.p2.append(f"次要象征 {st['cn']}：{st['sign_cn']} {st['deg']}°，{st['house'] or '—'} 宫"
                     f"；尊贵 {'＋'.join(st['levels_cn']) or '无'}／损害 {'＋'.join(st['harm']) or '无'}"
                     f"；强度 {total:+d} → {_grade(total)}")
+    # v1.6.0（C12 / F-21）：**把「本题内部各主星之间的相位」显式列出来**。
+    # 审计的活例子：脚本正文写「两象征星之间没有相位」，读者会理解成「两个事项主星之间」
+    # 无相位，而 P2 实际判的是「上升宫主金星 与 主象征星水星」；同一张盘里
+    # 2 宫主水星 与 11 宫主土星 **是有六合 0.42° 的**。主流程照抄这句就写错了事实，
+    # 被独立终审判为 FAIL。所以：措辞点名到星，并把内部相位一并给出。
+    if len(chief) > 1:
+        inner = []
+        for i in range(len(chief)):
+            for j in range(i + 1, len(chief)):
+                hit = _aspect_between(subject, chief[i][0], chief[j][0])
+                if hit:
+                    inner.append(f"{POINT_CN.get(chief[i][0], chief[i][0])} {hit[0]} "
+                                 f"{POINT_CN.get(chief[j][0], chief[j][0])}"
+                                 f"（容许度 {hit[1]}°）")
+        v.p2.append("本题内部各主星之间的相位：" + ("；".join(inner) if inner else "无"))
 
     # ── P3 判断 ──
     # ① 先给**人生层面的解读句**（这是「报告」该有的东西）；
@@ -388,6 +409,8 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     main_total, _ = _strength(states[0][1]) if states else (0, [])
     path = asp[0] if asp else None
     has_rec = bool(recs)
+    # 两宫共主（1 宫头与本题宫头同主）→ 上面的 `asp` 是「同一颗星自比」，必然 None
+    shared_ruler = bool(chief) and asc_ruler == chief[0][0]
 
     if self_topic:
         # 「自身」这条线没有第二个象征星可比，只按宫主星自身状态断（别拿它跟自己比相位）
@@ -402,8 +425,17 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
             pair_verdict, why = "成而有损", "刑冲本主不成，但双方有接纳 → 按「凶相＋互容」改写为成事带代价"
         else:
             pair_verdict, why = "不成", "刑冲且无接纳（Lilly：「刑相成事我极少见到」）"
+    elif shared_ruler and len(chief) > 1:
+        # v1.6.0（独立终审 S2）：两宫共主（如 1 宫头与 6 宫头同由金星主管）时，
+        # 「问事人象征星 vs 主象征星」是拿同一颗星自比 → 必然无相位。
+        # `references/09` 要求显式声明该判据失效，**不许据此降级**。
+        pair_verdict, why = ("判据不适用",
+                             "本题主象征星就是上升宫主（两宫共主）——按 `references/09` "
+                             "须声明「无接触机制」判据失效，本项不下调")
     elif path is None and len(chief) > 1:
-        pair_verdict, why = "无成事机制", "两象征星之间无相位——没有接触管道，接纳也只是「认识但不来往」"
+        pair_verdict, why = ("无成事机制",
+                             "问事人象征星（上升宫主）与本题主象征星之间无相位——"
+                             "没有接触管道，接纳也只是「认识但不来往」")
     else:
         pair_verdict, why = "需条件", "盘面未给出明确的合/三合/六合或刑冲路径"
     if states and states[0][1]["retro"] and pair_verdict.startswith("成") and not self_topic:
@@ -411,7 +443,8 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
 
     v.p3 = pair_verdict
     v.strength = _grade(main_total)
-    v.reading = _reading(subject, topic, states, recs, path is not None,
+    v.reading = _reading(subject, topic, states, recs,
+                         path is not None and not shared_ruler,
                          cusp_sign_cn=(_rulers_by_house(subject).get(topic.houses[0], {})
                                        .get("sign_cn", "")))
     v.p5_basis = [f"主象征星强度 {main_total:+d}（门槛：≥{STRONG_AT} 有力、<{WEAK_BELOW} 无力；分项见 P2）"]
@@ -444,7 +477,7 @@ _COND_CN = {
     "asc_ruler_retrograde": "上升宫主逆行",
     "asc_ruler_harm": "上升宫主落陷/落",
     "asc_ruler_combust": "上升宫主燃烧",
-    "no_contact": "两象征星无相位",
+    "no_contact": "问事人象征星（上升宫主）与主象征星无相位",
     "benefic_unconnected": "吉星与本主题宫位/宫主无任何连接",
     "other_money_no_reception": "他财之宫主入我财之宫且无接纳",
     "square_with_reception": "刑冲但存在接纳",
@@ -523,9 +556,16 @@ def _timing_lines(subject, topic: Topic, *, start_year: int | None,
         if p["house"] in topic.houses:
             hit_years.append(year)
     if hit_years:
-        lines.append("主星限命中：" + "；".join(
-            f"{y} 年（年主星 {tg.profection(subject, f'{y}-06-01')['lord_cn']}，"
-            f"走到第 {topic.houses[0]} 宫这一线）" for y in hit_years))
+        # v1.6.0（独立终审 S2）：这里点名的是**本题的宫位线**，不是「该年的主星限宫位」。
+        # v1.5.0 写「走到第 2 宫这一线」，紧挨着「年主星 木星」，读者会读成
+        # 「该年主星限走第 2 宫」——而盘面里 2027 年走的是第 11 宫（木星是 11 宫主）。
+        # 现在把两者都写出来，不留歧义。
+        def _one(y: int) -> str:
+            p = tg.profection(subject, f"{y}-06-01")
+            return (f"{y} 年（命中本题第 {topic.houses[0]} 宫这一线；"
+                    f"该年主星限走第 {p['house']} 宫·{p['lord_cn']}，"
+                    f"{p['year_start']}→{p['year_end']}）")
+        lines.append("主星限命中：" + "；".join(_one(y) for y in hit_years))
 
     months: list[tuple[int, int]] = []
     for year in range(start_year, end_year + 1):
@@ -573,8 +613,15 @@ def _timing_lines(subject, topic: Topic, *, start_year: int | None,
     # 照 `references/08` 的层级规则：**两套技法同指**才算可用窗口
     both = sorted(set(hit_years) & set(sa_years))
     if both:
-        lines.append("→ **可用应期窗口**：" + "、".join(f"{y} 年" for y in both)
-                     + "（主星限与太阳弧**两套同指**）")
+        # v1.6.0（D10 / F-09）：窗口必须印**起止日期**，不许只印一个年份标签。
+        # v1.5.0 印「可用应期窗口：2027 年」，而真实主星限区间是 2026-10-01 → 2027-10-01：
+        # 客户照「2027 年」行动会漏掉窗口的前 3 个月（占 25%），且交叉读 05 会看到相反的年份。
+        spans = []
+        for y in both:
+            p = tg.profection(subject, f"{y}-06-01")
+            spans.append(f"{p['year_start']}→{p['year_end']}")
+        lines.append("→ **可用应期窗口**：" + "、".join(spans)
+                     + "（主星限与太阳弧**两套同指**；区间按主星限年界=生日）")
     elif hit_years and ranges:
         lines.append(f"→ 主星限与月限都指到这一线（月限区间 {ranges[0]}），"
                      "**可作应期参考**，但缺第二套独立技法印证")
@@ -605,7 +652,11 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
                       ("P4 应期（区间）", v.p4), ("P5 依据与反证", v.p5_basis + v.p5_falsify)]
             for title, items in blocks:
                 L += [f"**{title}**"] + [f"- {x}" for x in items] + [""]
-            L += [f"> 出处：{v.topic.ref}；本条的每一步都能在报告/`_params.json` 里逐字核对。"]
+            # v1.6.0（独立终审 S3）：复核入口必须**真的在这个产物目录里**。
+            # v1.5.0 一律写「报告/`_params.json`」，而 forecast/合盘产物**不写** `_params.json`，
+            # 用户照这句话去核对只会撞空。改成两条都存在的机器可读文件。
+            L += [f"> 出处：{v.topic.ref}；本条的每一步都能在 `chart-data.json#/params` 与 "
+                  f"`01-本命盘.md`、`04-宫主星与接纳互容.md` 里逐字核对。"]
         else:
             body = _plain(v.reading)
             if body.startswith(v.topic.name + "："):

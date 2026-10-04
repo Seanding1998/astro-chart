@@ -14,7 +14,8 @@ from datetime import date, datetime
 
 from lib import exitcodes
 
-__all__ = ["date_tuple", "time_tuple", "year_range"]
+__all__ = ["date_tuple", "time_tuple", "year_range", "timezone_name", "step_minutes",
+           "name_token"]
 
 
 def _bad(message: str) -> None:
@@ -94,3 +95,52 @@ def year_range(start: int, end: int) -> tuple[int, int]:
 
 def today_year_sanity(year: int) -> bool:
     return date.min.year < year < 3000
+
+
+# ── v1.6.0（C5 / 审计 P1-1、P1-7）：三条以前会漏成「1 + traceback」的输入 ──────
+
+def timezone_name(value: str) -> str:
+    """IANA 时区名必须能被 `zoneinfo` 解析，否则 INPUT(3)。
+
+    v1.5.0：`--tz Foo/Bar` 直接抛 `KerykeionException: Unknown timezone`，
+    进程以 **1 + traceback** 结束——而按 `lib/exitcodes.py` 的契约，这是 INPUT(3)。
+    """
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    raw = str(value or "").strip()
+    if not raw:
+        _bad("时区为空（要给 IANA 名，例如 Asia/Shanghai）")
+    try:
+        ZoneInfo(raw)
+    except (ZoneInfoNotFoundError, ValueError, KeyError):
+        _bad(f"时区不是合法的 IANA 名：{value!r}\n"
+             f"  例：Asia/Shanghai  America/New_York  Europe/London  UTC")
+    return raw
+
+
+def step_minutes(value: int, *, field: str = "--step") -> int:
+    """`--time-sensitive` 的步长必须为正整数，否则 INPUT(3)。"""
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        _bad(f"{field} 要是整数分钟：{value!r}")
+    if v <= 0:
+        _bad(f"{field} 必须为正（收到 {v}）；时间敏感性扫描的步长不能是 0 或负数")
+    return v
+
+
+def name_token(value: str, *, field: str = "--name") -> str:
+    """名字要能安全地当文件名：禁 `/ \\ ..` 与控制字符（否则产物会写出 `--outdir` 之外）。
+
+    v1.5.0 实测：`--name "../escaped"` 让 4 个产物落到 `--outdir` 的**上级目录**
+    （违反硬规则 2「产物只能写进调用者指定的目录」）；`--name "a/b"` 直接
+    `FileNotFoundError` + exit 1。
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return "命盘"
+    bad = [c for c in raw if c in "/\\" or ord(c) < 32 or c in ':*?"<>|']
+    if bad or ".." in raw or raw in (".", ".."):
+        _bad(f"{field} 不能含路径分隔符/控制字符或 `..`：{value!r}\n"
+             f"  名字只用来拼文件名，请用纯文字（空格会被换成下划线）")
+    return raw

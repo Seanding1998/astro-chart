@@ -100,7 +100,11 @@ def timing_block(subject, start_year: int, end_year: int, *,
     L.append(f"  ── 主星限（年界=生日，{start_year}–{end_year}）──")
     for p in nodes["profection"]:
         m = p["month_lord"]
-        L.append("    " + pad(p["year_start"][:4], 6)
+        # v1.6.0（D10 / F-09）：第一列**直接印起止日期里的起始日**，并且本行已带
+        # 「起→止」区间。v1.5.0 这里只印起始**年份**，而 06 用「该年 6 月落在哪个主星限」
+        # 给标签，于是同一个主星限在 05 里叫 2025、在 06 里叫 2026 —— 客户照 06 的
+        # 「可用应期窗口 2027 年」行动会漏掉窗口前 3 个月（占 25%）。
+        L.append("    " + pad(p["year_start"], 12)
                  + pad(f"{p['age']} 岁", 7)
                  + pad(f"{p['house']} 宫", 6)
                  + pad(p["sign_cn"], 7)
@@ -123,7 +127,11 @@ def timing_block(subject, start_year: int, end_year: int, *,
     L.append("  ── 太阳弧（真实太阳弧；orb ≤ 1.0°）──")
     for y, arc in nodes["solar_arc_by_year"].items():
         hits = [c for c in nodes["solar_arc"] if c["year"] == y]
-        L.append(f"    {y}  弧 {arc:>7.4f}°   接触 {len(hits)} 条")
+        # v1.6.0（D10 / F-18g）：截断必须**显式声明**。v1.5.0 写「接触 7 条」却只印 6 行，
+        # 静默丢了一条（orb 0.8879°），而同一文件的主限段是明写「列最近 6 条」的。
+        more = f"（列最近 {min(6, len(hits))} 条，其余见 `chart-data.json#/timing/solar_arc`）" \
+            if len(hits) > 6 else ""
+        L.append(f"    {y}  弧 {arc:>7.4f}°   接触 {len(hits)} 条{more}")
         for c in hits[:6]:
             L.append("        方向" + pad(c["directed_cn"], 7) + "→ 本命"
                      + pad(c["natal_cn"], 7) + pad(c["aspect_cn"], 5)
@@ -186,7 +194,11 @@ def template_index_block(subject, start_year: int | None = None, *,
     if start_year is not None:
         pro = timing.profection(subject, f"{start_year}-06-01")
         fd = timing.firdaria(subject, f"{start_year}-06-01")
-        L.append(f"    {start_year} 年主星 {pro['lord_cn']}（{pro['house']}宫 {pro['sign_cn']}）"
+        # v1.6.0（D10 / F-09）：**印起止日期**，不再只印一个光秃秃的年份标签——
+        # 否则与 05 的「起始年」口径打架，读者会以为窗口是日历年而不是生日到生日。
+        L.append(f"    主星限 {pro['year_start']}→{pro['year_end']}"
+                 f"（{pro['age']} 岁）年主星 {pro['lord_cn']}"
+                 f"（{pro['house']}宫 {pro['sign_cn']}）"
                  f"／法达主周期 {fd.get('major_cn', '—')}"
                  f"（子周期 {fd.get('sub_cn', '—')}）——应期叠加见 references/08")
     return L
