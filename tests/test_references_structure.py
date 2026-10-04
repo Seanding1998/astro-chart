@@ -57,8 +57,11 @@ def test_no_source_pointers_or_retired_tags_left():
     tags = re.compile(r"\[[^\]\n]*?(?:" + "|".join(crc.RETIRED_GRADES) + r")[^\]\n]*?\]")
     for p in sorted((SKILL_ROOT / "references").rglob("*.md")):
         for i, ln in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
-            if "sources/" in ln or "00-标签口径" in ln:
+            # `_archive/sources` 是允许的（那是归档位置说明）；禁止的是库内 sources 路径
+            if re.search(r"(?<!_archive/)sources/", ln):
                 offenders.append(f"{p.name}:{i} 来源指针")
+            elif "00-标签口径" in ln:
+                offenders.append(f"{p.name}:{i} 已退役的标签口径指针")
             elif tags.search(ln):
                 offenders.append(f"{p.name}:{i} 退役标签")
     assert offenders == [], offenders

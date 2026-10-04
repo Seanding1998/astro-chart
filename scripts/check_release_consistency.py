@@ -197,6 +197,9 @@ def references_hygiene() -> dict:
                 grade.append(f"{p.name}:[{m.group(1)[:18]}]")
     archive = SKILL_ROOT / ARCHIVE_SOURCES
     skill = _read("SKILL.md")
+    general = refs_dir / "00-知识库总则.md"
+    missing_ptr = [p.name for p in _ref_files()
+                   if "references/00-知识库总则.md" not in p.read_text(encoding="utf-8")]
     return {
         "http": http,
         "grade": sorted(set(grade)),
@@ -205,6 +208,11 @@ def references_hygiene() -> dict:
         "skill_mentions_sources": "references/sources" in skill,
         "skill_mentions_archive": "_archive" in skill,
         "body_chars": sum(len(p.read_text(encoding="utf-8")) for p in _ref_files()),
+        "general_exists": general.is_file(),
+        "general_sections": (len(re.findall(r"(?m)^##\s", general.read_text(encoding="utf-8")))
+                             if general.is_file() else 0),
+        "missing_ptr": missing_ptr,
+        "general_routed": "references/00-知识库总则.md" in skill,
     }
 
 
@@ -794,6 +802,16 @@ def collect() -> list[Check]:
     checks.append(_bool("结构 / references 下不再有子目录（来源类材料不许回流）", "无",
                         "、".join(sorted(subdirs)) if subdirs else "无", "references/",
                         not subdirs))
+    checks.append(_bool("结构 / 10 篇都指向 00-知识库总则.md（定义声明单一权威）", "10 篇都有指针",
+                        "缺：" + "、".join(hyg["missing_ptr"]) if hyg["missing_ptr"] else "10 篇都有",
+                        "references/NN-*.md ← references/00-知识库总则.md", not hyg["missing_ptr"]))
+    checks.append(_bool("结构 / 00-知识库总则.md 在位、有六节、且被路由表引用",
+                        "存在 + 6 节 + 已路由",
+                        f"存在={hyg['general_exists']} 节数={hyg['general_sections']} "
+                        f"路由={hyg['general_routed']}",
+                        "references/00-知识库总则.md",
+                        hyg["general_exists"] and hyg["general_sections"] >= 6
+                        and hyg["general_routed"]))
 
     # ‥ 4) 报告首页星盘图
     rr = _read("scripts/lib/report_render.py")

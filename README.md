@@ -261,7 +261,7 @@ venv\Scripts\python.exe scripts\forecast.py ... --outdir "C:\Users\你\Desktop\2
 |---|---|
 | **改完要同步哪些地方、怎么验证、怎么发布** | **`docs/maintenance.md`** ← 先读这个 |
 | AI 助手的行为规程、门控、解读规则、加载路由 | `SKILL.md`（唯一权威） |
-| 解读用的领域知识 | `references/*.md`（篇数以目录实际文件数为准）——**库内无外链、无来源出处**：陈述就是规则本身 |
+| 解读用的领域知识 | `references/*.md`（篇数以目录实际文件数为准）——**库内无外链、无来源出处**：陈述就是规则本身；共同前提（定性声明/使用前提/来源口径/引用纪律）唯一权威是 `references/00-知识库总则.md` |
 | 引擎 API 的坑、安装与运行报错 | `docs/api-notes.md`、`docs/troubleshooting.md` |
 | 测试与逐字节基线 | `tests/`；回录规则见 `docs/maintenance.md` |
 
