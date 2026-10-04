@@ -24,13 +24,27 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 __all__ = ["Report", "check_products", "render", "PLACEHOLDERS"]
 
 # 占位文本黑名单。刻意保守：只放「一定不该出现在成品里」的串。
-PLACEHOLDERS = ("None", "nan", "NaN", "待补充", "TODO", "TODO:", "占位", "PLACEHOLDER")
+# v1.6.0（C6 / P1-6）：改成**词边界正则**——v1.5.0 用裸子串 `"nan"`，
+# 于是 `--name tainan` / `Anand` / `Fernando` 这类合法名字被判不合格
+# （「宁可漏报也不误报」原则在占位串这一条上被破）。
+PLACEHOLDERS = ("None", "nan", "NaN", "待补充", "占位符", "TODO", "TODO:", "PLACEHOLDER")
+#: 实际用于扫描的正则（词边界；中文串按原样子串）。
+#: 注意：**不要**退回成裸中缀 `占位`——闸门自己的说明文字里就有「无占位文本」，
+#: 那会把正常产物判成不合格（正是 C6 要修的那类误报）。
+PLACEHOLDER_PATTERNS = (
+    r"\bNone\b", r"\bnan\b", r"\bNaN\b", r"\bTODO\b:?", r"\bPLACEHOLDER\b",
+    r"待补充", r"占位符",
+)
+#: 扫描 JSON 时**跳过**的键：这些是机器写的校验信息，本身就会描述占位串，
+#: 扫它等于自己举报自己（v1.5.0 没这个问题，因为没有这类字段）。
+PLACEHOLDER_SKIP_KEYS = ("validation",)
 
 # 完整报告里必须出现的本命段小节
 NATAL_SECTIONS = ("【行星与虚点】", "【宫位 / 四轴】", "【本命相位】")
@@ -63,6 +77,14 @@ from lib.layers import (  # noqa: E402
     LAYERED_COMMON,
     LAYERED_STEPS_BY_KIND,
     TOC_FILE,
+)
+# v1.6.0：报告 schema 数据（`报告数据.json`）是 `report.html` 的唯一输入，
+# 因此它必须与其它分层产物同等对待——缺它/坏它就是交付不完整。
+from lib.report_render import (  # noqa: E402
+    REPORT_FILE,
+    REPORT_SCHEMA,
+    stale_steps,
+    validate as validate_report,
 )
 
 
@@ -108,7 +130,7 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
 
     keys = step_keys(kind)
     want = [step_filename(k, kind) for k in keys]
-    for f in list(LAYERED_COMMON) + want:
+    for f in list(LAYERED_COMMON) + [REPORT_FILE] + want:
         p = d / f
         if not p.is_file():
             rep.bad(f"缺分层产物: {f}")
@@ -120,7 +142,7 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
     if toc.is_file():
         text = _read(toc)
         rows = _toc_rows(text)
-        for f in want + [APPENDIX_FILE, DATA_FILE, HTML_FILE]:
+        for f in want + [APPENDIX_FILE, DATA_FILE, HTML_FILE, REPORT_FILE]:
             if f not in rows:
                 rep.bad(f"{TOC_FILE} 的文件清单表**没有登记** {f}")
         for name in rows:
@@ -175,8 +197,130 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
         h = _read(hp)
         if 'href="#' not in h:
             rep.bad("report.html 没有目录锚点（`href=\"#…\"`）")
-        if "<table>" not in h and "<pre>" not in h:
+        # v1.6.0：渲染器给元素加了 class，判据跟着放宽成前缀匹配
+        if "<table" not in h and "<pre" not in h:
             rep.bad("report.html 没有任何表格或定宽块——渲染可能失败")
+
+    # v1.6.0（A3/A4/D7）：报告 schema 数据的校验结论必须进闸门——
+    # v1.5.0 的闸门对「报告与 params 互相矛盾」「口径串与产物不符」零防御（13 组注入 7 组全过）。
+    rp = d / REPORT_FILE
+    if rp.is_file():
+        try:
+            rdata = json.loads(_read(rp))
+        except ValueError as exc:
+            rep.bad(f"{REPORT_FILE} 不是合法 JSON: {exc}")
+            rdata = None
+        if isinstance(rdata, dict):
+            if rdata.get("schema") != REPORT_SCHEMA:
+                rep.bad(f"{REPORT_FILE} schema 应为 {REPORT_SCHEMA}，"
+                        f"实际 {rdata.get('schema')!r}")
+            for dom in ("meta", "natal", "transit", "steps", "md_full"):
+                if dom not in rdata:
+                    rep.bad(f"{REPORT_FILE} 缺顶层域: {dom}")
+            rv = validate_report(rdata, html=None, strict_look=False)
+            for e in rv["errors"]:
+                rep.bad(f"{REPORT_FILE} 校验未过: {e}")
+            for w in rv["warnings"]:
+                rep.warn(f"{REPORT_FILE} 校验警告: {w}")
+            # F-20：agent 补齐分步 md 后 `report.html` 会变成陈旧副本——这里判死
+            for s in stale_steps(rdata, d):
+                rep.bad(f"报告陈旧: {s}")
+
+
+# ── v1.6.0（D7）：报告文本 ↔ params 的**语义抽样比对** ──────────────────
+#
+# 审计的 13 组注入实验里，有 7 组「语义矛盾」全部被放行：最典型的两组是
+#   ① 报告里把太阳 9.04° 改成 19.94°（params 仍是 9.0423）
+#   ② 报告里把 1 宫头从金牛 49.47° 改成天蝎 229.47°
+# 结构闸门当然查不出——所以这里补一条**数值抽样**：把报告正文里印出来的
+# 行星度数与宫头度数，与 `_params.json` 里的机器权威逐项比。抽样而不是全量，
+# 是为了「宁可漏报也不误报」：只比报告里**确实印出来**的东西。
+
+_PLANET_ROW = re.compile(r"^\s{2}(\S+)\s+(\S+)\s+(\d+\.\d{2})\s")
+_HOUSE_ROW = re.compile(r"^\s{2}(\d{1,2})宫\s+(\S+)\s+(\d+\.\d{2})°")
+
+
+def _check_report_vs_params(d: Path, rep: Report) -> None:
+    from lib.report import SIGN_CN  # 单一权威：星座中文名
+
+    pfs = sorted(d.glob("*_params.json"))
+    if not pfs:
+        return
+    pf = pfs[0]
+    stem = pf.name[: -len("_params.json")]
+    rp = d / f"{stem}_report.txt"
+    if not rp.is_file():
+        return
+    try:
+        wrapped = json.loads(_read(pf))
+    except ValueError:
+        rep.bad("_params.json 不是合法 JSON")
+        return
+    params = wrapped.get("params", wrapped)
+    text = _read(rp)
+
+    checked = hits = 0
+    for ln in text.splitlines():
+        m = _PLANET_ROW.match(ln)
+        if m:
+            name_cn, sign_cn, deg = m.group(1), m.group(2), float(m.group(3))
+            pt = next((v for v in (params.get("planets") or {}).values()
+                       if v.get("name_cn") == name_cn), None)
+            if not pt:
+                continue
+            checked += 1
+            want_sign = SIGN_CN.get(pt.get("sign"), pt.get("sign"))
+            if sign_cn != want_sign:
+                hits += 1
+                rep.bad(f"报告与 params 不符：{name_cn} 报告写「{sign_cn}」，"
+                        f"params 是「{want_sign}」")
+            elif abs(deg - float(pt.get("degree_in_sign", 0))) > 0.01:
+                hits += 1
+                rep.bad(f"报告与 params 不符：{name_cn} 报告写 {deg:.2f}°，"
+                        f"params 是 {float(pt.get('degree_in_sign')):.2f}°")
+            continue
+        m = _HOUSE_ROW.match(ln)
+        if m:
+            idx, sign_cn, deg = int(m.group(1)), m.group(2), float(m.group(3))
+            h = (params.get("houses") or {}).get(f"{idx}宫")
+            if not h:
+                continue
+            checked += 1
+            want_sign = SIGN_CN.get(h.get("sign"), h.get("sign"))
+            if sign_cn != want_sign:
+                hits += 1
+                rep.bad(f"报告与 params 不符：{idx} 宫头报告写「{sign_cn}」，"
+                        f"params 是「{want_sign}」")
+            elif abs(deg - float(h.get("cusp_absolute_degree", 0))) > 0.01:
+                hits += 1
+                rep.bad(f"报告与 params 不符：{idx} 宫头报告写 {deg:.2f}°，"
+                        f"params 是 {float(h.get('cusp_absolute_degree')):.2f}°")
+    rep.facts["报告×params 抽样比对"] = f"{checked - hits}/{checked} 一致"
+    if checked == 0:
+        rep.warn("报告正文里没抽到可比对的行星/宫头行——语义抽样这次没生效")
+
+
+def _check_deg_ranges(d: Path, rep: Report) -> None:
+    """数值范围闸门（D7 的另一半）：`0 ≤ 度 < 360`、`1 ≤ 宫 ≤ 12`。"""
+    for name in (d / "chart-data.json", d / "报告数据.json"):
+        if not name.is_file():
+            continue
+        try:
+            data = json.loads(_read(name))
+        except ValueError:
+            continue
+        natal = data.get("natal") if name.name == "报告数据.json" else None
+        planets = (natal or {}).get("planets") if natal else \
+            list(((data.get("params") or {}).get("planets") or {}).values())
+        for p in planets or []:
+            deg = p.get("absolute_degree")
+            if deg is None:
+                continue
+            if not (0 <= float(deg) < 360):
+                rep.bad(f"{name.name}: {p.get('name_cn') or p.get('name')} 黄经越界 {deg}")
+        for h in (natal or {}).get("houses") or []:
+            if not (1 <= int(h.get("index", 0)) <= 12):
+                rep.bad(f"{name.name}: 宫号越界 {h.get('index')}")
 
 # _provenance.json 必需键（缺一个就是结构坏了）
 PROV_REQUIRED = ("generated_at", "birth", "config", "engines",
@@ -419,6 +563,9 @@ def _check_chart(d: Path, rep: Report) -> None:
                 rep.bad(f"古典技法段缺口径声明: {mark}")
     # v1.3.0 分层交付（chart 版：无 02/03/05）
     _check_layered(d, rep, "chart")
+    # v1.6.0（D7）：报告文本 ↔ params 的语义抽样 + 数值范围
+    _check_report_vs_params(d, rep)
+    _check_deg_ranges(d, rep)
     for key in ("planets", "angles", "houses"):
         if not p.get(key):
             rep.bad(f"params 缺 {key}")
@@ -479,7 +626,17 @@ def _check_synastry(d: Path, rep: Report) -> None:
 
 # ─────────────────────────── 通用：占位文本
 
+def _strip_keys(obj, drop: tuple[str, ...]):
+    """递归删掉指定键（用于跳过机器自述的校验字段）。"""
+    if isinstance(obj, dict):
+        return {k: _strip_keys(v, drop) for k, v in obj.items() if k not in drop}
+    if isinstance(obj, list):
+        return [_strip_keys(x, drop) for x in obj]
+    return obj
+
+
 def _check_placeholders(d: Path, rep: Report) -> None:
+    import re as _re
     hits: list[str] = []
     for p in sorted(d.iterdir()):
         if not p.is_file() or p.suffix.lower() not in (".txt", ".csv", ".json"):
@@ -489,9 +646,18 @@ def _check_placeholders(d: Path, rep: Report) -> None:
         if "llm" in p.name.lower():
             continue
         text = _read(p)
-        for token in PLACEHOLDERS:
-            if token in text:
-                hits.append(f"{p.name} 出现占位串「{token}」")
+        if p.suffix.lower() == ".json":
+            try:
+                obj = json.loads(text)
+            except ValueError:
+                obj = None
+            if obj is not None:
+                text = json.dumps(_strip_keys(obj, PLACEHOLDER_SKIP_KEYS),
+                                  ensure_ascii=False)
+        for pat in PLACEHOLDER_PATTERNS:
+            m = _re.search(pat, text)
+            if m:
+                hits.append(f"{p.name} 出现占位串「{m.group(0)}」")
     if hits:
         rep.bad("; ".join(hits[:5]) + (f"（共 {len(hits)} 处）" if len(hits) > 5 else ""))
 

@@ -193,6 +193,78 @@ def collect() -> list[Check]:
                             "无这类说法（解释性的一行除外）", "❌ 仍提到" if bad else "clean",
                             rel, bad is None))
 
+    # ---- v1.6.0（D8 / F-13）：**看守面必须扩到「代码里的用户可见文本」**。
+    # v1.5.0 的排除判据只扫 SKILL.md / README，于是三个入口仍把「未通过则任务停在临时名上」
+    # 写进每一份 07-独立校验.md——用户拿到的文本没人守。这就是文档腐烂的机制性原因。
+    USER_TEXT_FILES = ("scripts/chart.py", "scripts/forecast.py", "scripts/synastry.py",
+                       "scripts/lib/layers.py", "scripts/lib/verdicts.py",
+                       "scripts/lib/narrative.py", "scripts/lib/report_render.py")
+    banned_user_text = ("临时名", "任务文件夹协议", "复审", "重新委派")
+    for rel in USER_TEXT_FILES:
+        src = _read(rel)
+        hit = re.search("|".join(banned_user_text), src)
+        checks.append(_bool(
+            f"用户可见文本 / {rel} 不再出现已删协议或复审语义",
+            "无 临时名 / 任务文件夹协议 / 复审 / 重新委派",
+            "clean" if not hit else f"❌ {hit.group(0)}",
+            rel, hit is None))
+
+    # ---- v1.6.0（C7 的机器守卫）：本命口径不许再写成 8°/6°。
+    # 8°/6° 只属于 lib/contexts.py 的合盘/敏感度路径；附论口径表与 06 报告口径边界
+    # 都曾被写成「本命 日月 8°/其余 6°」（F-05：要求随每份报告打印的错误技术前提）。
+    apx = _read("scripts/lib/layers.py")
+    natal_orb_claim = re.search(r"本命[^\n]{0,60}?8\s*°", apx)
+    checks.append(_bool(
+        "口径 / 附论口径表不把合盘 8°/6° 写成本命口径",
+        "layers.appendix_md 按 kind 分支，本命标「引擎默认」",
+        "❌ 仍把 8° 写成本命口径" if natal_orb_claim else "clean",
+        "scripts/lib/layers.py", natal_orb_claim is None))
+    ref06 = _read("references/06-报告口径与边界.md")
+    checks.append(_bool(
+        "口径 / references/06 不再断言「本 skill 固定日月 8°、其余 6°」",
+        "分产出声明（本命=引擎默认；合盘/敏感度=8°/6°）",
+        "clean" if "固定日月 8°、其余 6°" not in ref06 else "❌ 仍有绝对化断言",
+        "references/06-报告口径与边界.md", "固定日月 8°、其余 6°" not in ref06))
+
+    # ---- v1.6.0（A 线）：报告脚本化与 schema 的存在性
+    checks.append(_bool("报告 / scripts/generate_report.py 存在",
+                        "存在", "generate_report.py"
+                        if (SCRIPTS / "generate_report.py").is_file() else None,
+                        "scripts/", (SCRIPTS / "generate_report.py").is_file()))
+    checks.append(_bool("报告 / references/html-report-guide.md 存在",
+                        "存在",
+                        "html-report-guide.md"
+                        if (SKILL_ROOT / "references" / "html-report-guide.md").is_file() else None,
+                        "references/",
+                        (SKILL_ROOT / "references" / "html-report-guide.md").is_file()))
+    checks.append(_bool("报告 / references/独立审查协议.md 存在",
+                        "存在",
+                        "独立审查协议.md"
+                        if (SKILL_ROOT / "references" / "独立审查协议.md").is_file() else None,
+                        "references/",
+                        (SKILL_ROOT / "references" / "独立审查协议.md").is_file()))
+    report_data = _read("scripts/lib/report_render.py")
+    checks.append(_bool("报告 / schema 常量与渲染器同源",
+                        'REPORT_SCHEMA = "astro-chart/report/1"',
+                        'REPORT_SCHEMA = "astro-chart/report/1"'
+                        if 'REPORT_SCHEMA = "astro-chart/report/1"' in report_data else None,
+                        "scripts/lib/report_render.py",
+                        'REPORT_SCHEMA = "astro-chart/report/1"' in report_data))
+    checks.append(_bool("报告 / 三个入口都接上 --republish-layers（F-20 的重渲染入口）",
+                        "三个入口各一次",
+                        "、".join(r for r in ("scripts/chart.py", "scripts/forecast.py",
+                                              "scripts/synastry.py")
+                                  if "--republish-layers" in _read(r)) or None,
+                        "scripts/{chart,forecast,synastry}.py",
+                        all("--republish-layers" in _read(r)
+                            for r in ("scripts/chart.py", "scripts/forecast.py",
+                                      "scripts/synastry.py"))))
+    checks.append(_bool("报告 / 07 的独立审查结论小节由渲染器统一提供（B2 落盘槽位）",
+                        "report_render.REVIEW_HEADING",
+                        "REVIEW_HEADING" if "REVIEW_HEADING" in report_data else None,
+                        "scripts/lib/report_render.py",
+                        "REVIEW_HEADING" in report_data))
+
     # ---- 许可证三方一致
     prov_license = report.provenance({}, {}, None, {})["license"]["skill"]
     checks.append(_mk("许可证 / frontmatter ↔ _provenance.license.skill",

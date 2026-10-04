@@ -14,7 +14,8 @@
     "config": {
       "zodiac_type": "Tropical",
       "house_system": "Placidus",
-      "perspective": "Apparent Geocentric"
+      "perspective": "Apparent Geocentric",
+      "house_system_id": "P"
     },
     "angles": {
       "ASC 上升": 49.466,
@@ -162,7 +163,7 @@
         "retrograde": false,
         "speed": 0.059285,
         "declination": -15.753,
-        "precision_class": "approximate"
+        "precision_class": "ephemeris"
       },
       "true_north_lunar_node": {
         "name": "True_North_Lunar_Node",
@@ -252,7 +253,14 @@
         "cusp_absolute_degree": 8.494
       }
     },
-    "diurnal": true
+    "diurnal": true,
+    "sizhu": {
+      "year": "丁丑",
+      "year_chunjie": "戊寅",
+      "month": "癸丑",
+      "day": "丙子",
+      "hour": "甲午"
+    }
   },
   "aspects": [
     {

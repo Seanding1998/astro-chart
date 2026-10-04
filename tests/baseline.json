@@ -35,8 +35,8 @@
       ],
       "files": {
         "00-目录.md": {
-          "size": 4130,
-          "sha256": "7fe0666bb78c6e5b1840a77f770a9bb9ba8cc5b5c3eb0f76f8d48d35395a7d9f"
+          "size": 4384,
+          "sha256": "42e6fc363052598703c7269923bbaed5acd045903280aa165bf8cc5e1a6b6f8b"
         },
         "01-本命盘.md": {
           "size": 4518,
@@ -47,24 +47,28 @@
           "sha256": "423dc6f73cf4b1235abaef591313007080300a131761db83345207a03b52fb32"
         },
         "06-断语与解读.md": {
-          "size": 31575,
-          "sha256": "c5d374f5183788347440d168675ff8466531249e775d3169d0b073def77df714"
+          "size": 32137,
+          "sha256": "55e847263afe5c8c99b6e19b44b026479ba8ee227a04ce4dc815ba5a3d33ebde"
         },
         "07-独立校验.md": {
-          "size": 1662,
-          "sha256": "cab4e2d93f652649d6378ccbcb1d9eded7db7c02b357af1017debfe44b2cfa41"
+          "size": 2106,
+          "sha256": "b3186795cb7cc81c6657cb22e3a784b2a82bec53874096bb987423bee9e1a65c"
         },
         "chart-data.json": {
-          "size": 36734,
-          "sha256": "ea9b17b1fdd5ada093e03f013de5f86a4440a21ac521aa377975c39f3849275c"
+          "size": 37288,
+          "sha256": "6537ca40f99eeef0c48294448409aca2a0b82377f9cfc002d21049fe4b4bb713"
         },
         "report.html": {
-          "size": 58963,
-          "sha256": "3418ebf8a7ed05a3a94fb46a4124b8140ce09f81db3d47a1ce17541692731e4c"
+          "size": 72138,
+          "sha256": "5949018a6f117d3b6f0d546ffa101ad6ae18d8c194cc73b03c23a3e262b9fba7"
+        },
+        "报告数据.json": {
+          "size": 84077,
+          "sha256": "033bd07539e0b20a7bf27963679acb8411f390ff5ec0f668849f3459576569e9"
         },
         "本人_context.xml": {
-          "size": 7489,
-          "sha256": "da6d301256c008c71cdb7f403dbf4c11a63e8776c680be19441a2003a9c03767"
+          "size": 7487,
+          "sha256": "5d70f3b218712d0ffc041c37f1208405d69a6e84d58ca05866510657ba1b61b4"
         },
         "本人_llm_report.txt": {
           "size": 7838,
@@ -75,16 +79,16 @@
           "sha256": "c40be9f4079d09d018ad193c0b73e146fa9a15c470ef17c692cbdef5a6fe23ca"
         },
         "本人_params.json": {
-          "size": 10611,
-          "sha256": "d9328280e82f02f3d219cd6f9137143b2e048234b922a00bb39ade27c93e86e2"
+          "size": 10796,
+          "sha256": "23b05d5029c939d6817f29f0d4c4e64753818c7f97b2b3d5b6254680ec367a64"
         },
         "本人_report.txt": {
-          "size": 21833,
-          "sha256": "4144978486ac6e96821c292d158f22de1fa2e953ed94eb1d4dd0d2bee8aaec66"
+          "size": 22050,
+          "sha256": "2802f1279105cf6a301e15ce079af05b574da06fe3a6863be714f5d6150c6549"
         },
         "附论-精度与不确定性.md": {
-          "size": 3451,
-          "sha256": "0e9cd2be460812f8fa6203c455491cff4f2878b2d34068f332c827843e199961"
+          "size": 4156,
+          "sha256": "5ac79a2ce66d8c54552ecfb6c342003f9f743ff0ed9574416c8238bcba917d2d"
         }
       }
     },
@@ -110,8 +114,8 @@
       ],
       "files": {
         "00-目录.md": {
-          "size": 4129,
-          "sha256": "c21467c6b540009e6d555de1392f51b9df6b5f4221e8d0d8cd4499e56f945357"
+          "size": 4383,
+          "sha256": "5db0c3d630a4b9e06a06a2fd6d7d341e9fb4a1c8b4275be133f002500c870fd8"
         },
         "01-本命盘.md": {
           "size": 4757,
@@ -122,24 +126,24 @@
           "sha256": "e8a93ba4495b9c87cc6649c4ee7eab2cb5b16be78b7d7ede772ef831960b335e"
         },
         "06-断语与解读.md": {
-          "size": 30999,
-          "sha256": "b38ef258b5d044bcb21985efac800dcdeda69d2afc4eade25941b85c28fc33ac"
+          "size": 31682,
+          "sha256": "17fe5cf5d6dd6c31cabda2a64abc653648f4f52c1ba6a122534755d3f069f2aa"
         },
         "07-独立校验.md": {
-          "size": 1633,
-          "sha256": "1d0f2341b260a7104b601b8fc49dd81a2cab5f8163c5b7a97ac9e2f37e924dac"
+          "size": 2077,
+          "sha256": "873b3f75d0bb6b48ad29a1d9529fbb8c1094de438c6d444937f8d1f34b16af92"
         },
         "chart-data.json": {
-          "size": 37217,
-          "sha256": "86ffbfa4f14a3680a5c6ff1f17a9376239ac77780e7047277a3604023f61578f"
+          "size": 37486,
+          "sha256": "a0f6d74d2bf6065a2f2513d3746403fe97eb5aca1f56ff9eb314c49bacd2e2e5"
         },
         "report.html": {
-          "size": 58615,
-          "sha256": "a2ea368f5ad261b034eef1fde384efed6d9b1ce8b7aef9ebc6d767c9782a1dbe"
+          "size": 72559,
+          "sha256": "af693aa7b19c35ae94480e458c10839608707ea4cffa6e0dbeff00672aa0c793"
         },
         "叶_context.xml": {
-          "size": 7909,
-          "sha256": "e941d0a5ee3d4776772e34aba3bfa81d106b5bf21ee365b7baa6a174bcc03bdc"
+          "size": 7907,
+          "sha256": "8c4ea06fbf5733a4e249040c35af93eeab8c5bc4f068bdc9e83e32e18003d382"
         },
         "叶_llm_report.txt": {
           "size": 7807,
@@ -150,16 +154,20 @@
           "sha256": "450c7797946238883936eaa22b4735ce3d3f58fcb77696ef71135f950e071364"
         },
         "叶_params.json": {
-          "size": 11317,
-          "sha256": "eb7f797fa8953c36006e8f3499b954ece33b9ac3ad0428833cb8890fcf897d9c"
+          "size": 11502,
+          "sha256": "07f040cb342aebdd2f08b7515592734764c69caccec388951b9b12bd7d314874"
         },
         "叶_report.txt": {
-          "size": 21724,
-          "sha256": "41f8a72f6509810c515b32bc9e9a1d5d4e5278fa0b681bf73687ca9bad4bbe0e"
+          "size": 21731,
+          "sha256": "f81ac480f9078207effa0cfc5a76244e2c0043bb73e9593e92c5b9849fda3b0c"
+        },
+        "报告数据.json": {
+          "size": 84489,
+          "sha256": "9372fe37d39f4b00881ef8a49f5c052a2c0272c645e05274ccd4e10cbe8bcb14"
         },
         "附论-精度与不确定性.md": {
-          "size": 3452,
-          "sha256": "49f9500b9694eb7c6e9cd9699862e7132348ffb859b791e3e24505eabdb753a5"
+          "size": 4151,
+          "sha256": "ee84f524af99d5559e62af1c09e28def437d0105d72439e5885eb62fba8b1406"
         }
       }
     },
@@ -185,8 +193,8 @@
       ],
       "files": {
         "00-目录.md": {
-          "size": 4124,
-          "sha256": "2aed0af6abc34772ae89237a3c4617979638e50262a899124822acedd691f524"
+          "size": 4378,
+          "sha256": "9ebc1b856df41c1f2fce95ab992a477dbf92614b0c3887b6d009f92d691f30a1"
         },
         "01-本命盘.md": {
           "size": 4626,
@@ -197,24 +205,24 @@
           "sha256": "d69a8818f0559f81effbb030aa19b416cd561af6ceda940012f62689de9f9f17"
         },
         "06-断语与解读.md": {
-          "size": 31236,
-          "sha256": "2a8d4bf765d02ce06baec3a0f7a04ab2ad9ea97da92dd40899626ebc8f006ff6"
+          "size": 31740,
+          "sha256": "fb516ab282493ddfb03abecc87efe4171b6c23ef7f9773c869f5a7d331e902c1"
         },
         "07-独立校验.md": {
-          "size": 1653,
-          "sha256": "a2a9aa3355d7f47c73ec54fc7e3d4889b09ef2c091cd42d928c768854934bd03"
+          "size": 2097,
+          "sha256": "5dde6e0c52d89766e7b3edec740767a5ca563a38d16d152eaabbf287233c39c1"
         },
         "chart-data.json": {
-          "size": 37226,
-          "sha256": "124148bfb66f02494201cf4551c3e1d07d207870f9793ab5b98f29368a6545b5"
+          "size": 37495,
+          "sha256": "baffa0ac58cc60945d7b952700a421e0ca014eb61602a0ae41fe6cfacda5a86e"
         },
         "report.html": {
-          "size": 58670,
-          "sha256": "f133064b904b2eb7859904fa758fab1906b38d4db8b6ce3286616903f6689aac"
+          "size": 72005,
+          "sha256": "b38312ddfbb7d1f954f7a41dda4b58f7936a6be3db40e4f299aca70096966ecf"
         },
         "张_context.xml": {
-          "size": 7646,
-          "sha256": "37aa9f6fad7c561a8e72e11fd9444d6ee324ed0c45721cea47a6e9ceedf737a9"
+          "size": 7644,
+          "sha256": "bc009369cdffb314f7328b7cd7fa7eb6f1ad5c96a7d2543810ed5daf70d599f9"
         },
         "张_llm_report.txt": {
           "size": 7559,
@@ -225,16 +233,20 @@
           "sha256": "be44172c14e331581f0b439fcb11d3645b4e307f2730b97d5e0ff3c7593919a9"
         },
         "张_params.json": {
-          "size": 10934,
-          "sha256": "703be146928db84cc99f99276ead0923733d80e7e97f11b3bcbfa8ac0e440625"
+          "size": 11119,
+          "sha256": "603c7fd47e4de07e7912619b8e83403ff484410067a5c6dfc35d6867f385259e"
         },
         "张_report.txt": {
-          "size": 21800,
-          "sha256": "c060d4ca23d17ba71e6bfe931c5e660699d1b3a37ab1f5bff21eba5118718480"
+          "size": 21825,
+          "sha256": "2c4612663a2728653b0fe01df552749e373ca5ba67b1ff9cb9c2f7450e33ec8a"
+        },
+        "报告数据.json": {
+          "size": 84298,
+          "sha256": "ea42d2afe8e6ad5654338b20d1c27dd26babe4d0db31c945b3ca91653bad1a18"
         },
         "附论-精度与不确定性.md": {
-          "size": 3448,
-          "sha256": "b290c5385daf6a8158195da5b147505b30d255bcfd56841782616657852fbe1f"
+          "size": 4147,
+          "sha256": "32fa358b1cc4880e586684526273cdef68fadef9dc88bf6e2780b813fff44cab"
         }
       }
     }
@@ -262,72 +274,76 @@
       ],
       "files": {
         "00-目录.md": {
-          "size": 4495,
-          "sha256": "b9b4687de661d8026775fd5aba29f28d9967bb01b6e66ad0467b400b70a52a03"
+          "size": 4726,
+          "sha256": "e18b407ab7bf48047227d619317b3c68f9cacb378848165f364c0417b500ca0a"
         },
         "01-本命盘.md": {
-          "size": 4432,
-          "sha256": "5116d3910d10796f54b56a70f0b6ca74aae3c2fc8b71cea1ac902fe094e9b182"
+          "size": 4520,
+          "sha256": "ef3d20d297af99cc262fbba64f0336e1c6f81bba10e04fa76028496a4381053a"
         },
         "02-流年天象.md": {
-          "size": 45578,
-          "sha256": "59214e939607787a86f3e679667ae1475c517df0d5d9e121beabe004f68970df"
+          "size": 48635,
+          "sha256": "4c998e9ec177406925b58d736ee7584ca68f279ec4a25c97a2334df4fc7c3671"
         },
         "03-次限.md": {
-          "size": 9108,
-          "sha256": "19192364e938b0d8b787e637610c504e6792f85aa86e45dceab47d4bbc4399bc"
+          "size": 10110,
+          "sha256": "0384b050350b0668861c6a086f7ea24f274717a11b07705df83b77616f3e8f44"
         },
         "04-宫主星与接纳互容.md": {
           "size": 5055,
           "sha256": "9e4c1aedc63aa1880fbfdc3373c7a03ef8811dde3949201c39cb0b0b8739b2c7"
         },
         "05-应期节点.md": {
-          "size": 3972,
-          "sha256": "71a5ba3f7ec9b2af92834075b87f7b5cb95cb86e68e3e6b901bc52a04f8f508e"
+          "size": 4059,
+          "sha256": "ba64a896a7a56526dfc6a4703b4f551cac4d83ba7144426aedd42dbccccdddda"
         },
         "06-断语与解读.md": {
-          "size": 36919,
-          "sha256": "4b68e0588063cc8ffcb3bb13945fedbe494377487e4b61c68cc7c4155cbabe93"
+          "size": 38112,
+          "sha256": "ed07c4a86c5c0425253e02bbda2335b7337169facecdb03fc3478564da45d1ac"
         },
         "07-独立校验.md": {
-          "size": 1719,
-          "sha256": "6bfdc9cde030708d291dcaf774ea3ba35568c9f84bb400ea6bfc751145668061"
+          "size": 2399,
+          "sha256": "2785c1feef9f28b68e4b460a252167a7a17adac5f7785603c5a4e0b86b0e553f"
         },
         "_provenance.json": {
           "size": 1417,
-          "sha256": "4d29bbae27c4c752ea1794629fa59ae0caac0d772f18418af7e06ba6ceefc61a"
+          "sha256": "6f3e564479bf255350b2b46c4953d74b98f463a054a6f18cc3cfd4b145f6b6a6"
         },
         "chart-data.json": {
-          "size": 44380,
-          "sha256": "55dde47b0229db651f0fa6334d5030de847dbef4edacd76fb8aea399549fad59"
+          "size": 74556,
+          "sha256": "216440f007a5fdf4a4f46dbb87cf6dffe1b16a55f69752b9f5b4a4f1e47b6d1a"
         },
         "report.html": {
-          "size": 125267,
-          "sha256": "2d757f78ff4486b2346835e22b796478fc81504a2b22a1376c48a7743f571510"
+          "size": 146908,
+          "sha256": "cc56d8dc0db464d167fc81e0d0545b1bb44d44a5b93eff450865d16783042101"
         },
         "完整报告.txt": {
-          "size": 79773,
-          "sha256": "414f9cf9460cb760386e81f4086113ab26d87740afc390f4e24f67e3e25009e4"
+          "size": 84427,
+          "sha256": "cb94f39dbe29fed7cd9128e5b9babe6cf81cc58a2fd5c8fa269af7c3704e98a2"
+        },
+        "报告数据.json": {
+          "size": 195720,
+          "sha256": "9cd06047f2cd429115977d5158127d0a1ddb8b3931af9c9c3bd50acf4167183b"
         },
         "本人_本命盘.svg": {
           "size": 161637,
           "sha256": "c40be9f4079d09d018ad193c0b73e146fa9a15c470ef17c692cbdef5a6fe23ca"
         },
         "流年相位.csv": {
-          "size": 52838,
-          "sha256": "0047fe8e92548d2c3f2a7823403985a439e4403a5b00a37ebde1b6e8f1592ca2"
+          "size": 52835,
+          "sha256": "4eb714f1f0c7e29ea51ac4b26aeedfdb138d9f63f721584efb41b057a8b9e4e6"
         },
         "流年相位.json": {
           "size": 199980,
           "sha256": "06a1cba43596a44d30a2b14a7e1a17e15babcd41257029a17ed2b100d54c032e"
         },
         "流年相位_日月水金细相位.csv": {
-          "size": 40722,
-          "sha256": "748e0603ab369f8c4373b8f60f16f02feec7abe285879e804580503e0e0610bc"
+          "size": 40719,
+          "sha256": "01da4b8bf445fe0a5ccb19cf8464abb1f5e8f960e9436cefae9f131519df8ea8"
         },
         "附论-精度与不确定性.md": {
-          "size": 3451,
-          "sha256": "0e9cd2be460812f8fa6203c455491cff4f2878b2d34068f332c827843e199961"
+          "size": 4229,
+          "sha256": "6610676d92bd91bdf340de03f00807fc9183112bceea9ea14fb80be3fefd3f18"
         }
       },
       "events": 1044,
@@ -355,72 +371,76 @@
       ],
       "files": {
         "00-目录.md": {
-          "size": 4494,
-          "sha256": "432fa22b90b4929a760f003b950ef42da8b6960ac4c25be71be9529e2685ae35"
+          "size": 4725,
+          "sha256": "2fe96f2f8eb997622493322d9c3fee8d81af1cedabfc895a92dd02f0fb3f6c32"
         },
         "01-本命盘.md": {
-          "size": 4624,
-          "sha256": "f5aa11dcb655887e67cd0e8c9271742fe6eb0faf5c18126ff03182c7dc6f679b"
+          "size": 4718,
+          "sha256": "d262485b5cd4a826e5f611f9491b285d9527564c7fbeb4ae84ab8076775cff0f"
         },
         "02-流年天象.md": {
-          "size": 44254,
-          "sha256": "9db9921c8a2c8756dab24856829a20fe6b7dbddfbd5c684908016499009d0dff"
+          "size": 47311,
+          "sha256": "2bcd87ddf9bec55c86be474d8c6cd026057cce48dd1f99fc31f2827d79ffc946"
         },
         "03-次限.md": {
-          "size": 10455,
-          "sha256": "5456c1408f0401f43ec6e460e577383a20111206fbe282843c6300c4bd609ca8"
+          "size": 11457,
+          "sha256": "6c10d858c788e2d8116ad77ee05689ecca9e986cec30b60a30186b7b3f08794f"
         },
         "04-宫主星与接纳互容.md": {
           "size": 5020,
           "sha256": "68fcaabb05772d909b5788221203acc37d20b828ad6b1431bd2137865888bbbd"
         },
         "05-应期节点.md": {
-          "size": 4407,
-          "sha256": "da336fb32b4d001bdf35e83fb0c2e138bded2af03e6f084f9bffb4298ad1ecf4"
+          "size": 4563,
+          "sha256": "588f2273684f373d8309449040d5c66d6075dba7cf847a8132d6f44e71bf0054"
         },
         "06-断语与解读.md": {
-          "size": 36467,
-          "sha256": "d30c15086b2269384c369ba3896b69ec9068084a9d33ffe39e8be7f2bac62df5"
+          "size": 37485,
+          "sha256": "a551f8c87045276e607d8b4d35ef3bc35e0bf5a4c05e99982ab7fcf62f93ff96"
         },
         "07-独立校验.md": {
-          "size": 1690,
-          "sha256": "8a4092c26e02f6f3607b85e61429c0a5e442742d7580a2933844c47fe100fdbe"
+          "size": 2370,
+          "sha256": "69e08862a7806bca7e9b8a4e2c1aa8d61f61c9a6a77c65adf496da69f4283441"
         },
         "_provenance.json": {
           "size": 1419,
-          "sha256": "a03831b84f2dfd83b54a30ab5d8cf6317433801d5a3dcc4c0e72f0845de62614"
+          "sha256": "ce305083f58142b90f46bbdcec8a5b5861840adfd9198457556cd3efd9e01315"
         },
         "chart-data.json": {
-          "size": 56724,
-          "sha256": "4a6171975d9b6bbc45b607bb0e2a8a80552a935061e8c3d947c944f7bbdb313f"
+          "size": 87702,
+          "sha256": "4ae8f4300b765192a54ef91640fece6d43d9fd0e5e32ac56b1e0d02e150983c6"
         },
         "report.html": {
-          "size": 125376,
-          "sha256": "0b8e8fbc57cf1e009be8c05b2aacbb8b9442f59f70797303bddd620bdf9ff151"
+          "size": 147448,
+          "sha256": "f49a0a1dcc6b59ba40ecbc5803e1f347961de396311958d1133166e41faa7ce9"
         },
         "叶_本命盘.svg": {
           "size": 165869,
           "sha256": "450c7797946238883936eaa22b4735ce3d3f58fcb77696ef71135f950e071364"
         },
         "完整报告.txt": {
-          "size": 80148,
-          "sha256": "bed023f39f9bba74f5f666c23b051a7cfda33b0abf4ece3576fe06ab38cfc9dc"
+          "size": 84513,
+          "sha256": "daea1e631f3a0c29f8f250f5104a2c71659f29eaedea495e92fb06ab5874d05d"
+        },
+        "报告数据.json": {
+          "size": 210331,
+          "sha256": "792200d92207c344339ac266ff4177e8e70cbb7645d6aacd5fb28fa6868abdf7"
         },
         "流年相位.csv": {
-          "size": 51316,
-          "sha256": "cc2781b658e2567403e6cde401dcbf74c95eb41a960c050f872d8fd45ba5ac97"
+          "size": 51313,
+          "sha256": "318fc12287daa468ce67a17da2fa24ffb75eea88d8698ea1f0a169713e2d40de"
         },
         "流年相位.json": {
           "size": 194369,
           "sha256": "42b2e33e070c09e613bedbaf9ca5e2d897883e778679a7fbe492c2d597378b81"
         },
         "流年相位_日月水金细相位.csv": {
-          "size": 39793,
-          "sha256": "5eebea69a611645454e41c4493e7f09fbf8d3168421641c1ee81db6ff0998f8a"
+          "size": 39790,
+          "sha256": "aa2e57f537e4b5aee58b121675d70b8c2106412425aab1b87ccf3b768927a928"
         },
         "附论-精度与不确定性.md": {
-          "size": 3452,
-          "sha256": "49f9500b9694eb7c6e9cd9699862e7132348ffb859b791e3e24505eabdb753a5"
+          "size": 4230,
+          "sha256": "8d4eae5db767f64b710bdf3d65590cd335fdf77f844b68720eaf72305c7ada41"
         }
       },
       "events": 1015,
@@ -448,72 +468,76 @@
       ],
       "files": {
         "00-目录.md": {
-          "size": 4489,
-          "sha256": "b4a4890357036e3ec0356d569a57b045c352e04f87138408997d416a525e4c4a"
+          "size": 4720,
+          "sha256": "c871722033df13e64a8859203cf15761646f35aa4f3e6d1fdefdec28b83cf7dd"
         },
         "01-本命盘.md": {
-          "size": 4519,
-          "sha256": "53641c4008a862b6920d5e00a50be548eaf556e70088f0983d343203bfba4710"
+          "size": 4613,
+          "sha256": "7e5715194801aaa2150f244fc4ae7ac86dfe84152d1376bbbb95cc5376491d45"
         },
         "02-流年天象.md": {
-          "size": 45956,
-          "sha256": "48155a9b5cc640ab99ab5383de1bb2c3ee4b2b85d5226a04c9c4f0e1d748e8d4"
+          "size": 49013,
+          "sha256": "10a90ea31f3847ff0527461003edfdc4edad4bf015866bdd08075ddd4338d35e"
         },
         "03-次限.md": {
-          "size": 9353,
-          "sha256": "e00e235c530c4323d493f06831a25d0929f3407bba078d1f79b31748f36bde1e"
+          "size": 10355,
+          "sha256": "d5ff48b49c8e9d6b88dbb0523442bcbc32ffd2a485bb3ee000887f48681f11c5"
         },
         "04-宫主星与接纳互容.md": {
           "size": 5006,
           "sha256": "a9b767f0cf21f2621d023f6175c62e6c3ee27c14e7e8e4bae3ec6332c06f09d4"
         },
         "05-应期节点.md": {
-          "size": 4238,
-          "sha256": "aaa019e622565f61e924a7c5e8363d1e850947793c1c4637dd4dfdd8332a8c65"
+          "size": 4394,
+          "sha256": "d047c7522d15e774049035d939ff65fb8de3ef08cdcd74ea502a63a60a9bfb59"
         },
         "06-断语与解读.md": {
-          "size": 36630,
-          "sha256": "8405edceeb6c7e3069193fd95b2183b7df446f0abeb2ac9069bca11e0473abbe"
+          "size": 37663,
+          "sha256": "f19a6484f2f2cffbda8d4988b7694b2b5f7ed43852180e1e6d66e3b75f5e1ea5"
         },
         "07-独立校验.md": {
-          "size": 1710,
-          "sha256": "6a6e54ed8d4e7110cd1b76bac526a414a071fc1e1bb8059c6d4adc9f70f4fdbc"
+          "size": 2390,
+          "sha256": "12fc06832075413f35a59775d0fb0df2139eac69433846ac0897b070bba50527"
         },
         "_provenance.json": {
           "size": 1414,
-          "sha256": "44f087489f0eae38c300d8bd578ed8ca6ccacc50c7bcd0d74896119e63237bd0"
+          "sha256": "537fa5e23cc37cc7ef0fe7bd153032f3c658ef68895afece280872ae63eedf73"
         },
         "chart-data.json": {
-          "size": 48262,
-          "sha256": "a67086777212d985d2bd4f9967d44649163b9b6b5814b45fab6f4a3a02ff72db"
+          "size": 79264,
+          "sha256": "e4716ade1a4978aeb10ce83a289a7c812f68f09a3ae1a875afc0b74ef36360ce"
         },
         "report.html": {
-          "size": 125892,
-          "sha256": "233a0ae0df0222b588889ecf8da553317b32de29e343d3dc55299e1c00bf77f4"
+          "size": 147669,
+          "sha256": "7e95035d30787878b3fdab58a26d38de5e305f2d141fc783af8f6699d5ff7aab"
         },
         "完整报告.txt": {
-          "size": 80645,
-          "sha256": "d4d1843d150a41409a9aff75ca428a33ce43c050f44147a7f60d41777d70bec6"
+          "size": 85125,
+          "sha256": "ed99ddd52d09d9d39f469e0b4e4e3a88f55ca00fbd4c6f10b41f9d75d3607bfb"
         },
         "张_本命盘.svg": {
           "size": 162021,
           "sha256": "be44172c14e331581f0b439fcb11d3645b4e307f2730b97d5e0ff3c7593919a9"
         },
+        "报告数据.json": {
+          "size": 201661,
+          "sha256": "de8acc77fef147faf155344b8d6ab84df2d075004bad63c724cfab6b5914124c"
+        },
         "流年相位.csv": {
-          "size": 51971,
-          "sha256": "0d2d2762d5421d8a895a6c82e4f179d0cb799932318bca56b4e83e621429f835"
+          "size": 51968,
+          "sha256": "264dd256ec8bd8312ded97f788d66311e1c1e47a4f0ff5ac875fead98eb69101"
         },
         "流年相位.json": {
           "size": 196716,
           "sha256": "b785b5033ee1c7882350665e03e2dd19f04c3c9d065a58f40fcaa5f6a17420a9"
         },
         "流年相位_日月水金细相位.csv": {
-          "size": 39416,
-          "sha256": "a697ac493e7bd7572987700e8b82a4d7c2a7be64ac269554bd0bc21a89930e68"
+          "size": 39413,
+          "sha256": "e1afc5168e6f600a1a9fbd3ee13aa730dff580de3a17bfaa6d54628d23adbbe6"
         },
         "附论-精度与不确定性.md": {
-          "size": 3448,
-          "sha256": "b290c5385daf6a8158195da5b147505b30d255bcfd56841782616657852fbe1f"
+          "size": 4226,
+          "sha256": "b25b77d3b8a492632954e41d3d7735740ad878de2d74a2eccc117a1f99580226"
         }
       },
       "events": 1027,

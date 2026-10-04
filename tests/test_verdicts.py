@@ -143,3 +143,52 @@ def test_forecast_report_contains_verdicts_with_windows(tmp_path):
     report = (out / "完整报告.txt").read_text(encoding="utf-8")
     assert "【断语 · 剖析】" in report
     assert "时间线：" in report and "事件候选：" in report
+
+
+# ── v1.6.0（D11 / F-15、F-16）：行业定性与年龄分层 ──────────────────────
+
+def test_industry_is_not_determined_when_mars_equals_venus(ben, monkeypatch):
+    """火/金强度相等时**不作行业定性**（`references/09 §4.2` 的决断条件不成立）。
+
+    v1.5.0 会硬造一个「火金相当所主的行当」并配上三组行业词，在求财/事业/学业三条线里
+    逐字重复三次——这是「不许给无依据断语」的反面。
+    """
+    from lib import narrative
+
+    subj = ben.subject          # 断语层吃的是引擎的原始 subject（不是 NatalChart 包装）
+    topic = next(t for t in verdicts.TOPICS if t.key == "career")
+    states = narrative._states(subj, topic)
+    assert states, "测试盘应有主象征星"
+
+    real_strength = narrative.vd._strength
+
+    def fake_strength(st):
+        # 让火星与金星强度**相等**（`_para_industry` 只读 mars/venus 两颗）
+        if st.get("cn") in ("火星", "金星"):
+            return (2, ["测试桩"])
+        return real_strength(st)
+
+    monkeypatch.setattr(narrative.vd, "_strength", fake_strength)
+    lines = narrative._para_industry(subj, topic, states)
+    text = "\n".join(lines)
+    assert "不作行业定性" in text, text
+    assert "火金相当" in text
+    # 不许再出现「火金相当所主的行当」这种自造定性
+    assert "火金相当所主的行当" not in text
+
+
+def test_events_are_stratified_by_age():
+    """事件候选按年龄段分层：70 岁不该读到「开始独立/跳槽转岗」（F-16）。"""
+    from lib import narrative
+
+    assert narrative._age_band(28) == "young"
+    assert narrative._age_band(45) == "mid"
+    assert narrative._age_band(70) == "senior"
+
+    senior = narrative._events_for("career", 70)
+    assert not any(("跳槽" in x) or ("自立门户" in x) for x in senior), senior
+    assert any("跳槽" in x for x in narrative._events_for("career", 28))
+    assert not any("开始独立" in x for x in narrative._events_for("self", 70))
+    assert any("开始独立" in x for x in narrative._events_for("self", 28))
+    assert senior != narrative._events_for("career", 45) != \
+        narrative._events_for("career", 28)

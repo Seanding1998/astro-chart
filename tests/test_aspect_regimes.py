@@ -110,11 +110,40 @@ def test_synastry_orb_regime_and_minor_labels():
     assert "背景／缀合信息" in SKILL_MD
 
 
-def test_sensitivity_reads_shared_orb_constants():
-    """容许度只有一个权威（lib/contexts.py），别处不许再抄 8.0/6.0 字面量。"""
+def test_sensitivity_no_longer_has_its_own_aspect_implementation():
+    """v1.6.0（C14 / 审计 P0-1）：敏感性扫描**不许再自算一份相位表**。
+
+    v1.5.0 这里用 `MAJOR_ASPECTS` + `contexts.ORB_LUM/ORB_OTHER`（8°/6°）自算，
+    与引擎本命表（主相位 6°、六合 5°、日月 +1.5°）三盘全部对不上——多出来的条目
+    被写进同一份 `01-本命盘.md`，与同文件的本命相位表直接矛盾。
+    本测试守的是**架构约束**：删掉重复实现，比再写一条「口径一致」的规则管用。
+    """
     src = (SKILL_ROOT / "scripts" / "lib" / "sensitivity.py").read_text(encoding="utf-8")
-    assert "from lib.contexts import ORB_LUM, ORB_OTHER" in src
-    assert "8.0 if" not in src
+    assert "from lib.contexts import ORB_LUM, ORB_OTHER" not in src, \
+        "敏感性扫描不该再持有自己的容许度常量（相位表已改为消费引擎结果）"
+    assert "def _planet_aspects(" not in src, "自算相位表的实现必须删除"
+    assert "_engine_planet_aspects" in src
+    assert "dignity" in src, "必须改为消费引擎本命相位表（dignity._engine_aspects）"
+
+
+def test_sensitivity_aspects_equal_engine_natal_aspects():
+    """**两表集合相等**：敏感性的「时间无关相位」== 引擎本命相位表（C14 的硬断言）。"""
+    from lib import dignity, sensitivity
+    from lib.engine import NatalChart
+
+    chart = NatalChart.from_birth(name="本人", date="1990-01-20", time="12:07",
+                                  lat=34.7466, lng=113.6254, tz="Asia/Shanghai",
+                                  city="彭泽", nation="CN", house_system="P")
+    engine_pairs = {frozenset(p) for p in dignity._engine_aspects(chart.subject)}
+    # 只比「行星×行星」（四轴相位随出生时间移动，敏感性扫描显式排掉它们）
+    planet_pairs = {p for p in engine_pairs
+                    if not any(x in sensitivity._ANGLE_NAMES for x in p)}
+    engine_cn = {frozenset(report.POINT_CN.get(x, x) for x in p) for p in planet_pairs}
+    sens = sensitivity._engine_planet_aspects(chart.subject)
+    got = {frozenset({report.POINT_CN.get(a, a), report.POINT_CN.get(b, b)})
+           for _orb, a, _asp, b in sens}
+    assert len(sens) == len(planet_pairs), "两表条数必须相等"
+    assert got == engine_cn, f"两表集合不同：多 {got - engine_cn}；少 {engine_cn - got}"
 
 
 def test_skill_md_keeps_the_orb_regime_table():

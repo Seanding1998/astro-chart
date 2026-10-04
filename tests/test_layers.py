@@ -44,15 +44,16 @@ def test_agent_step_says_excerpts_are_required():
 def test_md_to_html_keeps_fixed_width_tables_in_pre():
     md = "  A       B\n  ----    ----\n  1       2\n\n普通段落\n"
     h = layers.md_to_html(md)
-    assert "<pre>" in h and "</pre>" in h
+    assert "<pre" in h and "</pre>" in h
+    assert 'class="md-fixed"' in h      # v1.6.0：定宽块有固定 class（观感判据要数选择器）
     assert "A       B" in h            # 列间空格必须原样保留
-    assert "<p>普通段落</p>" in h
+    assert "<p" in h and ">普通段落</p>" in h
 
 
 def test_md_to_html_renders_markdown_table_and_fence():
     md = "| 甲 | 乙 |\n|---|---|\n| 1 | 2 |\n\n```text\n【本节·输出】\n- 本步：x\n```\n"
     h = layers.md_to_html(md)
-    assert "<table>" in h and "<th>甲</th>" in h and "<td>1</td>" in h
+    assert "<table" in h and "<th>甲</th>" in h and "<td>1</td>" in h
     assert "【本节·输出】" in h        # 围栏内容进 <pre>，且原样出现
 
 
@@ -169,8 +170,13 @@ def test_chart_html_has_toc_and_content(chart_dir):
     h = (chart_dir / "report.html").read_text(encoding="utf-8")
     assert h.startswith("<!DOCTYPE html>")
     assert h.count('href="#') >= len(layers.LAYERED_STEPS_CHART)
-    assert "<pre>" in h
+    assert "<pre" in h
     assert "http://" not in h and "https://" not in h   # 自包含、无外部依赖
+    # v1.6.0（A6/G5）：报告由 schema 渲染器生成，带自建 class 体系
+    from lib.report_render import MIN_CSS_BYTES, MIN_SELECTORS, selector_stats
+    st = selector_stats(h)
+    assert st["selectors"] >= MIN_SELECTORS, st
+    assert st["css_bytes"] >= MIN_CSS_BYTES, st
 
 
 def test_time_sensitive_scan_is_persisted(tmp_path):
