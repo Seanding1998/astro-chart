@@ -1,0 +1,107 @@
+{
+  "schema": "astro-chart/calibration/1",
+  "skill_version": "1.5.0",
+  "generated_at": "2026-10-04T16:08:09",
+  "n": 10,
+  "seed": 20261004,
+  "seconds": 270.8,
+  "years": {
+    "start": 2027,
+    "end": 2027
+  },
+  "outdir": "C:\\Users\\Cyrux\\.agents\\skills\\astro-chart\\_calibration\\sweep-20261004",
+  "charts": [
+    {
+      "name": "校准01",
+      "date": "1919-06-09",
+      "time": "09:25",
+      "city": "东坪",
+      "house_system": "R",
+      "chart_exit": 0,
+      "forecast_exit": 0
+    },
+    {
+      "name": "校准02",
+      "date": "1968-06-11",
+      "time": "23:45",
+      "city": "云集",
+      "house_system": "V",
+      "chart_exit": 0,
+      "forecast_exit": 0
+    },
+    {
+      "name": "校准03",
+      "date": "2070-10-28",
+      "time": "04:25",
+      "city": "上饒",
+      "house_system": "M",
+      "chart_exit": 0,
+      "forecast_exit": 1
+    },
+    {
+      "name": "校准04",
+      "date": "1974-09-15",
+      "time": "06:06",
+      "city": "临泽城关镇",
+      "house_system": "A",
+      "chart_exit": 0,
+      "forecast_exit": 0
+    },
+    {
+      "name": "校准05",
+      "date": "1995-11-17",
+      "time": "12:16",
+      "city": "东城",
+      "house_system": "A",
+      "chart_exit": 0,
+      "forecast_exit": 0
+    },
+    {
+      "name": "校准06",
+      "date": "2130-02-27",
+      "time": "07:53",
+      "city": "东乡族自治县",
+      "house_system": "K",
+      "chart_exit": 1,
+      "forecast_exit": 1
+    },
+    {
+      "name": "校准07",
+      "date": "2051-01-06",
+      "time": "13:14",
+      "city": "东丰",
+      "house_system": "C",
+      "chart_exit": 1,
+      "forecast_exit": 1
+    },
+    {
+      "name": "校准08",
+      "date": "1982-02-28",
+      "time": "08:54",
+      "city": "三投斯將軍市",
+      "house_system": "H",
+      "chart_exit": 0,
+      "forecast_exit": 0
+    },
+    {
+      "name": "校准09",
+      "date": "2032-05-21",
+      "time": "08:52",
+      "city": "丹東",
+      "house_system": "R",
+      "chart_exit": 0,
+      "forecast_exit": 1
+    },
+    {
+      "name": "校准10",
+      "date": "2017-08-09",
+      "time": "21:57",
+      "city": "仁德",
+      "house_system": "P",
+      "chart_exit": 0,
+      "forecast_exit": 0
+    }
+  ],
+  "findings": [],
+  "by_severity": {}
+}

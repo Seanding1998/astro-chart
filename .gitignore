@@ -21,3 +21,8 @@ astro-out/
 
 # 冻结的旧产物（tests/frozen/）必须入库：它们证明「新增段落是纯追加」与凯龙阈值有鉴别力
 !tests/frozen/**
+!tests/baseline/**
+
+# 跑盘校准（v1.6.0）：`_calibration/report.json` 入库（它是易错点清单的来源）；
+# 但每批扫描的**产物目录**（10 张盘的完整分层交付）不入库——体积大且可重跑。
+_calibration/sweep-*/

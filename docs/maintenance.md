@@ -31,7 +31,7 @@ astro-chart/
     verify.py         五项数据自检（宫位/四柱/时区/两引擎偏差/降级）
     product_check.py  产物完整性闸门（交付前跑；不通过 exit 1）
     release_check.py  发布闸门：一致性 → 首检 → 快测 → 慢测 → 边界断言
-    check_release_consistency.py   文档数字 ↔ 代码常量（107 项）
+    check_release_consistency.py   文档数字 ↔ 代码常量（项数见该脚本自己的运行输出，不写死）
     lib/              库层（不放 CLI 参数解析）
       product_cache.py 产物缓存：同一输入+同一份代码只算一次（键含源码指纹）（v1.5.0）
       layers.py       分层交付：分步 md 模板 + 00-目录 + chart-data.json + report.html（v1.3.0）
@@ -41,9 +41,9 @@ astro-chart/
       cities.py       城市 → 经纬度/时区 查表 + 反问文案 + 时差提示（v1.4.0）
       city_data.tsv   城市表数据（**生成物，别手改**；来源 GeoNames，CC BY 4.0）
       render_classical.py  古典技法段的报告渲染（v1.2.0）
-  references/         解读用领域知识 01–06（第 5 层路由表按节加载）
+  references/         解读用领域知识（第 5 层路由表按节加载；篇数以实际文件数为准）
   docs/               本文件 + api-notes.md（引擎 API 的坑）+ troubleshooting.md（安装/运行报错）
-  tests/              212 条（184 快 / 28 慢）；baseline/ 是逐字节基线，frozen/ 是旧版快照
+  tests/              条数以 `pytest --collect-only` 为准（不写死）；baseline/ 是逐字节基线，frozen/ 是旧版快照
 ```
 
 ## 3. 改了 X 必须同步 Y（矩阵）
@@ -67,6 +67,11 @@ astro-chart/
 | **城市表数据（`lib/city_data.tsv`）** | 由 `scripts/build_city_data.py` 重新生成（**唯一合法改法**）；来源 GeoNames（CC BY 4.0），署名同步 `SKILL.md` 第 3 层与本文 | `tests/test_cities.py` |
 | `docs/` 里的文件改名 | `SKILL.md` 参考文档段、`scripts/setup.py` 的提示语、`check_release_consistency.py` 的读取路径 | `check_release_consistency.py` |
 | **有意的输出变化**（凯龙之外的） | 先在 `CHANGELOG` 写明「为什么可以变」，再重录 `tests/baseline/` | 人工复核 diff 后再提交 |
+| **报告 schema / 渲染器**（v1.6.0） | `lib/report_render.py`（`REPORT_SCHEMA` / 五域 / `MIN_*` 判据 / CSS 与 class 体系）↔ `scripts/generate_report.py` ↔ `references/html-report-guide.md` 的逐字段表 ↔ `SKILL.md` 第 7 层表格 ↔ `lib/product_check.py` 的报告判据 | `tests/test_baseline_hashes.py`（schema/观感/内容不变量）+ `generate_report.py --validate` |
+| **报告数据产物**（v1.6.0） | `报告数据.json` 必须登记进 `00-目录.md`（`lib/layers.outline_md`）；`LAYERED_COMMON` **保持四件不变**（它是被一致性检查逐字看守的声明），闸门里的必需文件清单另行扩充 | `test_layers.py` + `test_product_check.py` + `check_release_consistency.py` |
+| **第 6 层审查制式**（v1.6.0） | `SKILL.md` 第 6 层（单轮 + 六类重点核查项）↔ `references/独立审查协议.md` ↔ `lib/report_render.review_section()`（`## 独立审查结论` 槽位）↔ `references/易错点清单.md`（六类一一对应） | `check_release_consistency.py` + 闸门（小节存在 + verdict 非空） |
+| **按改动范围跑测试**（v1.6.0） | `scripts/release_check.py` 的 `SLOW_TRIGGERS` / `FAST_TRIGGERS` / `TARGETED_TRIGGERS` / `DOC_PREFIXES` ↔ 本节矩阵 ↔ `.github/workflows/astro-chart.yml` 的 `on.push.paths` | `tests/test_governance_scripts.py::test_release_check_changed_mapping` |
+| **跑盘校准**（v1.6.0） | `scripts/calibrate_sweep.py` 的不变量清单 ↔ 第 6 层六类重点核查项 ↔ `references/易错点清单.md` | 跑 `--n 3 --seed 7`（≤1 分钟）确认它真的抽盘 |
 
 ## 4. 输出中立性：这条底线怎么守
 
@@ -111,7 +116,7 @@ $PY scripts\release_check.py
 
 ```powershell
 # 0) 保险：先确认备份 venv 可用（回滚用）
-Test-Path "C:\Users\Cyrux\.agents\skills\astro-chart-venv-backup-20261003-011330\Scripts\python.exe"
+Test-Path "<你的备份 venv>\Scripts\python.exe"   # 先确认备份 venv 可用，别把绝对路径写死进文档
 
 # 1) 删掉现有 venv（可恢复）
 Remove-Item "C:\Users\Cyrux\.agents\skills\astro-chart\venv" -Recurse -Force
@@ -143,7 +148,7 @@ venv\Scripts\python.exe scripts\preflight.py
 
 - [ ] `metadata.version` 已更新，且 `CHANGELOG.md` 顶部条目同名
 - [ ] `README.md`「当前版本」已同步
-- [ ] `check_release_consistency.py` 通过（当前 39 项）
+- [ ] `check_release_consistency.py` 通过（项数看它的输出，**只增不减**）
 - [ ] `release_check.py` 全量通过（含慢测）
 - [ ] 若有**有意**的输出变化：CHANGELOG 里写了原因，并重录了 `tests/baseline/`
 - [ ] 改了依赖/星历：冷装跑过一遍（§6）
