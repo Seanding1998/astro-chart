@@ -233,6 +233,12 @@ def main() -> None:
         print(f"地点：{note}")
 
     eph_mod.quiet(args.verbose)
+    # v1.7.0（审计 P1-5 结案）：历史 LMT 统一到 tzdata 口径（`lib/civil_time.py`）。
+    # 装不上就**吼出来**，不许静默退回 kerykeion 的「经度/15」——那会让 verify 的「时区」项 FAIL。
+    from lib import civil_time
+    _ct = civil_time.install()
+    if args.verbose or not _ct["installed"]:
+        print(civil_time.render_status())
     # 首检闸门：未过则 exit 2（除非 --allow-degraded）
     import preflight
     gate_degraded = preflight.gate(args.allow_degraded)

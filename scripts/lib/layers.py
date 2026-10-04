@@ -106,15 +106,11 @@ def ref_guide(kind: str, key: str) -> list[tuple[str, str]]:
 
 #: 未验证边界（与 README / SKILL.md 一致；改动要同步）
 UNVERIFIED = (
-    "macOS / Linux 未在非 Windows 实机运行过（`pyswisseph` / `sxtwl` 需编译）",
     "南半球与高纬度（>66°，Placidus 在极圈内会退化）未排过盘",
     "Sidereal 黄道与 Placidus 以外的宫位制（W/A）只测了很少",
     "夏令时地区的整套流年实盘只验证了偏移换算",
     "1850 年前 / 2150 年后未测（预期报错而非降级）",
     "**中国时区历史**（1949 年前地方时、1986–1991 夏令时、新疆/西藏作息）未核实",
-    # v1.6.0（P1-5）：这是运行时**真的会看到**的一条已知系统偏差，写进口径表比藏着好
-    "**1900 年前后的时区偏移**：kerykeion 用「经度/15 的地方平时」替代 tzdata 的历史 LMT 记录"
-    "（实测相差约 10 秒 → 四轴约 2′）；自检的「时区」项会如实判 FAIL 并在 `07` 里点名这条原因",
 )
 
 #: 本版未接入 / 引擎无实现（用词纪律：引擎有而未接线只能写「本版未接入」）
@@ -305,6 +301,7 @@ def appendix_md(*, params: dict, kind: str, version: str,
     """
     birth = params.get("birth", {})
     config = params.get("config", {})
+    from lib import civil_time                            # v1.7.0：LMT 口径行（单一权威）
     if degraded:
         points = degraded.get("affected_points") or degraded.get("chiron") or "见报告抬头"
         chiron_row = (f"| 凯龙数据源 | ⚠ **本次降级**：未过环境首检，凯龙走 Keplerian 近似"
@@ -349,6 +346,9 @@ def appendix_md(*, params: dict, kind: str, version: str,
          f"| 时区 | {birth.get('timezone', '—')}"
          + (f"（来源：{TZ_SOURCE_CN.get(tz_source, tz_source)}）" if tz_source else "")
          + " |",
+         # v1.7.0（审计 P1-5 结案）：换成什么口径必须声明——v1.6.0 之前这条是「已知偏差」，
+         # 现在算法已改（`lib/civil_time.py`），所以它从「未验证边界」升格为「口径表」一行。
+         f"| {civil_time.POLICY_ROW} |",
          *(f"| 地方时差 | {n} |" for n in (loc_notes or [])),
          f"| 主星限 / 月限 | **整宫推进**；月限生日为起点、年 ÷ 12 等分（劫夺盘会披露与引擎宫头口径的差异） |",
          f"| 三分性 / 界 | **Dorothean 三分性**（日/夜/参与）＋**埃及界**（引擎只有这套；托勒密界属流派差异，未采用） |",

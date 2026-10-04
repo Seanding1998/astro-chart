@@ -57,6 +57,15 @@ APPENDIX_FILE = "附论-精度与不确定性.md"
 STEP06_FILE = "06-断语与解读.md"
 REVIEW_HEADING = "## 独立审查结论"
 
+#: v1.7.0：报告首页要放星盘图。按这个顺序挑产物目录里的 SVG（合盘优先双轮盘）
+CHART_SVG_PRIORITY = ("*双轮盘*.svg", "*本命盘*.svg", "*_natal.svg", "*.svg")
+#: SVG 里**不允许**出现的构造（引擎自己画的图也照查不误——报告是自包含 HTML）
+_SVG_FORBIDDEN = (
+    (re.compile(r"<\s*script\b[^>]*>", re.I), "script"),
+    (re.compile(r"<\s*foreignObject\b", re.I), "foreignObject"),
+    (re.compile(r"\son[a-z]+\s*=", re.I), "on* 事件属性"),
+)
+
 #: 观感判据（G5 机器侧）：`report.html` 里**不同**的 class/id 名 ≥ 40；内嵌 CSS ≥ 6 KB
 MIN_SELECTORS = 40
 MIN_CSS_BYTES = 6000
@@ -377,6 +386,24 @@ code,.md-code{background:var(--code);border-radius:4px;padding:1px 5px;
 .step-meta{color:var(--muted);font-size:12.5px;margin:0 0 8px}
 .empty-note{color:var(--muted);font-style:italic}
 
+/* v1.7.0：星盘图（报告首页，图在 `盘面（本命）` 之前） */
+.layer-chart{border-left-color:#8a6d3b}
+.chart-figure{margin:0;display:grid;grid-template-columns:minmax(320px,1.15fr) minmax(230px,0.85fr);
+  gap:16px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}
+.chart-svg-frame{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px;overflow:auto}
+.chart-svg-frame svg{display:block;width:100%;height:auto;max-width:640px;margin:0 auto}
+.chart-facts{list-style:none;margin:0;padding:0;font-size:13px}
+.chart-facts li{margin:0 0 6px;line-height:1.55}
+.chart-facts .cf-k{display:inline-block;min-width:56px;color:var(--muted)}
+.chart-caption{grid-column:1 / -1;color:var(--muted);font-size:12.5px;line-height:1.6;
+  border-top:1px dashed var(--line);padding-top:8px}
+.chart-chip{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--code);
+  border:1px solid var(--line);margin-right:6px;font-size:12px}
+.chart-note{color:var(--muted);font-size:12.5px;margin:8px 0 0}
+.chart-missing{background:#fff8e1;border:1px solid #e0c97f;border-radius:8px;padding:10px 12px;
+  color:#6b5a17;font-size:13px}
+@media (max-width:900px){.chart-figure{grid-template-columns:1fr}}
+
 @media print{
   .report-header{position:static}
   .report-section{break-inside:avoid}
@@ -467,7 +494,60 @@ def _parse_review(text: str) -> dict | None:
     return out
 
 
-def _natal_block(data: dict) -> dict:
+def _find_chart_svg(d: Path) -> Path | None:
+    """按 `CHART_SVG_PRIORITY` 挑一个星盘 SVG；没有就 None。"""
+    for pat in CHART_SVG_PRIORITY:
+        hits = sorted(p for p in d.glob(pat) if p.is_file())
+        if hits:
+            return hits[0]
+    return None
+
+
+def _sanitize_svg(text: str) -> tuple[str, list[str]]:
+    """清掉声明/注释 + 逐项查危险构造。返回 (SVG 文本, 问题列表)。
+
+    SVG 是**引擎自己**用 `ChartDrawer` 画的，但仍然不信任：报告要当自包含 HTML 交付，
+    里面塞进 `<script>`/事件属性就是把报告变成可执行文件。
+    """
+    problems: list[str] = []
+    t = text.lstrip("\ufeff")
+    t = re.sub(r"^\s*<\?xml[^>]*\?>\s*", "", t)
+    t = re.sub(r"<!--.*?-->", "", t, flags=re.S)
+    for rx, name in _SVG_FORBIDDEN:
+        if rx.search(t):
+            problems.append(f"星盘图里出现不允许的构造：{name}")
+            t = rx.sub(" ", t)
+    if not re.search(r"<\s*svg\b", t):
+        problems.append("星盘图不是 <svg>（首 80 字符：" + t[:80].replace("\n", " ") + "）")
+    return t, problems
+
+
+def load_chart_svg(outdir: str | Path, *, fallback_rd: dict | None = None) -> dict:
+    """读产物目录里的星盘 SVG（v1.7.0：报告首页要用）。
+
+    目录里没有 SVG 文件时，**沿用** `报告数据.json#/natal/chart` 里已内嵌的那份——
+    `--republish-layers` 的语义是「只重渲染、不重算」，不能因为文件被挪走就把图丢了。
+    """
+    d = Path(outdir)
+    p = _find_chart_svg(d)
+    if p is None:
+        old = ((fallback_rd or {}).get("natal") or {}).get("chart") or {}
+        if old.get("svg"):
+            return {"file": old.get("file"), "bytes": len(str(old["svg"]).encode("utf-8")),
+                    "svg": old["svg"], "problems": [],
+                    "note": "目录里已找不到 SVG 文件，沿用 `报告数据.json` 里已内嵌的那份（没有重算）"}
+        return {"file": None, "bytes": 0, "svg": "", "problems": [], "note": ""}
+    try:
+        raw = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return {"file": p.name, "bytes": 0, "svg": "", "problems": [f"读不出星盘图：{exc}"],
+                "note": ""}
+    svg, problems = _sanitize_svg(raw)
+    return {"file": p.name, "bytes": len(svg.encode("utf-8")), "svg": svg,
+            "problems": problems, "note": ""}
+
+
+def _natal_block(data: dict, *, chart: dict | None = None) -> dict:
     params = (data.get("params") or {})
     aspects = data.get("aspects") or []
     planets = []
@@ -525,6 +605,8 @@ def _natal_block(data: dict) -> dict:
         "houses": houses,
         "aspects": norm_aspects,
         "classical": data.get("classical") or {},
+        # v1.7.0：报告首页的星盘图（内嵌 SVG；没有图时是空对象，不是缺字段）
+        "chart": chart or {"file": None, "bytes": 0, "svg": "", "problems": [], "note": ""},
     }
 
 
@@ -599,13 +681,16 @@ def build_from_dir(outdir: str | Path, *, title: str = "", subtitle: str = "") -
     review = _parse_review(_read(v07)) if v07.is_file() else None
     params = data.get("params") or {}
     # 重发布时沿用已落盘的报告标题，避免"重渲染把标题改了"
-    old_meta: dict = {}
+    old_rd: dict = {}
     old_rp = d / REPORT_FILE
     if old_rp.is_file():
         try:
-            old_meta = (json.loads(_read(old_rp)) or {}).get("meta") or {}
+            old_rd = json.loads(_read(old_rp)) or {}
         except ValueError:
-            old_meta = {}
+            old_rd = {}
+    old_meta = old_rd.get("meta") or {}
+    # v1.7.0：星盘图（目录里的 SVG → 内嵌进报告；文件被挪走时沿用旧 JSON 里那份）
+    chart = load_chart_svg(d, fallback_rd=old_rd)
     return {
         "schema": REPORT_SCHEMA,
         "skill_version": data.get("skill_version", ""),
@@ -621,7 +706,7 @@ def build_from_dir(outdir: str | Path, *, title: str = "", subtitle: str = "") -
             "review": review,
             "declared": _parse_appendix_declared(appendix_text),
         },
-        "natal": _natal_block(data),
+        "natal": _natal_block(data, chart=chart),
         "transit": _transit_block(data),
         "steps": steps,
         "md_full": md_full,
@@ -757,6 +842,32 @@ def _validate_review(rd: dict) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def _validate_chart(rd: dict) -> tuple[list[str], list[str]]:
+    """v1.7.0：报告首页星盘图。
+
+    判据分级：**有图但图坏了** = errors（阻断）；**只是没有图** = warning
+    （文字报告仍是完整可交付的——与 `product_check` 对 SVG 缺失只 warn 的口径一致）。
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    chart = (rd.get("natal") or {}).get("chart")
+    if chart is None:
+        errors.append("`natal` 缺 `chart` 字段（v1.7.0 起必须有；没图时也要是空对象）")
+        return errors, warnings
+    if not isinstance(chart, dict):
+        errors.append(f"`natal.chart` 类型应为 object，实际 {type(chart).__name__}")
+        return errors, warnings
+    svg = str(chart.get("svg") or "")
+    if svg and not re.search(r"<\s*svg\b", svg):
+        errors.append("`natal.chart.svg` 不是 SVG")
+    errors += [f"星盘图：{p}" for p in (chart.get("problems") or [])]
+    if not svg:
+        warnings.append("本产物没有星盘图（图画失败或未生成）——文字报告不受影响")
+    if chart.get("note"):
+        warnings.append(f"星盘图：{chart['note']}")
+    return errors, warnings
+
+
 def selector_stats(html: str) -> dict:
     """统计 `report.html` 的 class/id 选择器与内嵌 CSS 体量（G5 机器判据）。"""
     classes: set[str] = set()
@@ -784,11 +895,24 @@ def validate(rd: dict, *, html: str | None = None, strict_look: bool = True) -> 
         e3, w3 = _validate_review(rd)
         errors += e3
         warnings += w3
+        e4, w4 = _validate_chart(rd)
+        errors += e4
+        warnings += w4
     else:
         warnings = []
     stats: dict = {}
     if html is not None:
         stats = selector_stats(html)
+        # v1.7.0：JSON 里有图，HTML 就必须真渲染出来（防「报告数据.json 更新了、
+        # report.html 还是旧的」这种陈旧副本；F-20 的同类问题在图上的一版）
+        has_svg = "<svg" in html
+        want_svg = bool(((rd.get("natal") or {}).get("chart") or {}).get("svg"))
+        if want_svg and not has_svg:
+            errors.append("`报告数据.json#/natal/chart` 里有星盘图，但 `report.html` 里没有 `<svg`"
+                          "——HTML 是陈旧副本，跑一次 `generate_report.py --republish-layers`")
+        if has_svg and not want_svg:
+            errors.append("`report.html` 里有 `<svg`，但 `报告数据.json` 里没有星盘图数据"
+                          "——两边不同源，重渲染一次")
         if strict_look:
             if stats["selectors"] < MIN_SELECTORS:
                 errors.append(f"report.html 的 class/id 选择器只有 {stats['selectors']} 个"
@@ -860,6 +984,52 @@ def _natal_panel(natal: dict) -> str:
 </div>"""
 
 
+def _chart_section(natal: dict, chart: dict) -> str:
+    """报告首页的「星盘图」版块（v1.7.0）：内嵌 SVG + 关键出生参数 + 口径 caption。
+
+    图**内嵌**而不外链：`report.html` 一直是自包含单文件（复制出去也能看），
+    外链 `<img src="xxx.svg">` 会让单文件交付丢图。
+    """
+    birth = natal.get("birth") or {}
+    config = natal.get("config") or {}
+    angles = natal.get("angles") or {}
+    svg = str(chart.get("svg") or "")
+    facts = [
+        ("出生", f"{birth.get('local_datetime') or '—'}（UTC {birth.get('utc_datetime') or '—'}）"),
+        ("地点", f"{birth.get('city') or '—'}　{birth.get('latitude')} / {birth.get('longitude')}"),
+        ("时区", str(birth.get("timezone") or "—")),
+        ("宫位制", str(config.get("house_system") or "—")
+         + (f"（{config.get('house_system_id')}）" if config.get("house_system_id") else "")),
+        ("黄道", str(config.get("zodiac_type") or "—")),
+        ("盘性", "日盘" if natal.get("diurnal") else "夜盘"),
+        ("四轴", "；".join(f"{k} {v}°" for k, v in angles.items()) or "—"),
+    ]
+    facts_html = "".join(
+        f'<li><span class="cf-k">{_esc(k)}</span>{_esc(str(v))}</li>' for k, v in facts)
+
+    if not svg:
+        return ('<section class="report-section layer-chart" id="sec-chart">'
+                '<h2 class="section-title">星盘图</h2>'
+                '<div class="chart-missing">本产物<strong>没有</strong>星盘图：图画失败或本次未请求'
+                '（`synastry.py` 要显式加 `--chart`）。文字报告与表格不受影响。</div>'
+                '</section>')
+
+    caption = (f'<figcaption class="chart-caption"><span class="chart-chip">星盘图</span>'
+               f'图片由引擎 `ChartDrawer` 生成（`{_esc(str(chart.get("file") or ""))}`，'
+               f'{int(chart.get("bytes") or 0)} 字节，已内嵌进本 HTML）；'
+               f'图里的度数与下面「盘面（本命）」表格 <strong>同源</strong>，'
+               f'都来自 <code>{DATA_FILE}</code>，不是两次计算。</figcaption>')
+    return ('<section class="report-section layer-chart" id="sec-chart">'
+            '<h2 class="section-title">星盘图</h2>'
+            '<figure class="chart-figure" id="chart-figure">'
+            f'<div class="chart-svg-frame">{svg}</div>'
+            f'<ul class="chart-facts">{facts_html}</ul>'
+            f'{caption}</figure>'
+            '<p class="chart-note">看不清时用浏览器缩放；图上文字取的是引擎的中文标签。'
+            '这张图<strong>只画盘面事实</strong>，不含任何断语。</p>'
+            '</section>')
+
+
 def _transit_panel(tr: dict) -> str:
     rng = tr.get("range") or {}
     counts = tr.get("counts") or {}
@@ -929,7 +1099,8 @@ def render_html(rd: dict) -> str:
         else [k for k in order if k == "06"]
     other_keys = [k for k in order if k not in verdict_keys and k != "07"]
 
-    nav = ['<a class="toc-link" href="#sec-natal">盘面</a>']
+    nav = ['<a class="toc-link" href="#sec-chart">星盘图</a>',
+           '<a class="toc-link" href="#sec-natal">盘面</a>']
     if tr.get("range") or (tr.get("counts") or {}).get("event_count"):
         nav.append('<a class="toc-link" href="#sec-transit">流年与应期窗口</a>')
     if verdict_keys:
@@ -1011,6 +1182,7 @@ def render_html(rd: dict) -> str:
 </header>
 <main class="report-main" id="report-main">
   {degraded_strip}
+  {_chart_section(natal, natal.get("chart") or {})}
   <section class="report-section layer-facts" id="sec-natal">
     <h2 class="section-title">盘面（本命）</h2>
     <p class="section-note">事实层：星体位置、宫位与四轴、相位。由脚本从 <code>{DATA_FILE}</code> 渲染，非人工填写。</p>

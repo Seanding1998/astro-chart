@@ -1,4 +1,4 @@
-# html-report-guide · 报告 schema 与渲染契约（v1.6.0）
+# html-report-guide · 报告 schema 与渲染契约（v1.7.0）
 
 > **这份文件是给「填字段的人/agent」看的，不是给出 HTML 的人看的。**
 > 报告的观感与结构由 `scripts/generate_report.py` 唯一决定；**任何情况下都不要手写 HTML**
@@ -44,6 +44,11 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 
 顶层还有三个标量：`schema`（固定字符串）、`skill_version`、`kind`（`chart`/`forecast`/`synastry`）。
 
+> **v1.7.0**：`schema` 仍是 `astro-chart/report/1`——五域结构与必填字段没变，只是 `natal`
+> 多了**可选**字段 `chart`（报告首页的星盘图）。「缺 `chart`」= 没有图，不是非法报告；
+> 只有**有图却坏了**（不是 `<svg>`、含 `<script>`、HTML 里没渲染出来）才算 error。
+> 版本号只在**必填字段或域结构变化**时才升。
+
 ---
 
 ## 2. `meta` 逐字段
@@ -82,6 +87,9 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 | `houses` | array | 12 项：`index(1–12)/label(ASC/MC)/sign/sign_cn/cusp_absolute_degree` |
 | `aspects` | array | 每项：`p1/p2/aspect/aspect_cn/orb/aspect_degrees/movement` |
 | `classical` | object | 宫主星/尊贵/接纳互容（`chart-data.json#/classical` 原样） |
+| `chart` | object | **报告首页的星盘图**（v1.7.0）。`{file, bytes, svg, problems[], note}`：`file` = 产物目录里那份 SVG 的文件名（无图 = `null`）；`svg` = **内嵌的 SVG 原文**（读入时已剥掉 XML 声明/HTML 注释、并清掉 `script`/`foreignObject`/`on*` 事件属性）；`problems` 非空即 error；`note` 例如「SVG 文件已不在目录，沿用已内嵌的那份」 |
+| `chart.file` | string \| null | 目录里挑中的 SVG 文件名。挑选顺序：`*双轮盘*.svg` → `*本命盘*.svg` → `*_natal.svg` → 任意 `*.svg` |
+| `chart.svg` | string | **逐字内嵌**的 SVG（不是路径）。报告要能单文件交付，所以图不进 `<img src>` |
 
 ## 4. `transit` 逐字段
 
@@ -120,12 +128,16 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 | 7 | `07` 的 `## 独立审查结论` 存在且 `verdict` 非空 | 让「到底审了没有」可被机器查 |
 | 8 | 观感判据：class/id 选择器 ≥ 40、内嵌 CSS ≥ 6 KB | 报告要能一眼分出盘面/断语/应期/风险/附录 |
 | 9 | **`报告数据.json` 与磁盘分步 md 同步** | agent 补齐 06 之后忘了重渲染 = HTML 陈旧副本（F-20） |
+| 10 | **星盘图（v1.7.0）**：`natal.chart` 存在且类型正确；有 `svg` 时它必须是 `<svg>`、无危险构造；**`report.html` 里必须有 `<svg`**（JSON 有图而 HTML 没有 = 陈旧副本） | 报告前面部分要有星盘图，且图与其余内容同源；「没图」只给**警告**，「图坏了」才阻断 |
 
 ---
 
 ## 7. 不要做的事
 
 - ❌ 手写或手改 `report.html`（下次重渲染就没了，而且闸门查的是 `报告数据.json`）。
+- ❌ 把星盘图写成外链（`<img src="xxx.svg">`、`<object>`、`<iframe>`、`url(http…)`）——
+  `report.html` 必须自包含；图的正文一律进 `natal.chart.svg`。命名空间声明
+  （`xmlns='http://www.w3.org/2000/svg'`）不算外链，它不是资源请求。
 - ❌ 手改 `报告数据.json` 里的 `md_full`（那是缓存副本；改 md 文件本身然后 `--republish-layers`）。
 - ❌ 改 `report_render.py` 的 CSS/类名来「调一下观感」——观感判据是机器校验的，改之前先看 `--validate`。
 - ❌ 在 `06` 里只写文件名不摘关键句（第 5 层的防假读门禁 + 第 6 层审查都会拦）。

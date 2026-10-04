@@ -89,6 +89,11 @@ def main() -> int:
     args.name_b = inputs_mod.name_token(args.name_b, field="--name-b")
 
     em.quiet(args.verbose)
+    # v1.7.0（审计 P1-5 结案）：两张盘都按 tzdata 历史 LMT 口径建（`lib/civil_time.py`）
+    from lib import civil_time
+    _ct = civil_time.install()
+    if args.verbose or not _ct["installed"]:
+        print(civil_time.render_status())
     import preflight
     gate_degraded = preflight.gate(args.allow_degraded)
 
@@ -154,6 +159,37 @@ def main() -> int:
     pa_params = pa_params.get("params", pa_params)
     cmd = (f'venv/Scripts/python.exe scripts/synastry.py --a "{pa}" --b "{pb}" '
            f'--name-a {args.name_a} --name-b {args.name_b}')
+    # v1.7.0（报告首页星盘图）：`--chart` 的双轮盘必须在 `write_layered` **之前**画好——
+    # 分层交付会立刻渲染 `report.html`，图晚一步写就会漏出报告。
+    if args.chart:
+        try:
+            from kerykeion import (AstrologicalSubjectFactory, ChartDataFactory,
+                                   ChartDrawer)
+
+            def subject_from(path: Path, label: str):
+                d = json.loads(path.read_text(encoding="utf-8"))
+                p = d.get("params", d)
+                bb = p["birth"]
+                loc = bb["local_datetime"]
+                return AstrologicalSubjectFactory.from_birth_data(
+                    name=label, year=int(loc[0:4]), month=int(loc[5:7]),
+                    day=int(loc[8:10]), hour=int(loc[11:13]),
+                    minute=int(loc[14:16]), lng=float(bb["longitude"]),
+                    lat=float(bb["latitude"]), tz_str=bb["timezone"],
+                    city=bb.get("city"), nation=bb.get("nation"), online=False)
+
+            s1, s2 = subject_from(pa, args.name_a), subject_from(pb, args.name_b)
+            data = ChartDataFactory.create_synastry_chart_data(s1, s2)
+            ChartDrawer(data, chart_language="CN").save_svg(
+                output_path=str(outdir), filename="合盘_双轮盘")
+        except Exception as exc:                 # 画图失败不影响 CSV/报告
+            print(f"  双轮盘生成失败（不影响其它产出）: {exc}", file=sys.stderr)
+
+        # 但 `--chart` 是用户**显式要的**产物：缺了就不算交付（终审 N4）
+        if not list(outdir.glob("*双轮盘*.svg")):
+            print("你显式要了 --chart，但双轮盘 SVG 没生成出来 → 判不交付", file=sys.stderr)
+            return exitcodes.FAIL
+
     layers_mod.write_layered(
         outdir, kind="synastry", version=skill_version(), command=cmd,
         steps={
@@ -217,35 +253,6 @@ def main() -> int:
                                         degraded=gate_degraded),
         degraded=gate_degraded,
         paths=(pa, pb))
-
-    if args.chart:
-        try:
-            from kerykeion import (AstrologicalSubjectFactory, ChartDataFactory,
-                                   ChartDrawer)
-
-            def subject_from(path: Path, label: str):
-                d = json.loads(path.read_text(encoding="utf-8"))
-                p = d.get("params", d)
-                bb = p["birth"]
-                loc = bb["local_datetime"]
-                return AstrologicalSubjectFactory.from_birth_data(
-                    name=label, year=int(loc[0:4]), month=int(loc[5:7]),
-                    day=int(loc[8:10]), hour=int(loc[11:13]),
-                    minute=int(loc[14:16]), lng=float(bb["longitude"]),
-                    lat=float(bb["latitude"]), tz_str=bb["timezone"],
-                    city=bb.get("city"), nation=bb.get("nation"), online=False)
-
-            s1, s2 = subject_from(pa, args.name_a), subject_from(pb, args.name_b)
-            data = ChartDataFactory.create_synastry_chart_data(s1, s2)
-            ChartDrawer(data, chart_language="CN").save_svg(
-                output_path=str(outdir), filename="合盘_双轮盘")
-        except Exception as exc:                 # 画图失败不影响 CSV/报告
-            print(f"  双轮盘生成失败（不影响其它产出）: {exc}", file=sys.stderr)
-
-        # 但 `--chart` 是用户**显式要的**产物：缺了就不算交付（终审 N4）
-        if not list(outdir.glob("*双轮盘*.svg")):
-            print("你显式要了 --chart，但双轮盘 SVG 没生成出来 → 判不交付", file=sys.stderr)
-            return exitcodes.FAIL
 
     # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就以退出码 1 结束（不交付）
     chk = product_check.check_products(outdir)

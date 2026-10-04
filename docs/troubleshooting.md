@@ -13,8 +13,7 @@ python --version
 低于 3.12 就先装新版本 Python。如果系统上有多个版本，明确指定：
 
 ```bash
-py -3.12 scripts/setup.py       # Windows
-python3.12 scripts/setup.py     # macOS / Linux
+py -3.12 scripts/setup.py
 ```
 
 ### pip 装不动 / 卡住 / 连接被重置
@@ -27,8 +26,6 @@ python -m venv venv
 venv/Scripts/python.exe -m pip install -r requirements.txt \
     -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
-
-macOS / Linux 把解释器路径换成 `venv/bin/python`。
 
 其它可用镜像：`https://mirrors.aliyun.com/pypi/simple/`、
 `https://pypi.mirrors.ustc.edu.cn/simple/`。

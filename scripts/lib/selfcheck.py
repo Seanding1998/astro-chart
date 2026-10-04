@@ -199,7 +199,7 @@ def check_timezone(params: dict) -> dict:
     got = local_dt.replace(tzinfo=None) - utc_dt.replace(tzinfo=None)
     ok = want is not None and abs((want - got).total_seconds()) < 1
 
-    # v1.6.0（P1-5）：v1.5.0 这里用 `UTC{hours:+.1f}`，于是 1900 年那种**10 秒级**差异被
+    # v1.6.0（P1-5 前半）：v1.5.0 这里用 `UTC{hours:+.1f}`，于是 1900 年那种**10 秒级**差异被
     # 四舍五入成同一个数字，输出「UTC+8.1（zoneinfo 认为应是 UTC+8.1）」这种**自相矛盾的 FAIL**。
     # 差 < 1 小时时改用 `+H:MM:SS`，两边就再也不会显示成同一个数。
     def _fmt(td) -> str:
@@ -215,11 +215,17 @@ def check_timezone(params: dict) -> dict:
     detail = f"{tz_name}，{_fmt(got)}"
     if not ok and want is not None:
         detail += f"（zoneinfo 认为应是 {_fmt(want)}）"
-        if abs((want - got).total_seconds()) <= 60:
-            # kerykeion 有意用「经度/15 的地方平时」替代 tzdata 的历史 LMT 记录——
-            # 这是**已知系统偏差**，如实说明，不假装是脚本 bug（红线：不动四轴/星历算法）。
-            detail += ("；差 ≤60 秒：kerykeion 用「经度/15 的地方平时」替代 tzdata 的 1900 年前后"
-                       " LMT 记录造成（实测约 10 秒），不影响行星黄经，四轴约差 2′")
+    # v1.7.0（P1-5 结案）：历史 LMT 段已统一到 tzdata 口径（`lib/civil_time.py`），正常情况
+    # 下 got == want、ok=True。这里把口径**并列印出来**：换了口径这件事必须看得见——藏起来就
+    # 成了「同一条自检既不说算的是什么、也不说差在哪」。提示信息本身出问题不许把自检搞崩。
+    local_naive = local_dt.replace(tzinfo=None)
+    try:
+        from lib import civil_time
+        if civil_time.is_synthetic_lmt(tz_name, local_naive):
+            detail += "；" + civil_time.describe(
+                tz_name, local_naive, float(b.get("longitude") or 0.0))
+    except (KeyError, TypeError, ValueError, OSError):
+        detail += "；历史 LMT 口径提示不可用（`lib/civil_time.py` 未安装或时区不可解析）"
 
     notes = []
     # 中国 1986-1991 夏令时：出生在 4 月中~9 月中之间时容易出错

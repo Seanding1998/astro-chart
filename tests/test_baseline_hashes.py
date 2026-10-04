@@ -110,7 +110,16 @@ def test_report_html_meets_look_criteria(chart_out):
     assert st["selectors"] >= MIN_SELECTORS, st
     assert st["css_bytes"] >= MIN_CSS_BYTES, st
     assert h.count('href="#') >= 8, "顶部目录锚点太少"
-    assert "http://" not in h and "https://" not in h, "必须自包含（无外部依赖）"
+    # 自包含 = 没有**会发起请求**的外部引用。v1.7.0 起报告首页内嵌星盘图，SVG 的命名空间
+    # 声明（`xmlns='http://www.w3.org/2000/svg'`、`xmlns:xlink=…`）必然出现——它不是资源请求，
+    # 不能当外链。这里改成只查真正的外链写法。
+    import re as _re
+    ext = _re.findall(r'(?:src|href|data)\s*=\s*["\']https?://[^"\']+', h)
+    ext += _re.findall(r'url\(\s*["\']?https?://', h)
+    ext += _re.findall(r'@import\s+(?:url\()?["\']?https?://', h)
+    assert ext == [], f"必须自包含（无外部依赖）: {ext[:3]}"
+    assert "<svg" in h, "报告首页必须有星盘图（v1.7.0）"
+    assert h.index("<svg") < h.index('id="sec-natal"'), "星盘图必须在「盘面（本命）」之前"
 
 
 def test_step_06_and_07_content_invariants(chart_out):

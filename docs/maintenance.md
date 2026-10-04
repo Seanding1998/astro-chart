@@ -72,6 +72,12 @@ astro-chart/
 | **第 6 层审查制式**（v1.6.0） | `SKILL.md` 第 6 层（单轮 + 六类重点核查项）↔ `references/独立审查协议.md` ↔ `lib/report_render.review_section()`（`## 独立审查结论` 槽位）↔ `references/易错点清单.md`（六类一一对应） | `check_release_consistency.py` + 闸门（小节存在 + verdict 非空） |
 | **按改动范围跑测试**（v1.6.0） | `scripts/release_check.py` 的 `SLOW_TRIGGERS` / `FAST_TRIGGERS` / `TARGETED_TRIGGERS` / `DOC_PREFIXES` ↔ 本节矩阵 ↔ `.github/workflows/astro-chart.yml` 的 `on.push.paths` | `tests/test_governance_scripts.py::test_release_check_changed_mapping` |
 | **跑盘校准**（v1.6.0） | `scripts/calibrate_sweep.py` 的不变量清单 ↔ 第 6 层六类重点核查项 ↔ `references/易错点清单.md` | 跑 `--n 3 --seed 7`（≤1 分钟）确认它真的抽盘 |
+| **references 结构：节级加载入口**（v1.7.0） | `SKILL.md` 第 5 层路由表（**唯一权威**：每一节都要有入口）↔ 各篇 `## 第X节` ↔ `references/08` §1.1（只留触发条件）↔ `lib/layers.py::REF_GUIDE_*`（分步产物里的加载清单） | `check_release_consistency.py::routing_coverage`（未覆盖必须为 0）+ `tests/test_references_structure.py` |
+| **references 结构：来源/存疑外挂**（v1.7.0） | 各篇 `references/NN-*.md`（正文 + 指针块）↔ `references/sources/NN-*.md`（逐字搬迁）↔ `check_release_consistency.py` 的 URL 计数与双向指针判据 | `check_release_consistency.py::sources_split`（URL ≥ 368、0 问题）+ 搬迁脚本的「区间重组 == 原文」自证 |
+| **标签词表（单一权威）**（v1.7.0） | `references/00-标签口径.md`（**只有这一处定义**词表与 A/B/C → 标签映射）↔ 各篇文件头只写指针 ↔ sources 里的条目分级 | `check_release_consistency.py::tag_report`（无自造标签、旧定义已删净） |
+| **历史地方时（LMT）口径**（v1.7.0） | `lib/civil_time.py`（**唯一政策**：tzdata 历史记录；4 个 kerykeion 调用点补丁）↔ 三入口 `install()` ↔ `lib/selfcheck.check_timezone`（并列打印两个口径）↔ 附论口径表的 `POLICY_ROW` ↔ `CHANGELOG` 的量化表 | `check_release_consistency.py`（政策/入口/自检/附论 + 1900 上海 29143/29153）+ `tests/test_civil_time.py` |
+| **报告首页星盘图**（v1.7.0） | `lib/report_render.py`（`CHART_SVG_PRIORITY` / `natal.chart` / 消毒与判据）↔ `references/html-report-guide.md` 字段表与判据 #10 ↔ 三入口的 SVG 落盘顺序（必须在 `write_layered` 之前）↔ `lib/product_check.py` | `tests/test_report_chart.py` + `test_baseline_hashes.py`（自包含 + 位置） |
+| **tag 纪律**（v1.7.0） | tag 一旦创建**不得移动**；打错就发新版本。`v1.6.0` 冻结在 `3db7152` | `check_release_consistency.py` 的 `git rev-list -n 1 v1.6.0` 判据 |
 
 ## 4. 输出中立性：这条底线怎么守
 
@@ -231,8 +237,10 @@ venv\Scripts\python.exe tests\_capture_baseline.py
 
 - 只是改了文件：`git checkout -- <file>`，或 `git reset --hard <上一个 tag>`（未推送时）。
 - 环境坏了：用备份 venv 顶替，或按 §6 重建。
-- 发布后发现不对：打补丁版（vX.Y.Z+1），**不要**移动已有 tag——`v1.1.0` 那次我重建过 tag，
-  但那是它还没被任何地方引用之前；一旦对外引用就不能动。
+- 发布后发现不对：打补丁版（vX.Y.Z+1），**不要**移动已有 tag。**v1.7.0 起这是硬规矩**：
+  tag 一旦创建就不可移动（哪怕还没对外发布）——v1.6.0 那次在发布流程内重指过一次，虽然它
+  「从未发布、未被引用」，那种做法也不再有下次：打错了就发新版本。
+  `v1.6.0` 现**冻结**在 `3db7152`，由 `check_release_consistency.py` 看守。
 
 ## 10. 这套结构为什么这么排（四条设计原则）
 

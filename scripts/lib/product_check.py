@@ -225,6 +225,16 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
             # F-20：agent 补齐分步 md 后 `report.html` 会变成陈旧副本——这里判死
             for s in stale_steps(rdata, d):
                 rep.bad(f"报告陈旧: {s}")
+            # v1.7.0：报告首页的星盘图——目录里有 SVG 就必须真渲染进 report.html
+            svg_files = sorted(p.name for p in d.glob("*.svg"))
+            chart = ((rdata.get("natal") or {}).get("chart") or {})
+            if svg_files and hp.is_file() and "<svg" not in _read(hp):
+                rep.bad(f"目录里有星盘图 {svg_files[:2]}，但 report.html 里没有 <svg"
+                        f"（`报告数据.json#/natal/chart` 里的 file="
+                        f"{chart.get('file')!r}）")
+            if svg_files and not chart.get("svg"):
+                rep.warn("目录里有 SVG，但 `报告数据.json#/natal/chart` 是空的"
+                         "（老产物或画图路径没接上）")
 
 
 # ── v1.6.0（D7）：报告文本 ↔ params 的**语义抽样比对** ──────────────────

@@ -70,6 +70,174 @@ def _bool(name: str, expected: str, actual, where: str, ok: bool) -> Check:
     return Check(name, expected, "<找不到>" if actual is None else str(actual), ok, where)
 
 
+# ── v1.7.0（结构治理）用的小工具 ─────────────────────────────────────
+_CN_DIGITS = "一二三四五六七八九十"
+#: 非「第X节」形式的正文章节 → 它在路由表里必须出现的字样（**显式列出，不靠猜**）
+NON_NUMBERED_OK = {"附：一页速查卡": "速查卡", "来源与存疑（已外挂）": "来源"}
+#: 标签词表的唯一权威（v1.7.0：此前 7 处各写一套）
+TAG_AUTHORITY = "references/00-标签口径.md"
+CANON_TAGS = ("共识", "主流", "分歧", "单一来源", "无可靠来源", "内部推得", "存疑")
+
+
+def _ordinal(tok: str) -> int | None:
+    """`第八` → 8、`十` → 10、`十一` → 11；认不出来返回 None。"""
+    t = tok.strip("第")
+    if not t or any(c not in _CN_DIGITS for c in t):
+        return None
+    if len(t) == 1:
+        return _CN_DIGITS.index(t) + 1
+    if t.startswith("十") and len(t) == 2:
+        return 10 + _CN_DIGITS.index(t[1]) + 1
+    if t.endswith("十") and len(t) == 2:
+        return (_CN_DIGITS.index(t[0]) + 1) * 10
+    return None
+
+
+def _ordinals(text: str) -> set[int]:
+    """从文本里抽出全部节号。
+
+    **必须处理「第三、四节」这种共用「第」的写法**——路由表里到处是它，
+    只匹配 `第X节` 会漏掉「第三」和「四」（v1.7.0 第一版检查就栽在这里）。
+    """
+    out: set[int] = set()
+    for m in re.finditer(r"第([一二三四五六七八九十、]+)节", text):
+        for part in m.group(1).split("、"):
+            o = _ordinal(part)
+            if o:
+                out.add(o)
+    return out
+
+
+def _ref_files() -> list[Path]:
+    """10 篇领域知识（`references/01-*.md` … `references/10-*.md`）。
+
+    注意：不能用 `glob("[01][0-9]-*.md")`——那会把 `00-标签口径.md` 也框进来
+    （`[01]` 匹配 `0`、`[0-9]` 匹配 `0`）。
+    """
+    out = []
+    for p in sorted((SKILL_ROOT / "references").glob("[0-9][0-9]-*.md")):
+        if 1 <= int(p.name[:2]) <= 10:
+            out.append(p)
+    return out
+
+
+def _ref_text(rel: str) -> str:
+    """正文 + 它的 `sources/NN` 外挂文件。
+
+    v1.7.0 起来源/存疑已搬走，按篇做的 token 检查必须看「正文 + 外挂」才算全。
+    """
+    p = SKILL_ROOT / rel
+    body = p.read_text(encoding="utf-8") if p.is_file() else ""
+    src = SKILL_ROOT / "references" / "sources" / p.name
+    return body + ("\n" + src.read_text(encoding="utf-8") if src.is_file() else "")
+
+
+# ── v1.7.0：三个可被测试直接调用的「体检函数」（collect() 只是把它们变成 Check）──
+def routing_coverage(skill: str) -> dict:
+    """节级加载入口覆盖：路由表 ↔ 每篇的 `## 节`。
+
+    返回 `{"region_chars", "total", "uncovered": [..]}`。
+    """
+    region_m = re.search(r"(?ms)^### 强制加载路由表.*?(?=^### )", skill)
+    region = region_m.group(0) if region_m else ""
+    per_file: dict[str, set[int]] = {}
+    global_ord: set[int] = set()
+    for ln in region.splitlines():
+        if not ln.startswith("|"):
+            continue
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if len(cells) < 3 or set(cells[0]) <= set("-: "):
+            continue
+        ords = _ordinals(ln)
+        for m in re.finditer(r"references/(\d\d)-", ln):
+            per_file.setdefault(m.group(1), set()).update(ords)
+        if "各篇" in ln:
+            global_ord |= ords
+    uncovered: list[str] = []
+    total = 0
+    for rf in _ref_files():
+        have = per_file.get(rf.name[:2], set()) | global_ord
+        for ln in rf.read_text(encoding="utf-8").splitlines():
+            if not ln.startswith("## "):
+                continue
+            title = ln[3:].strip()
+            total += 1
+            m = re.match(r"第([一二三四五六七八九十]+)节", title)
+            if m:
+                if _ordinal(m.group(1)) not in have:
+                    uncovered.append(f"{rf.name}:{title}")
+            else:
+                tok = NON_NUMBERED_OK.get(title)
+                if tok is None or tok not in region:
+                    uncovered.append(f"{rf.name}:{title}（非编号节且无规则）")
+    return {"region_chars": len(region), "total": total, "uncovered": uncovered}
+
+
+def sources_split() -> dict:
+    """来源/存疑外挂的双向可追溯性 + URL 计数。
+
+    返回 `{"problems": [...], "url_total": n, "files": n, "body_chars": n, "moved_chars": n}`。
+    """
+    src_dir = SKILL_ROOT / "references" / "sources"
+    problems: list[str] = []
+    url_total = 0
+    body_chars = 0
+    moved_chars = 0
+    files = 0
+    for rf in _ref_files():
+        files += 1
+        sf = src_dir / rf.name
+        body = rf.read_text(encoding="utf-8")
+        body_chars += len(body)
+        if not sf.is_file():
+            problems.append(f"缺 sources/{rf.name}")
+            continue
+        stext = sf.read_text(encoding="utf-8")
+        moved_chars += len(stext)
+        url_total += len(set(re.findall(r"https?://[^\s)｜>」。，、；]+", stext)))
+        if f"references/sources/{rf.name}" not in body:
+            problems.append(f"{rf.name}: 正文缺指针")
+        if f"references/{rf.name}" not in stext:
+            problems.append(f"sources/{rf.name}: 缺正文回指")
+        if re.search(r"(?m)^##\s+第[一二三四五六七八九十]+节\s*(来源列表|存疑)", body):
+            problems.append(f"{rf.name}: 来源/存疑节没搬干净")
+        if re.search(r"(?m)^#{2,3}\s*第[一二三四五六七八九十]+节\s*(来源列表|存疑)", body):
+            problems.append(f"{rf.name}: 还有小节级残留")
+    return {"problems": problems, "url_total": url_total, "files": files,
+            "body_chars": body_chars, "moved_chars": moved_chars}
+
+
+def tag_report() -> dict:
+    """标签体系体检：单一权威 / 旧定义已删 / 全部 token 属权威词表。"""
+    tag_path = SKILL_ROOT / TAG_AUTHORITY
+    tag_text = tag_path.read_text(encoding="utf-8") if tag_path.is_file() else ""
+    missing_canon = [t for t in CANON_TAGS if f"`[{t}]`" not in tag_text]
+    no_ptr = [rf.name for rf in _ref_files()
+              if TAG_AUTHORITY not in rf.read_text(encoding="utf-8")]
+    legacy = ("多数流派一致 ｜", "＝多源一致", "＝业内多数做法",
+              "可信度分级沿用本 skill 口径：")
+    legacy_hits: list[str] = []
+    bad_tokens: list[str] = []
+    refs_dir = SKILL_ROOT / "references"
+    for p in sorted(refs_dir.rglob("*.md")):
+        txt = p.read_text(encoding="utf-8", errors="replace")
+        for tok in legacy:
+            if tok in txt:
+                legacy_hits.append(f"{p.name}:{tok}")
+        scan = re.sub(r"`[^`\n]*`", "", txt)                  # 行内码（占位符/示例）
+        scan = re.sub(r"\[[^\]\n]+\]\[[^\]\n]*\]", "", scan)   # 引用式链接 [标题][S16]
+        scan = re.sub(r"\[[^\]\n]+\]\([^)\n]*\)", "", scan)    # 行内链接
+        for m in re.finditer(r"\[([^\]\n]+)\]", scan):
+            first = re.split(r"[/／·]", m.group(1))[0].strip().split(" ")[0]
+            if re.search(r"[\u4e00-\u9fff]", first) and first not in CANON_TAGS:
+                bad_tokens.append(f"{p.name}:[{m.group(1)[:18]}]")
+    return {"missing_canon": missing_canon, "no_ptr": no_ptr, "legacy": legacy_hits,
+            "bad_tokens": sorted(set(bad_tokens)),
+            "has_abc": "**A**" in tag_text and "**C**" in tag_text}
+
+
+
+
 def requirements_pins() -> dict[str, str]:
     text = _read("requirements.txt")
     return {m.group(1).lower(): m.group(2)
@@ -301,7 +469,8 @@ def collect() -> list[Check]:
 
     # ---- 第 5 层强制加载路由表指向的 references 必须真实存在
     #      （防「文档指向不存在的知识文件」——那种文档比没有更坏）
-    routed = re.findall(r"`references/([0-9A-Za-z\u4e00-\u9fa5\-]+\.md)`", skill)
+    #      v1.7.0：路径里允许 `sources/`（来源/存疑外挂），也允许 `references/NN` 带子目录
+    routed = re.findall(r"`references/((?:sources/)?[0-9A-Za-z\u4e00-\u9fa5\-/]+\.md)`", skill)
     missing = [f for f in dict.fromkeys(routed) if not (SKILL_ROOT / "references" / f).is_file()]
     checks.append(_bool(
         "解读层 / 路由表里的 references 文件都存在",
@@ -376,7 +545,7 @@ def collect() -> list[Check]:
                             short if rel in skill else None,
                             "SKILL.md 第 5 层强制加载路由表", rel in skill))
         if ok_exists:
-            text = p.read_text(encoding="utf-8")
+            text = _ref_text(rel)          # v1.7.0：来源/存疑已外挂，token 可能落在 sources/
             for token in tokens:
                 checks.append(_bool(f"古典技法 / {short} 含「{token}」", "含",
                                     token if token in text else None, rel, token in text))
@@ -547,7 +716,7 @@ def collect() -> list[Check]:
     pc = _read("scripts/lib/product_check.py")
     checks.append(_bool("断语 / 产物闸门要求 06 含断语五段", "P1 取用神",
                         None, "lib/product_check.py", "P1 取用神" in pc))
-    ref09 = _read("references/09-断语模板与判断流程.md")
+    ref09 = _ref_text("references/09-断语模板与判断流程.md")
     checks.append(_bool("断语 / references/09 写明引擎已实现该模板", "lib/verdicts.py",
                         None, "references/09", "lib/verdicts.py" in ref09))
     for doc, rel in ((skill, "SKILL.md"), (readme, "README.md")):
@@ -595,14 +764,151 @@ def collect() -> list[Check]:
                         "SKILL/README/CHANGELOG/docs/scripts/tests", not hits))
     refs_dir = SKILL_ROOT / "references"
     ref_hits = []
-    for ref in sorted(refs_dir.glob("*.md")):
+    # v1.7.0：`sources/` 也是 references 的一部分（来源与存疑外挂），必须递归扫
+    for ref in sorted(refs_dir.rglob("*.md")):
         body = ref.read_text(encoding="utf-8", errors="replace")
         for token in banned:
             if token in body:
-                ref_hits.append(f"{ref.name}:{token}")
+                ref_hits.append(f"{ref.relative_to(refs_dir)}:{token}")
     checks.append(_bool("独立性 / references 也不引用别的 skill",
                         "0 处命中", "、".join(ref_hits[:6]) if ref_hits else "0 处",
-                        "references/*.md", not ref_hits))
+                        "references/**/*.md", not ref_hits))
+
+    # ══ v1.7.0（结构治理 / 报告星盘图 / LMT 口径 / tag 纪律）══════════════
+    # ‥ 1) 节级加载入口：**每一节都要有入口**（v1.6.0 审计实测 38.9% 字符无入口）
+    cov = routing_coverage(skill)
+    checks.append(_bool(
+        "结构 / 每一节都有加载入口（0 个无入口）",
+        f"0 / {cov['total']} 节未覆盖",
+        "、".join(cov["uncovered"][:6]) if cov["uncovered"] else f"0 / {cov['total']} 节未覆盖",
+        "SKILL.md 第 5 层路由表 ↔ references/NN-*.md 的 ## 节",
+        not cov["uncovered"] and cov["total"] >= 70))
+    checks.append(_bool(
+        "结构 / 路由表自称单一权威、且不再有第二份重复清单",
+        "「强制加载路由表（单一权威）」+ 旧清单已删",
+        "有" if "强制加载路由表（单一权威）" in skill else None,
+        "SKILL.md 第 5 层 / 参考文档段",
+        "强制加载路由表（单一权威）" in skill
+        and "`references/04-次限.md` — 次限的权重" not in skill))
+    checks.append(_bool(
+        "结构 / 08 的自带必读节清单已让位给路由表",
+        "「唯一权威是 SKILL.md 第 5 层」",
+        None, "references/08-应期与断事.md §1.1",
+        "唯一权威是 `SKILL.md` 第 5 层" in _ref_text("references/08-应期与断事.md")))
+
+    # ‥ 2) 来源/存疑外挂：双向可追溯 + URL 不减少
+    split = sources_split()
+    checks.append(_bool(
+        "结构 / 来源与存疑已外挂且双向可追溯", "10 篇齐备、0 问题",
+        "；".join(split["problems"][:5]) if split["problems"]
+        else f"{split['files']} 篇齐备，来源 URL {split['url_total']} 条",
+        "references/NN-*.md ↔ references/sources/NN-*.md", not split["problems"]))
+    checks.append(_bool("结构 / 外挂后来源 URL 不减少（防丢来源）", "≥ 368",
+                        str(split["url_total"]), "references/sources/*.md",
+                        split["url_total"] >= 368))
+    checks.append(_bool("结构 / 正文瘦身：来源/存疑确实搬出正文（≥85,000 字符）", "≥ 85000",
+                        str(split["moved_chars"]), "references/sources/*.md",
+                        split["moved_chars"] >= 85000))
+
+    # ‥ 3) 标签体系：单一权威 + 全部 token 属权威词表
+    tags = tag_report()
+    checks.append(_bool(
+        "标签 / 00-标签口径.md 定义全部 7 个标签 + 站点等级映射",
+        "7 个标签 + A/B/C 映射",
+        "缺：" + "、".join(tags["missing_canon"]) if tags["missing_canon"] else "齐全",
+        TAG_AUTHORITY, not tags["missing_canon"] and tags["has_abc"]))
+    checks.append(_bool("标签 / 10 篇都指向单一权威", "10 篇都有指针",
+                        "缺：" + "、".join(tags["no_ptr"]) if tags["no_ptr"] else "10 篇都有",
+                        "references/NN-*.md", not tags["no_ptr"]))
+    checks.append(_bool("标签 / 旧的 7 处自定义词表已删净", "0 处",
+                        "、".join(tags["legacy"][:5]) if tags["legacy"] else "0 处",
+                        "references/（旧定义在 02/03/04/05/06/07/10）", not tags["legacy"]))
+    checks.append(_bool("标签 / 所有中文标签都属权威词表（不许自造）", "0 个自造标签",
+                        "、".join(tags["bad_tokens"][:5]) if tags["bad_tokens"] else "0 个",
+                        "references/**/*.md", not tags["bad_tokens"]))
+
+    # ‥ 4) 报告首页星盘图
+    rr = _read("scripts/lib/report_render.py")
+    checks.append(_bool("报告 / 星盘图内嵌进 report.html（首页）",
+                        "CHART_SVG_PRIORITY + natal.chart",
+                        "CHART_SVG_PRIORITY" if "CHART_SVG_PRIORITY" in rr else None,
+                        "scripts/lib/report_render.py",
+                        "CHART_SVG_PRIORITY" in rr and '"chart": chart' in rr))
+    order_bad: list[str] = []
+    for rel in ("scripts/chart.py", "scripts/forecast.py", "scripts/synastry.py"):
+        src = _read(rel)
+        i_svg, i_lay = src.find("save_svg("), src.find("write_layered(")
+        if i_svg < 0 or i_lay < 0 or i_svg > i_lay:
+            order_bad.append(rel)
+    checks.append(_bool("报告 / 星盘图先于分层交付落盘（否则报告里没图）", "0 处顺序不对",
+                        "、".join(order_bad) if order_bad else "0 处",
+                        "scripts/{chart,forecast,synastry}.py", not order_bad))
+    guide = _read("references/html-report-guide.md")
+    checks.append(_bool("报告 / 契约文档写明 natal.chart 与星盘图判据",
+                        "字段表 + 判据 #10",
+                        None, "references/html-report-guide.md",
+                        "| `chart` | object |" in guide and "星盘图（v1.7.0）" in guide))
+
+    # ‥ 5) 历史地方时（LMT）口径
+    ct_src = _read("scripts/lib/civil_time.py")
+    checks.append(_bool("口径 / lib/civil_time.py 政策为 tzdata", 'POLICY = "tzdata"',
+                        'POLICY = "tzdata"' if 'POLICY = "tzdata"' in ct_src else None,
+                        "scripts/lib/civil_time.py", 'POLICY = "tzdata"' in ct_src))
+    no_install = [rel for rel in ("scripts/chart.py", "scripts/forecast.py", "scripts/synastry.py")
+                  if "civil_time.install()" not in _read(rel)]
+    checks.append(_bool("口径 / 三个入口都装 LMT 补丁（不静默退回经度/15）", "3 处",
+                        "、".join(no_install) if no_install else "3 处",
+                        "scripts/{chart,forecast,synastry}.py", not no_install))
+    sc_src = _read("scripts/lib/selfcheck.py")
+    checks.append(_bool("口径 / 自检「时区」项并列打印两种口径", "civil_time.describe",
+                        "civil_time.describe" if "civil_time.describe" in sc_src else None,
+                        "scripts/lib/selfcheck.py", "civil_time.describe" in sc_src))
+    ly_src = _read("scripts/lib/layers.py")
+    checks.append(_bool("口径 / 附论口径表有「历史地方时（LMT）」一行", "civil_time.POLICY_ROW",
+                        "civil_time.POLICY_ROW" if "civil_time.POLICY_ROW" in ly_src else None,
+                        "scripts/lib/layers.py", "civil_time.POLICY_ROW" in ly_src))
+    try:
+        from datetime import datetime as _dt
+
+        from lib import civil_time as _ct
+        probe = _dt(1900, 1, 1, 0, 30)
+        off = _ct.civil_offset_seconds("Asia/Shanghai", probe)
+        alt = _ct.longitude_lmt_seconds(121.47)
+        is_lmt = _ct.is_synthetic_lmt("Asia/Shanghai", probe)
+        checks.append(_bool(
+            "口径 / 1900 上海：tzdata 记录 +08:05:43、经度口径 +08:05:53（差 10 秒）",
+            "29143 / 29153 / 属 LMT 段",
+            f"{off} / {alt} / {is_lmt}",
+            "scripts/lib/civil_time.py ↔ zoneinfo", off == 29143 and alt == 29153 and is_lmt))
+        inst = _ct.install()
+        checks.append(_bool(
+            "口径 / civil_time.install() 在钉住的 kerykeion 上装得上（4 个调用点）",
+            "installed=True / 4 个",
+            f"installed={inst['installed']} / {len(inst['replaced'])} 个",
+            "scripts/lib/civil_time.py ↔ kerykeion 6.0.2",
+            bool(inst["installed"]) and len(inst["replaced"]) == 4))
+    except Exception as exc:                                  # pragma: no cover
+        checks.append(_bool("口径 / 1900 上海 LMT 口径可计算", "可计算", f"{type(exc).__name__}: {exc}",
+                            "scripts/lib/civil_time.py", False))
+
+    # ‥ 6) 平台（CI runner）与 tag 纪律
+    wf = _read(".github/workflows/astro-chart.yml")
+    checks.append(_bool("CI / runner 只用 Windows", "runs-on: windows-latest",
+                        "runs-on: windows-latest" if "runs-on: windows-latest" in wf else None,
+                        ".github/workflows/astro-chart.yml",
+                        "runs-on: windows-latest" in wf))
+    import subprocess
+    tag_ok, tag_actual = True, "非 git 检出（跳过）"
+    if (SKILL_ROOT / ".git").exists():
+        try:
+            r = subprocess.run(["git", "-C", str(SKILL_ROOT), "rev-list", "-n", "1", "v1.6.0"],
+                               capture_output=True, text=True, timeout=20)
+            tag_actual = (r.stdout or r.stderr).strip()[:60] or "<空>"
+            tag_ok = tag_actual.startswith("3db7152")
+        except Exception as exc:                              # pragma: no cover
+            tag_actual, tag_ok = f"git 调用失败：{exc}", False
+    checks.append(_bool("治理 / v1.6.0 tag 冻结在 3db7152（重建 tag 纪律）",
+                        "3db7152…", tag_actual, "git rev-list -n 1 v1.6.0", tag_ok))
 
     return checks
 

@@ -171,7 +171,12 @@ def test_chart_html_has_toc_and_content(chart_dir):
     assert h.startswith("<!DOCTYPE html>")
     assert h.count('href="#') >= len(layers.LAYERED_STEPS_CHART)
     assert "<pre" in h
-    assert "http://" not in h and "https://" not in h   # 自包含、无外部依赖
+    # 自包含、无外部依赖。**v1.7.0 起报告首页内嵌星盘 SVG**，`xmlns='http://www.w3.org/2000/svg'`
+    # 这类**命名空间声明**是规范要求、不是资源请求——所以查「会发起请求的引用」而不是查 http 字样。
+    import re as _re
+    ext = _re.findall(r'(?:src|href|data)\s*=\s*["\']https?://[^"\']+', h)
+    ext += _re.findall(r'url\(\s*["\']?https?://', h)
+    assert ext == [], ext[:3]
     # v1.6.0（A6/G5）：报告由 schema 渲染器生成，带自建 class 体系
     from lib.report_render import MIN_CSS_BYTES, MIN_SELECTORS, selector_stats
     st = selector_stats(h)

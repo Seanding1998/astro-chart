@@ -551,6 +551,11 @@ def main() -> None:
         print(f"地点：{note}")
 
     eph_mod.quiet(args.verbose)
+    # v1.7.0（审计 P1-5 结案）：出生墙钟与流年采样都必须走同一个 LMT 口径
+    from lib import civil_time
+    _ct = civil_time.install()
+    if args.verbose or not _ct["installed"]:
+        print(civil_time.render_status())
     # 首检闸门：未过则 exit 2（除非 --allow-degraded）
     import preflight
     gate_degraded = preflight.gate(args.allow_degraded)
@@ -679,6 +684,15 @@ def main() -> None:
                       f"- 扫描范围：±{args.time_sensitive} 分钟，步长 {args.step} 分钟",
                       "- 用途：出生时间不准时，看哪些**应期与落宫**结论会翻面（翻面的一律撤回）",
                       ""] + sens_text.splitlines()
+    # v1.7.0（报告首页星盘图）：SVG 必须在 `write_layered` **之前**落盘——分层交付会立刻
+    # 渲染 `report.html`（`lib/report_render.publish`），图晚一步写就会漏出报告。
+    try:
+        chart = ChartDataFactory.create_natal_chart_data(NATAL)
+        ChartDrawer(chart, chart_language="CN").save_svg(
+            output_path=str(outdir), filename=f"{args.name}_本命盘")
+    except Exception as exc:                      # 画图失败不影响文字报告
+        print(f"  星盘图生成失败（不影响报告）: {exc}")
+
     layers_mod.write_layered(
         outdir, kind="forecast", version=skill_version(), command=cmd,
         steps={
@@ -773,13 +787,6 @@ def main() -> None:
         # 07-独立校验.md / chart-data.json / report.html 三件产物 ⇒ 天生不可复现，
         # 而且交付物引用了一个**已经被删掉的路径**。chart.py 传的是完整路径，两侧口径不一致。
         paths=(tmp_params,))
-
-    try:
-        chart = ChartDataFactory.create_natal_chart_data(NATAL)
-        ChartDrawer(chart, chart_language="CN").save_svg(
-            output_path=str(outdir), filename=f"{args.name}_本命盘")
-    except Exception as exc:                      # 画图失败不影响文字报告
-        print(f"  星盘图生成失败（不影响报告）: {exc}")
 
     # ⑧ 产物完整性闸门：报告与产物都写完了才查。
     #    不通过就以退出码 1 结束（不交付）。
