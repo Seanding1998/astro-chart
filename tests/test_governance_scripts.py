@@ -47,21 +47,45 @@ def test_consistency_script_passes_and_reports_json():
         assert token in names, f"一致性检查缺新看守项: {token}"
 
 
-def test_consistency_detects_a_deliberately_broken_number():
-    """**改坏一项 → 必须红**（否则「151 项」只是装饰）。"""
-    target = SKILL_ROOT / "scripts" / "lib" / "contexts.py"
-    original = target.read_bytes()
-    try:
-        text = original.decode("utf-8")
-        assert "ORB_LUM = 8.0" in text
-        target.write_bytes(text.replace("ORB_LUM = 8.0", "ORB_LUM = 3.0", 1).encode("utf-8"))
-        r = _run("check_release_consistency.py")
-        assert r.returncode == 1, "把 ORB_LUM 改错一致性检查却放行了"
-        assert "FAIL" in r.stdout
-    finally:
-        target.write_bytes(original)
-    # 还原后必须又能过（证明上面的红是这个改动引起的，不是本来就坏）
-    assert _run("check_release_consistency.py").returncode == 0
+def test_consistency_detects_a_deliberately_broken_number(monkeypatch):
+    """**改坏一项 → 必须红**（否则「166 项」只是装饰）。
+
+    第一版这个测试是**真的去改写 `scripts/lib/contexts.py`**（try/finally 还原）。
+    在 `-n 2` 并行下它立刻暴露成真事故：另一个 worker 正好 import 了被改坏的
+    `contexts`，于是 `test_synastry` 的跨盘相位从 95 条变成 66 条、一致性检查也报漂移——
+    **测试自己去污染了被测代码**。现在改成进程内 monkeypatch `_read`：
+    照样走完 `collect()` 的全部真实判据，但不碰磁盘上一个字节，也不影响别的 worker。
+    """
+    sys.path.insert(0, str(SCRIPTS))
+    import check_release_consistency as crc
+
+    # 这条判据比的是「SKILL.md 里写的 8°/6°」↔「`contexts` 模块里实际的常量」，
+    # 所以要在**进程内**把常量改掉（不是改文件、也不是改 `_read`）。
+    from lib import contexts
+
+    monkeypatch.setattr(contexts, "ORB_LUM", 3.0, raising=True)
+    failed = [c for c in crc.collect() if not c.ok]
+    assert failed, "把 ORB_LUM 改成 3.0，一致性检查却全绿"
+    assert any("容许度" in c.name for c in failed), [c.name for c in failed]
+
+    # 还原后（monkeypatch 自动，这里显式 undo 以便当场断言）必须又能过
+    monkeypatch.undo()
+    assert not [c for c in crc.collect() if not c.ok]
+
+    # 再补一条**文本层**的守卫：把 SKILL.md 里的口径串改错，也必须红
+    real_read = crc._read
+
+    def fake_read(rel: str) -> str:
+        text = real_read(rel)
+        if rel.replace("\\", "/").endswith("SKILL.md"):
+            return text.replace("日月容许度 8°", "日月容许度 4°", 1)
+        return text
+
+    monkeypatch.setattr(crc, "_read", fake_read)
+    failed = [c for c in crc.collect() if not c.ok]
+    assert any("容许度" in c.name for c in failed), [c.name for c in failed]
+    monkeypatch.undo()
+    assert not [c for c in crc.collect() if not c.ok]
 
 
 # ── 2. release_check.py 的 --changed 映射（D2 的可执行规格）─────────────
@@ -127,6 +151,27 @@ def test_city_data_is_reproducible_and_attributed():
     rows = [ln for ln in tsv.read_text(encoding="utf-8").splitlines()
             if ln and not ln.startswith("#")]
     assert len(rows) >= 3000, f"城市表只有 {len(rows)} 行"
+
+
+def test_no_test_mutates_tracked_sources():
+    """测试**不许**改写工作区里被跟踪的源文件（并行 worker 会读到被改坏的代码）。
+
+    这条守卫来自一次真实事故：`test_consistency_detects_a_deliberately_broken_number`
+    的第一版真的去改写 `scripts/lib/contexts.py`（try/finally 还原）。单个跑没事，
+    `release_check.py` 用 `-n 2` 并行时，另一个 worker 正好 import 了被改坏的模块——
+    `test_synastry` 的跨盘相位从 95 条变成 66 条、一致性检查报漂移，**闸门被测试自己打红**。
+    现在改成进程内 monkeypatch；这条守卫防止有人把它改回去。
+    """
+    import re as _re
+
+    bad: list[str] = []
+    for p in sorted((SKILL_ROOT / "tests").glob("test_*.py")):
+        src = p.read_text(encoding="utf-8")
+        for m in _re.finditer(r"write_bytes\(|write_text\(", src):
+            window = src[max(0, m.start() - 220):m.start()]
+            if "SCRIPTS" in window or "SKILL_ROOT" in window:
+                bad.append(f"{p.name}:{src[:m.start()].count(chr(10)) + 1}")
+    assert not bad, f"测试疑似改写了工作区里的源文件: {bad}"
 
 
 def test_min_tests_guard_matches_reality():
