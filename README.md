@@ -15,7 +15,7 @@
   **解读层**（按 `references/` 里那几篇领域知识的规则整理，含流派分歧与不确定项）。
   报告本身只印事实层，解读由使用它的 AI 助手按规则生成，不是凭记忆瞎说。
 
-当前版本 **v1.7.0**。
+当前版本 **v1.8.0**。
 
 ---
 
@@ -262,6 +262,9 @@ venv\Scripts\python.exe scripts\forecast.py ... --outdir "C:\Users\你\Desktop\2
 | **改完要同步哪些地方、怎么验证、怎么发布** | **`docs/maintenance.md`** ← 先读这个 |
 | AI 助手的行为规程、门控、解读规则、加载路由 | `SKILL.md`（唯一权威） |
 | 解读用的领域知识 | `references/*.md`（篇数以目录实际文件数为准）——**库内无外链、无来源出处**：陈述就是规则本身；共同前提（定性声明/使用前提/来源口径/引用纪律）唯一权威是 `references/00-知识库总则.md` |
+| 规则编号、格局判据与读法 | `references/rule-index.md`（AR/WF/PR/GK 四族索引）；`references/格局速查.md`（GK-01…GK-08） |
+| **完整范例**（按需读，不参与加载） | `examples/`（求财／健康／感情三个走完整五段式的范例） |
+| 历史来源清单（**不参与加载**，仅供回查） | `_archive/sources/`（v1.8.0 从知识库移出；正文不再引用它） |
 | 引擎 API 的坑、安装与运行报错 | `docs/api-notes.md`、`docs/troubleshooting.md` |
 | 测试与逐字节基线 | `tests/`；回录规则见 `docs/maintenance.md` |
 

@@ -77,6 +77,9 @@ class Topic:
     #: 去掉来源出处之后，「这条结论凭什么」只能靠库内指针回答——产物里逐块印锚点，
     #: 由 `lib/anchors.py` 的 `resolve()` 与一致性检查保证「写出来的锚点真的存在」。
     anchors: tuple[tuple[str, str], ...] = ()
+    #: v1.8.0（首轮独立审查 S2）：高危主题必须给「并行咨询持牌专业人士」提示
+    #: （`references/06` §4.1 A1/A4 标的是**必须**；v1.7.0 的产物里 0 命中）。
+    referral: str = ""
 
 
 #: 主题表——**逐条对应 `references/09` 第四节**（改这里要同步那份文件）
@@ -98,6 +101,7 @@ TOPICS: tuple[Topic, ...] = (
           ref="references/09 · 第四节 4.1（Lilly CA 2 宫章）",
           anchors=(("P1", "09-3.3"), ("P2", "09-4.1"), ("P3", "07-4.1"),
                    ("P4", "08-3.1"), ("P5", "06-3.1")),
+          referral="⚠ **本条涉及财务**：以上只是盘象材料，**不构成投资建议**；请同时咨询持牌财务专业人士。",
           falsify=(("ruler_in_loss_houses", "损耗/债务/被拖累"),
                    ("ruler_retrograde", "反复、先得后失"),
                    ("benefic_unconnected", "不得据吉星位置断发财（把象征当承诺）"),
@@ -122,6 +126,7 @@ TOPICS: tuple[Topic, ...] = (
           anchors=(("P1", "09-3.3"), ("P2", "09-4.3"), ("P3", "07-4.1"),
                    ("P4", "08-3.1"), ("P5", "06-3.1")),
           falsify=(("no_contact", "无成事机制（无接触管道），不是「缘分尚可」"),
+                   ("ruler_retrograde", "对方状况不明/反复（7 宫主逆行，09 §4.3⑦③）"),
                    ("venus_strong_ruler_weak", "氛围浓但关系无承诺"),
                    ("ruler_combust", "对方状况不明/反复"),
                    ("third_party", "有第三人介入或有其他优先事务"))),
@@ -132,6 +137,7 @@ TOPICS: tuple[Topic, ...] = (
           ref="references/09 · 第四节 4.4（Lilly CA CHAP. XLIV）",
           anchors=(("P1", "09-3.3"), ("P2", "09-4.4"), ("P3", "07-4.1"),
                    ("P4", "08-3.1"), ("P5", "06-4.1")),
+          referral="⚠ **本条涉及健康**：以上只是盘象材料（宫主星／相位／宫位），**不构成医学判断、不给病名**；请同时咨询持牌医生或专业人士。",
           falsify=(("asc_ruler_harm", "体质偏弱、恢复慢"),
                    ("malefic_hits_asc", "急性发作或外伤的倾向"))),
     Topic(key="study", name="学业与远行",
@@ -139,7 +145,7 @@ TOPICS: tuple[Topic, ...] = (
           natural=("Mercury", "Jupiter"),
           ask="高等学问/远行/迁移这条线顺不顺、什么时候动",
           ref="references/09 · 第四节（9 宫：长途旅行、学术、外邦）",
-          anchors=(("P1", "09-3.3"), ("P2", "09-4.0"), ("P3", "07-4.1"),
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.9"), ("P3", "07-4.1"),
                    ("P4", "08-3.1"), ("P5", "06-3.1")),
           falsify=(("ruler_in_loss_houses", "因犹豫或外部阻碍而推迟"),
                    ("ruler_retrograde", "反复、走了又回头"))),
@@ -585,11 +591,17 @@ def _timing_lines(subject, topic: Topic, *, start_year: int | None,
         # v1.6.0（独立终审 S2）：这里点名的是**本题的宫位线**，不是「该年的主星限宫位」。
         # v1.5.0 写「走到第 2 宫这一线」，紧挨着「年主星 木星」，读者会读成
         # 「该年主星限走第 2 宫」——而盘面里 2027 年走的是第 11 宫（木星是 11 宫主）。
-        # 现在把两者都写出来，不留歧义。
+        # v1.8.0（首轮独立审查 S1）：**点名实际命中的那一条线**。v1.7.0 写死 `topic.houses[0]`，
+        # 于是求财（houses=(2,11)）在 2027 年（走第 11 宫）被写成「命中本题第 2 宫这一线」——
+        # 括号里的正确事实救不了前半句的错误指认。现在两边都由 `p["house"]` 决定。
         def _one(y: int) -> str:
             p = tg.profection(subject, f"{y}-06-01")
-            return (f"{y} 年（命中本题第 {topic.houses[0]} 宫这一线；"
-                    f"该年主星限走第 {p['house']} 宫·{p['lord_cn']}，"
+            which = p["house"]
+            if which in topic.houses:
+                head = f"命中本题第 {which} 宫这一线"
+            else:
+                head = f"该年主星限走第 {which} 宫（不在本题主看宫之列，仅作背景）"
+            return (f"{y} 年（{head}；该年主星限走第 {which} 宫·{p['lord_cn']}，"
                     f"{p['year_start']}→{p['year_end']}）")
         lines.append("主星限命中：" + "；".join(_one(y) for y in hit_years))
 
@@ -621,20 +633,48 @@ def _timing_lines(subject, topic: Topic, *, start_year: int | None,
     if sa_years:
         hits = [x for x in nodes.get("solar_arc", [])
                 if x.get("natal_cn") in relevant and int(x["year"]) in sa_years]
-        lines.append("太阳弧触到本主题的象征点：" + "；".join(
+        shown = hits[:4]
+        text = "；".join(
             f"{int(x['year'])} 年 太阳弧{x['directed_cn']}{x['aspect_cn']}本命{x['natal_cn']}"
-            f"（{x['orb']:.2f}°）" for x in hits[:4]))
+            f"（{x['orb']:.2f}°）" for x in shown)
+        # v1.8.0（首轮独立审查 S3）：截断必须**声明**（与 05 的「列最近 6 条」同款），
+        # 否则读者会以为本主题只有这几条太阳弧接触。
+        if len(hits) > len(shown):
+            text += (f"——共 {len(hits)} 条，此处列最近的 {len(shown)} 条，"
+                     "其余见 `chart-data.json#/timing/solar_arc`")
+        lines.append("太阳弧触到本主题的象征点：" + text)
 
     fd = nodes.get("firdaria")
     if isinstance(fd, list) and fd:
-        f0 = fd[0]                      # 实测结构：每年一条，含 major_*/sub_* 起止
-        lines.append(f"法达：大期 {f0.get('major_cn', '')}"
-                     f"（{f0.get('major_start', '')} ~ {f0.get('major_end', '')}）"
-                     f"，副期 {f0.get('sub_cn', '')}"
-                     f"（{f0.get('sub_start', '')} ~ {f0.get('sub_end', '')}）")
+        # v1.8.0（首轮独立审查 S3）：`timing_nodes` 一年一条，**不能只取第一条**——
+        # 2026 年有两条（水星段止于 2026-10-02；北交点段 2026-10-02→2029-10-02），
+        # 只印第一条会把覆盖窗口后半段的那条整段漏掉。这里按「大期/副期 起止」去重后全印。
+        parts, seen = [], set()
+        for row in fd:
+            key = (row.get("major_cn"), row.get("major_start"), row.get("major_end"),
+                   row.get("sub_cn"), row.get("sub_start"), row.get("sub_end"))
+            if key in seen:
+                continue
+            seen.add(key)
+            if row.get("sub_cn"):
+                parts.append(f"大期 {row.get('major_cn', '')}"
+                             f"（{row.get('major_start', '')} ~ {row.get('major_end', '')}）"
+                             f"，副期 {row.get('sub_cn', '')}"
+                             f"（{row.get('sub_start', '')} ~ {row.get('sub_end', '')}）")
+            else:
+                # 交点段不分子周期（阿布·马谢尔版口径）——如实写出来，不印空括号
+                parts.append(f"大期 {row.get('major_cn', '')}"
+                             f"（{row.get('major_start', '')} ~ {row.get('major_end', '')}）"
+                             "，**该段不分子周期**（交点无庙宫）")
+        lines.append("法达：" + "；".join(parts))
     elif isinstance(fd, dict) and fd.get("major_cn"):
         lines.append(f"法达：大期 {fd.get('major_cn')}"
                      f"（{fd.get('major_start', '')} ~ {fd.get('major_end', '')}）")
+
+    # v1.8.0（首轮独立审查 S2）：高危主题必须给「并行咨询持牌专业人士」提示
+    # （`references/06` §4.1 A1/A4 标的是**必须**，而 v1.7.0 的产物里 0 命中）。
+    if topic.referral:
+        lines.append(topic.referral)
 
     # 照 `references/08` 的层级规则：**两套技法同指**才算可用窗口
     both = sorted(set(hit_years) & set(sa_years))
@@ -692,9 +732,11 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
             # `#/params`+01+04，照它去核对应期只会撞空。
             # v1.8.0：来源出处改成**库内锚点**（`references/NN-x.y`）——库内已无外链与来源列表，
             # 「这条结论凭什么」只能靠锚点回答；锚点由 `lib/anchors.py` 统一解析。
-            L += [f"> 锚点：{a_line}。其中 P1–P3、P5 的每一步都能在 `chart-data.json#/params` 与 "
-                  f"`01-本命盘.md`、`04-宫主星与接纳互容.md` 里逐字核对；"
-                  f"**P4 应期**来自 `chart-data.json#/timing`（同一份数据的可读版是 `05-应期节点.md`）。"]
+            L += [f"> 锚点：{a_line}。复核入口："
+                  f"点位与宫位在 `chart-data.json#/params`；**强度分与尊贵/损害**在 "
+                  f"`chart-data.json#/classical`；**相位与入相/出相**在 `chart-data.json#/aspects`"
+                  f"（`01-本命盘.md` 印相位但**不印方向**）；宫主星与接纳在 `04-宫主星与接纳互容.md`；"
+                  f"**P4 应期**来自 `chart-data.json#/timing`（可读版 `05-应期节点.md`）。"]
         else:
             body = _plain(v.reading)
             if body.startswith(v.topic.name + "："):

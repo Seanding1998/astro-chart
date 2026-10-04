@@ -340,6 +340,11 @@ def appendix_md(*, params: dict, kind: str, version: str,
          orb_row,
          point_row,
          kind_row,
+         # v1.8.0（首轮独立审查 S3）：流年行运的容许度必须在口径表里声明（引擎 3°），
+         # 否则读者无从判断「为什么这条流年成立、那条不成立」。
+         *(("| 流年行运容许度 | 引擎 `PREDICTIVE_ACTIVE_ASPECTS = 3°`；报告只列**精准成相**"
+            "（残余误差 < 0.05°），逐条时刻见 `流年相位.csv` |",)
+           if kind == "forecast" else ()),
          f"| 出生时间 | {birth.get('local_datetime', '—')}（{birth.get('timezone', '—')}） |",
          f"| 出生地 | {birth.get('city') or '—'}（纬 {birth.get('latitude')}，经 {birth.get('longitude')}） |",
          chiron_row,

@@ -129,6 +129,20 @@ def _looks_pre(ln: str) -> bool:
     return bool(_ALIGNED_RE.search(ln))
 
 
+#: 给 agent 看的过程提示行（**不进对外 HTML**；见 `strip_scaffold`）
+_SCAFFOLD_RE = re.compile(r"⛔\s*待\s*agent|防假读门禁")
+
+
+def strip_scaffold(md: str) -> str:
+    """**对外 HTML 不渲染 agent 脚手架行**（v1.8.0；首轮独立审查附注）。
+
+    分步 md 里给 agent 看的「⛔ 待 agent 完成」与内部流程语（如「防假读门禁：只写文件名不算」）
+    是**过程提示**，不该出现在交付给客户的 `report.html` 里——v1.7.0 之前它们会原样渲染进附录。
+    只丢这些行，md 原文（`md_full` / 磁盘文件）保持逐字不动。
+    """
+    return "\n".join(ln for ln in md.splitlines() if not _SCAFFOLD_RE.search(ln))
+
+
 def md_to_html(md: str) -> str:
     """极简 Markdown → HTML（子集见模块 docstring）。
 
@@ -1290,7 +1304,7 @@ def render_html(rd: dict) -> str:
         inner = "".join(
             f'<section class="report-section layer-verdict" id="step-{k}">'
             f'<h2 class="section-title">{k} · {_esc(titles.get(k, k))}</h2>'
-            f'<div class="verdict-box">{md_to_html(md_full[k])}</div></section>'
+            f'<div class="verdict-box">{md_to_html(strip_scaffold(md_full[k]))}</div></section>'
             for k in verdict_keys)
         verdict_html = f'<div id="sec-verdict">{inner}</div>'
 
@@ -1301,7 +1315,7 @@ def render_html(rd: dict) -> str:
         note = f'<p class="step-meta">{_esc(str(st.get("note") or ""))}</p>'
         steps_html += (f'<section class="report-section {cls}" id="step-{k}">'
                        f'<h2 class="section-title">{k} · {_esc(titles.get(k, k))}</h2>'
-                       f'{note}{md_to_html(md_full[k])}</section>')
+                       f'{note}{md_to_html(strip_scaffold(md_full[k]))}</section>')
 
     risk_keys = [k for k in order if "反证" in md_full[k]]
     risk_html = ""

@@ -1036,6 +1036,33 @@ def collect() -> list[Check]:
                         and "## 参考资料加载条件表（唯一源点）" in skill
                         and "### 强制加载路由表（单一权威）" not in skill))
 
+    # ‥ 4e) v1.8.0（批次 6）：三处下沉——算法进代码、算例进测试、范例进 examples/
+    ex_dir = SKILL_ROOT / "examples"
+    ex_files = sorted(p.name for p in ex_dir.glob("范例-*.md")) if ex_dir.is_dir() else []
+    tm = _read("scripts/lib/timing.py")
+    sec08 = _block(_read("references/08-应期与断事.md"), "## 第五节")
+    sec09 = _block(_read("references/09-断语模板与判断流程.md"), "## 第五节")
+    sec03 = _block(_read("references/03-行运.md"), "### 4.1 ")
+    checks.append(_bool("下沉 / examples/ 三个范例 + README 在位", "3 + README",
+                        f"{len(ex_files)} 个：{'、'.join(ex_files)}", "examples/",
+                        len(ex_files) == 3 and (ex_dir / "README.md").is_file()))
+    checks.append(_bool("下沉 / 08 §5 只剩指针（算法进了 lib/timing.py）", "≤900 字符且指向 timing.py",
+                        f"{len(sec08)} 字符", "references/08-应期与断事.md",
+                        bool(sec08) and len(sec08) <= 900 and "timing.py" in sec08))
+    checks.append(_bool("下沉 / 09 §5 只剩指针（范例进了 examples/）", "≤700 字符",
+                        f"{len(sec09)} 字符", "references/09-断语模板与判断流程.md",
+                        bool(sec09) and len(sec09) <= 700 and "examples/" in sec09))
+    checks.append(_bool("下沉 / 03 §4.1 只剩指针（表进了 AGE_BANDS）", "≤700 字符",
+                        f"{len(sec03)} 字符", "references/03-行运.md",
+                        bool(sec03) and len(sec03) <= 700 and "AGE_BANDS" in sec03))
+    checks.append(_bool("下沉 / lib/timing.py 承接算法与年龄量级", "docstring 两节 + AGE_BANDS",
+                        None, "scripts/lib/timing.py",
+                        "逐技法算法与阈值" in tm and "生命阶段性的行运量级" in tm
+                        and "AGE_BANDS" in tm))
+    checks.append(_bool("下沉 / 三个可复算算例成了测试断言", "tests/test_timing_knowledge.py 存在",
+                        None, "tests/",
+                        (SKILL_ROOT / "tests" / "test_timing_knowledge.py").is_file()))
+
     # ‥ 5) 历史地方时（LMT）口径
     ct_src = _read("scripts/lib/civil_time.py")
     checks.append(_bool("口径 / lib/civil_time.py 政策为 tzdata", 'POLICY = "tzdata"',

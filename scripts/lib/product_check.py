@@ -162,7 +162,9 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
         for key in LAYERED_BLOCK_KEYS:
             if key not in block:
                 rep.bad(f"{f} 的【本节·输出】块内缺键: {key}")
-        if k == "06" and AGENT_TODO_MARK in t:
+        # v1.8.0（首轮独立审查附注）：生成器写的是「⛔ 待 agent 完成」，而常量是「⛔ 待 agent 填写」
+        # → 精确子串永不命中，骨架只剩 report_render 那条兜底。这里用正则兼容两种写法。
+        if k == "06" and re.search(r"⛔\s*待\s*agent", t):
             rep.warn(f"{f} 仍是**空骨架**（{AGENT_TODO_MARK}）：对外交付前必须由 agent 补齐"
                      f"断语依据 / 成立条件 / 反证条件 / references 关键句摘录（第 6 层独立审查把关）")
         if k == "06" and kind in ("chart", "forecast"):
