@@ -423,6 +423,15 @@ def _engine_aspects(subject) -> dict[frozenset, tuple[str, float]]:
     return cached
 
 
+def natal_aspects(subject) -> dict[frozenset, tuple[str, float]]:
+    """**公开别名**：引擎本命相位表（`frozenset({点名}) -> (aspect_en, orb)`）。
+
+    v1.8.0 起 `lib/patterns.py`（格局检测）与接纳/互容判定共用这一张表——
+    同一件事只有一处实现，避免「报告印的相位」与「格局判的相位」两套各自为准。
+    """
+    return _engine_aspects(subject)
+
+
 def _aspect_between(subject, a: str, b: str) -> str | None:
     """两颗星是否成相位——**以引擎的本命相位表为准**（报告印的就是这张表）。"""
     hit = _engine_aspects(subject).get(frozenset({a, b}))

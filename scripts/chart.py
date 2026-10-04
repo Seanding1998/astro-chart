@@ -336,6 +336,10 @@ def main() -> None:
         json.dumps(wrapped, ensure_ascii=False, indent=2), encoding="utf-8")
 
     base_text = render_text(params, aspects, degraded)
+    # v1.8.0 新增段落：格局（事实层——只写结构判据，含义在 references/格局速查.md）
+    from lib import patterns as patterns_mod
+    patterns = patterns_mod.detect(subject)
+    base_text = base_text.rstrip("\n") + "\n" + "\n".join(patterns_mod.report_block(patterns))
     # v1.2.0 新增段落（追加在尾部；上面本命段一个字节未动）：
     #  宫主星与接纳互容 + 断语模板索引（本命盘不给流年范围，故不含应期节点段）
     rulers_lines = render_classical.house_rulers_block(subject, width=66, bracket=False)
@@ -450,7 +454,7 @@ def main() -> None:
         data={"birth": params.get("birth"), "config": params.get("config"),
               "location": {"source": loc.source, "lat": loc.lat, "lng": loc.lng,
                            "tz": loc.tz, "notes": loc.notes},
-              "params": params, "aspects": aspects,
+              "params": params, "aspects": aspects, "patterns": patterns,
               "classical": dignity_mod.summary(subject),
               "validation": {"verify": ver_res}},
         title=f"星盘报告 · {args.name}",

@@ -20,6 +20,8 @@ CHARTS = {n: BASELINE / "charts" / n / f"{n}_params.json"
 SECTION_RULERS = "宫主星与接纳互容（古典技法）"
 SECTION_TIMING = "应期节点（主星限·月限·法达·太阳弧·ZR·主限）"
 SECTION_TEMPLATE = "断语模板索引"
+#: v1.8.0：格局段也是**追加**的新段落（插在本命段之后、古典技法段之前）
+SECTION_PATTERNS = "格局（引擎检测"
 
 
 @pytest.fixture(scope="module")
@@ -74,11 +76,24 @@ FROZEN = SKILL_ROOT / "tests" / "frozen"
 
 
 def _cut_index(lines: list[str]) -> int:
-    """新段落真正的起点：渲染器在段落标题前固定插「空行 + 分隔线」，那两行属于新段落。"""
-    label = next(i for i, l in enumerate(lines) if SECTION_RULERS in l)
-    assert lines[label - 1].startswith("-"), lines[label - 1]
-    assert lines[label - 2].strip() == "", repr(lines[label - 2])
-    return label - 2
+    """新段落真正的起点：渲染器在段落标题前固定插「空行 + 分隔线」，那两行属于新段落。
+
+    v1.8.0：新段落不止一个（格局段 + 古典技法段…），取**最早**的那个——
+    「旧行一个字节不动」这条保证说的是「所有追加点之前的内容」，不是「只有第一个追加点」。
+    """
+    cuts: list[int] = []
+    for marker in (SECTION_PATTERNS, SECTION_RULERS):
+        hit = next((i for i, l in enumerate(lines) if marker in l), None)
+        if hit is None:
+            continue
+        assert lines[hit - 1].startswith("-"), (marker, lines[hit - 1])
+        assert lines[hit - 2].strip() == "", (marker, repr(lines[hit - 2]))
+        cuts.append(hit - 2)
+    assert cuts, "找不到任何已知的新段落标题"
+    cut = min(cuts)
+    while cut > 0 and lines[cut - 1].strip() == "":
+        cut -= 1                      # 段落之间的连续空行也属于新段落
+    return cut
 
 
 def _norm(text: str) -> list[str]:

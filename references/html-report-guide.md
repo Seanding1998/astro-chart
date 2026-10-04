@@ -90,6 +90,7 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 | `chart` | object | **报告首页的星盘图**（v1.7.0）。`{file, bytes, svg, problems[], note}`：`file` = 产物目录里那份 SVG 的文件名（无图 = `null`）；`svg` = **内嵌的 SVG 原文**（读入时已剥掉 XML 声明/HTML 注释、并清掉 `script`/`foreignObject`/`on*` 事件属性）；`problems` 非空即 error；`note` 例如「SVG 文件已不在目录，沿用已内嵌的那份」 |
 | `chart.file` | string \| null | 目录里挑中的 SVG 文件名。挑选顺序：`*双轮盘*.svg` → `*本命盘*.svg` → `*_natal.svg` → 任意 `*.svg` |
 | `chart.svg` | string | **逐字内嵌**的 SVG（不是路径）。报告要能单文件交付，所以图不进 `<img src>` |
+| `patterns` | array | **格局**（v1.8.0）：`chart-data.json#/patterns` 原样。每项 `{id, key, name_cn, members[], members_cn[], status, orb_max, detail}`；`id` = `GK-01`…`GK-08`（同时就是锚点，读法见 `references/格局速查.md`）；`status` ∈ `严格成局`/`成局`；没有格局时是 `[]`（**不是**缺字段） |
 
 ## 4. `transit` 逐字段
 
@@ -129,6 +130,7 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 | 8 | 观感判据：class/id 选择器 ≥ 40、内嵌 CSS ≥ 6 KB | 报告要能一眼分出盘面/断语/应期/风险/附录 |
 | 9 | **`报告数据.json` 与磁盘分步 md 同步** | agent 补齐 06 之后忘了重渲染 = HTML 陈旧副本（F-20） |
 | 10 | **星盘图（v1.7.0）**：`natal.chart` 存在且类型正确；有 `svg` 时它必须是 `<svg>`、无危险构造；**`report.html` 里必须有 `<svg`**（JSON 有图而 HTML 没有 = 陈旧副本） | 报告前面部分要有星盘图，且图与其余内容同源；「没图」只给**警告**，「图坏了」才阻断 |
+| 11 | **格局（v1.8.0）**：`natal.patterns` 是列表；每项的 `id ∈ GK-01…GK-08`、`status ∈ {严格成局, 成局}`；有格局时 `report.html` 里必须有 `class="pattern-table"` | 格局只有一个权威（`lib/patterns.py` → `#/patterns`）；报告里有几张 `pat-id` 行就有几项 |
 
 ---
 

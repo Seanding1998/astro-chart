@@ -305,12 +305,15 @@ code,.md-code{background:var(--code);border-radius:4px;padding:1px 5px;
 .panel-title{margin:0 0 8px;font-size:14px;color:var(--muted);letter-spacing:.4px}
 .planet-table,.house-table,.angle-table,.aspect-table,.timing-table{width:100%;
   border-collapse:collapse;font-size:13.5px}
-.planet-table th,.house-table th,.angle-table th,.aspect-table th,.timing-table th{
+.planet-table th,.house-table th,.angle-table th,.aspect-table th,.timing-table th,.pattern-table th{
   background:var(--code);border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}
-.planet-table td,.house-table td,.angle-table td,.aspect-table td,.timing-table td{
+.planet-table td,.house-table td,.angle-table td,.aspect-table td,.timing-table td,.pattern-table td{
   border-bottom:1px solid #eef1f4;padding:4px 6px;vertical-align:top}
 .aspect-grid{margin:10px 0 4px}
-.aspect-table td.orb,.timing-table td.orb{font-variant-numeric:tabular-nums;text-align:right}
+.aspect-table td.orb,.timing-table td.orb,.pattern-table td.orb{
+  font-variant-numeric:tabular-nums;text-align:right}
+.pattern-grid{margin:10px 0 4px}
+.pattern-table td.pat-id{color:var(--muted);font-size:11.5px}
 
 /* 标签（逆行/燃烧/尊贵） */
 .tag{display:inline-block;border-radius:4px;padding:0 6px;font-size:11.5px;margin-right:3px}
@@ -605,6 +608,9 @@ def _natal_block(data: dict, *, chart: dict | None = None) -> dict:
         "houses": houses,
         "aspects": norm_aspects,
         "classical": data.get("classical") or {},
+        # v1.8.0：格局检测结果（唯一实现在 `lib/patterns.py`；缺字段＝该产物没有格局段，
+        # 不是「没有格局」——报告里印的永远是这份列表本身）
+        "patterns": data.get("patterns") or [],
         # v1.7.0：报告首页的星盘图（内嵌 SVG；没有图时是空对象，不是缺字段）
         "chart": chart or {"file": None, "bytes": 0, "svg": "", "problems": [], "note": ""},
     }
@@ -859,6 +865,30 @@ def _validate_review(rd: dict) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def _validate_patterns(rd: dict) -> tuple[list[str], list[str]]:
+    """v1.8.0：格局段的结构判据（HTML ↔ JSON 的同源检查在 `validate()` 里做）。
+
+    - 缺 `patterns` 字段：不阻断（老产物没有这一段）
+    - 有 `patterns` 但 id/status 非法、或缺 name_cn/detail：阻断（那是渲染层读了脏数据）
+    """
+    errors: list[str] = []
+    items = (rd.get("natal") or {}).get("patterns")
+    if items is None:
+        return errors, []
+    if not isinstance(items, list):
+        return [f"`natal.patterns` 类型应为 array，实际 {type(items).__name__}"], []
+    want = {f"GK-{i:02d}" for i in range(1, 9)}
+    for p in items:
+        pid = str(p.get("id") or "")
+        if pid not in want:
+            errors.append(f"`natal.patterns` 里的 id 不在 GK-01…GK-08：{pid or '(空)'}")
+        if p.get("status") not in ("严格成局", "成局"):
+            errors.append(f"格局 {pid} 的 status 非法：{p.get('status')}")
+        if not p.get("name_cn") or not p.get("detail"):
+            errors.append(f"格局 {pid} 缺 name_cn 或 detail")
+    return errors, []
+
+
 def _validate_chart(rd: dict) -> tuple[list[str], list[str]]:
     """v1.7.0：报告首页星盘图。
 
@@ -963,6 +993,9 @@ def validate(rd: dict, *, html: str | None = None, strict_look: bool = True) -> 
         e6, w6 = _validate_transit(rd)
         errors += e6
         warnings += w6
+        e7, w7 = _validate_patterns(rd)
+        errors += e7
+        warnings += w7
     else:
         warnings = []
     stats: dict = {}
@@ -977,6 +1010,16 @@ def validate(rd: dict, *, html: str | None = None, strict_look: bool = True) -> 
                           "——HTML 是陈旧副本，跑一次 `generate_report.py --republish-layers`")
         if has_svg and not want_svg:
             errors.append("`report.html` 里有 `<svg`，但 `报告数据.json` 里没有星盘图数据"
+                          "——两边不同源，重渲染一次")
+        # v1.8.0：同理，格局有数据就必须真渲染出来（防陈旧副本）
+        want_pat = bool(((rd.get("natal") or {}).get("patterns") or []))
+        has_pat = 'class="pattern-table"' in html
+        if want_pat and not has_pat:
+            errors.append("`报告数据.json#/natal/patterns` 里有格局，但 `report.html` 里没有"
+                          " `class=\"pattern-table\"`——HTML 是陈旧副本，"
+                          "跑一次 `generate_report.py --republish-layers`")
+        if has_pat and not want_pat:
+            errors.append("`report.html` 里有格局表，但 `报告数据.json` 里没有 `natal.patterns`"
                           "——两边不同源，重渲染一次")
         if strict_look:
             if stats["selectors"] < MIN_SELECTORS:
@@ -1022,6 +1065,28 @@ def _natal_panel(natal: dict) -> str:
         f'<td>{_esc(str(a.get("p2") or ""))}</td>'
         f'<td class="orb">{a.get("orb")}°</td></tr>'
         for a in (natal.get("aspects") or []))
+    # v1.8.0：格局（唯一权威是 `chart-data.json#/patterns`；这里只做展示，不重判）
+    pats = natal.get("patterns") or []
+    if pats:
+        pat_rows = "".join(
+            f'<tr><td class="p-name">{_esc(str(p.get("name_cn") or ""))}</td>'
+            f'<td class="a-name">{_esc("、".join(p.get("members_cn") or []))}</td>'
+            f'<td class="orb">{"—" if p.get("orb_max") is None else p["orb_max"]}</td>'
+            f'<td>{_esc(str(p.get("status") or ""))}</td>'
+            f'<td class="pat-id">{_esc(str(p.get("id") or ""))}</td></tr>'
+            for p in pats)
+        pat_block = (
+            '<div class="pattern-grid">'
+            f'<h3 class="panel-title">格局（{len(pats)} 项；判据与读法见 '
+            '<code>references/格局速查.md</code>）</h3>'
+            '<table class="pattern-table"><thead><tr><th>格局</th><th>成员</th>'
+            '<th>最大 orb</th><th>成局</th><th>编号</th></tr></thead>'
+            f'<tbody>{pat_rows}</tbody></table>'
+            '<div class="tag-legend">本工具不判 Jones 图形格局与合盘跨盘格局；'
+            '有没有这个格局一律以 <code>chart-data.json#/patterns</code> 为准，禁止手动判定。'
+            '</div></div>')
+    else:
+        pat_block = ""
     return f"""<div class="chart-panel">
   <div class="panel-col panel-planets">
     <h3 class="panel-title">行星 / 虚点</h3>
@@ -1042,6 +1107,7 @@ def _natal_panel(natal: dict) -> str:
       <span class="tag tag-speed">近似</span>（凯龙等走 Keplerian 近似的点位）</div>
   </div>
 </div>
+{pat_block}
 <div class="aspect-grid">
   <h3 class="panel-title">本命相位（{len(natal.get('aspects') or [])} 条，按误差排序）</h3>
   <table class="aspect-table"><thead><tr><th>星 A</th><th>相位</th><th>星 B</th><th>误差</th></tr></thead>

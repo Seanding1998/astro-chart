@@ -835,6 +835,37 @@ def collect() -> list[Check]:
                         None, "references/html-report-guide.md",
                         "| `chart` | object |" in guide and "星盘图（v1.7.0）" in guide))
 
+    # ‥ 4b) v1.8.0：格局能力（唯一实现 + 文档与代码互查）
+    pat = _read("scripts/lib/patterns.py")
+    quick = _read("references/格局速查.md")
+    code_ids = set(re.findall(r'"(GK-\d{2})"', pat))
+    doc_ids = set(re.findall(r"\|\s*(GK-\d{2})\s*\|", quick))
+    want_ids = {f"GK-{i:02d}" for i in range(1, 9)}
+    checks.append(_bool("格局 / lib/patterns.py 定义 GK-01…GK-08", "8 个",
+                        f"{len(code_ids)} 个", "scripts/lib/patterns.py", code_ids == want_ids))
+    checks.append(_bool("格局 / 速查表与代码 id 一一对应（防两套口径）", "完全一致",
+                        f"代码 {len(code_ids)} / 文档 {len(doc_ids)}",
+                        "references/格局速查.md ↔ scripts/lib/patterns.py",
+                        doc_ids == code_ids))
+    checks.append(_bool("格局 / 两个入口都调用 detect()（唯一实现，不各写一套）",
+                        "chart + forecast",
+                        "、".join(x for x in ("chart", "forecast")
+                                  if "patterns_mod.detect" in _read(f"scripts/{x}.py")) or "都没有",
+                        "scripts/chart.py + scripts/forecast.py",
+                        all("patterns_mod.detect" in _read(f"scripts/{x}.py")
+                            for x in ("chart", "forecast"))))
+    checks.append(_bool("格局 / 机读产物带 patterns（chart-data + 报告数据 natal.patterns）",
+                        "两处都有",
+                        "report_render=" + ("有" if '"patterns": data.get("patterns")' in rr
+                                            else "缺"),
+                        "scripts/lib/report_render.py + scripts/{chart,forecast}.py",
+                        '"patterns": data.get("patterns")' in rr
+                        and all('"patterns": patterns' in _read(f"scripts/{x}.py")
+                                for x in ("chart", "forecast"))))
+    checks.append(_bool("格局 / 速查表写明「以 #/patterns 为权威、禁止手动判定」",
+                        "含该句", "含" if "禁止手动判定" in quick else None,
+                        "references/格局速查.md", "禁止手动判定" in quick))
+
     # ‥ 5) 历史地方时（LMT）口径
     ct_src = _read("scripts/lib/civil_time.py")
     checks.append(_bool("口径 / lib/civil_time.py 政策为 tzdata", 'POLICY = "tzdata"',

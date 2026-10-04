@@ -36,6 +36,18 @@
 | 路由表新增一行 | `SKILL.md` 第 5 层：「任何解读开始前 → `references/00-知识库总则.md`（全文，很短）」 |
 | 未动的部分 | `lib/layers.py::REF_GUIDE_*`（分步产物里印的加载清单）**本批不动**——那会改产物；批次 5 与「加载条件唯一源点」一起收敛，届时按「有意改输出」流程重录基线 |
 
+### 批次 3：格局能力（**会改产物**，按「有意改输出」流程重录基线）
+
+| 动作 | 说明 |
+|---|---|
+| 新增 `scripts/lib/patterns.py` | 格局检测的**唯一实现**（口径写在 docstring）：`grand_trine` 大三角／`t_square` T 三角／`yod` 上帝之指／`stellium` 星群（同座 ≥3，只算十大行星）／`intercepted` 劫夺宫／`mutual_reception` 互容格局（复用 `lib/dignity.receptions()`，按无序对合并双向）／`angular_contact` 合轴（≤3°）／`unaspected` 孤星 → 编号 `GK-01…GK-08` |
+| 新增 `references/格局速查.md` | 判据总表 + 逐条读法（含义／常见误判／失效条件）+ 四条规定；开头写明「**以 `chart-data.json#/patterns` 为唯一权威，禁止手动判定**」，并写明**本工具不判** Jones 图形格局与合盘跨盘格局 |
+| 产物新增 | `chart-data.json#/patterns`、`完整报告.txt` 与 `01-本命盘.md` 的「格局」事实段（只写结构与判据、不写含义）、`报告数据.json#/natal/patterns`、`report.html` 盘面段的**格局表**（`pattern-table`） |
+| 口径 | 「严格成局」＝成员相位最大 orb ≤ 3°（互容按庙/旺级）；合轴另收 ≤3°；只做**结构判定**，含义留在解读层 |
+| 判据 | 一致性检查 195 → **200**（代码 8 个 id／速查表与代码互查／两个入口都调 `detect()`／机读两处都带 patterns／速查表写明权威与禁令）；`--validate` 新增 **#11**（`natal.patterns` 结构 + `report.html` 必须真渲染出格局表，防陈旧副本） |
+| 测试 | 新增 `tests/test_patterns.py`（11 条：纯函数边界 0.01°／缺一角／跨座／顶点识别 + 三张基线盘稳定排序 + 哈尔滨劫夺盘成对判出 GK-05） |
+| 动了什么、没动什么 | 只新增字段与段落；**数值、相位、宫位、报告既有文本一字未改**（基线 diff 会在本批重录时逐项核对） |
+
 ### 后续批次（未完成，完成后补记）
 
 批次 3 格局能力（`lib/patterns.py` → `chart-data.json#/patterns` + `references/格局速查.md` + 报告段）、

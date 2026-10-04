@@ -589,6 +589,11 @@ def main() -> None:
     label = args.gender or ""
 
     natal_text = natal_section(birth_info, label, degraded)
+    # v1.8.0：格局段（事实层）——本命盘面的一部分，chart/forecast 两条路径同源同形
+    from lib import patterns as patterns_mod
+    patterns = patterns_mod.detect(NATAL)
+    natal_text = natal_text.rstrip("\n") + "\n" + "\n".join(
+        patterns_mod.report_block(patterns, width=72))
     monthly_text = monthly_section(events, args.start_year, args.end_year, ecl)
     prog_text = progression_section(args.start_year, args.end_year, y)
     # v1.2.0 新增段落（追加在尾部；以上三段一个字节未动）：
@@ -768,6 +773,8 @@ def main() -> None:
               # 逐字核对」这句承诺在 forecast 交付里是死路：既没有 `_params.json`，
               # 也没有机读相位表，相位只能肉眼在报告文本里找。
               "aspects": _natal_aspects(NATAL),
+              # v1.8.0：格局检测（唯一实现在 lib/patterns.py；报告段与机读段同一次调用）
+              "patterns": patterns,
               "range": {"start_year": args.start_year, "end_year": args.end_year,
                         "events": len(events)},
               "classical": dignity_mod.summary(NATAL),

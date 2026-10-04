@@ -76,6 +76,7 @@ astro-chart/
 | **references 知识库：自立化**（v1.8.0） | `references/` 里**不含外链与来源出处**（原来源材料移档 `_archive/sources/`，**不参与加载**）↔ 来源可信度标签退役、改为中文措辞 ↔ `references/00-知识库总则.md`（共同前提**唯一权威**，10 篇只留指针）↔ `SKILL.md` 路由表 ↔ `lib/layers.py::REF_GUIDE_*` | `check_release_consistency.py::references_hygiene`（零外链 / 零来源标签 / `references` 下无 `sources/` / 总则被路由引用）+ `tests/test_references_structure.py` |
 | **历史地方时（LMT）口径**（v1.7.0） | `lib/civil_time.py`（**唯一政策**：tzdata 历史记录；4 个 kerykeion 调用点补丁）↔ 三入口 `install()` ↔ `lib/selfcheck.check_timezone`（并列打印两个口径）↔ 附论口径表的 `POLICY_ROW` ↔ `CHANGELOG` 的量化表 | `check_release_consistency.py`（政策/入口/自检/附论 + 1900 上海 29143/29153）+ `tests/test_civil_time.py` |
 | **报告首页星盘图**（v1.7.0） | `lib/report_render.py`（`CHART_SVG_PRIORITY` / `natal.chart` / 消毒与判据）↔ `references/html-report-guide.md` 字段表与判据 #10 ↔ 三入口的 SVG 落盘顺序（必须在 `write_layered` 之前）↔ `lib/product_check.py` | `tests/test_report_chart.py` + `test_baseline_hashes.py`（自包含 + 位置） |
+| **格局能力**（v1.8.0） | `lib/patterns.py`（**唯一实现**，口径写在 docstring）↔ `references/格局速查.md`（GK-01…GK-08 编号一一对应）↔ `chart-data.json#/patterns` ↔ `报告数据.json#/natal/patterns` ↔ `report.html` 的 `pattern-table` ↔ `SKILL.md` 路由表 | `check_release_consistency.py` 的 5 条格局判据 + `tests/test_patterns.py`（边界：0.01°、缺一角、跨座、劫夺盘）+ `--validate` 判据 #11 |
 | **tag 纪律**（v1.7.0） | tag 一旦创建**不得移动**；打错就发新版本。`v1.6.0` 冻结在 `3db7152` | `check_release_consistency.py` 的 `git rev-list -n 1 v1.6.0` 判据 |
 
 ## 4. 输出中立性：这条底线怎么守
