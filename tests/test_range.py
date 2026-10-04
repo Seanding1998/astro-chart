@@ -28,9 +28,14 @@ def _rows(path: Path) -> list[tuple]:
 
 
 def _forecast(name: str, y0: int, y1: int, outdir: Path) -> dict:
-    r = run(["scripts/forecast.py"] + CHART_CMDS[name] +
-            ["--start-year", str(y0), "--end-year", str(y1),
-             "--outdir", str(outdir)])
+    """跑一份流年产物——走**产物缓存**（同一输入 + 同一份代码只算一次）。"""
+    from conftest import cached_run
+
+    r = cached_run("forecast", ["scripts/forecast.py"] + CHART_CMDS[name] +
+                   ["--start-year", str(y0), "--end-year", str(y1),
+                    "--outdir", str(outdir)],
+                   outdir, {"name": name, "y0": y0, "y1": y1,
+                            "cmds": CHART_CMDS[name]})
     return {"rc": r.returncode, "stdout": r.stdout, "stderr": r.stderr,
             "dir": outdir}
 

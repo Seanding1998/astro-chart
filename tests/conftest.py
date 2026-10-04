@@ -50,6 +50,36 @@ def run(args: list[str], timeout: int = 900, env: dict | None = None) -> subproc
                           env=e)
 
 
+def cached_run(kind: str, argv: list[str], outdir, key_payload: dict,
+               timeout: int = 900):
+    """跑脚本，但先查**产物缓存**：同一输入 + 同一份代码只算一次（见 `lib/product_cache.py`）。
+
+    为什么需要它：一次流年要跑完整星历计算（20–60 秒），而同一份输入在本套测试里会被反复用到
+    （十几条用例各要一份「本人 2026–2028」）。不缓存就是把同一件事算十几遍。
+
+    `key_payload` 必须**完整**描述这份产物的输入（姓名/日期/时间/经纬度/时区/年区间/相关 flag），
+    否则不同输入的产物会串味。缓存键里还含源码指纹，所以改了代码一定会重算。
+    """
+    import sys as _sys
+
+    _sys.path.insert(0, str(SKILL_ROOT / "scripts"))
+    from lib import product_cache
+
+    key = product_cache.make_key(kind, key_payload)
+    hit = product_cache.materialize(key, outdir)
+    if hit is not None:
+        # 命中时**连运行输出一起重放**，调用方看到的 rc/stdout/stderr 与真跑一致
+        return subprocess.CompletedProcess([str(PY)] + argv, hit.get("rc", 0),
+                                           stdout=hit.get("stdout", ""),
+                                           stderr=hit.get("stderr", ""))
+    r = run(argv, timeout=timeout)
+    if r.returncode == 0:
+        product_cache.put(key, outdir, run_info={"rc": r.returncode,
+                                                 "stdout": r.stdout,
+                                                 "stderr": r.stderr})
+    return r
+
+
 CHIRON_RE = re.compile(r"凯龙")
 CHIRON_KEYS = ("凯龙",)
 

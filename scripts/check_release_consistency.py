@@ -482,6 +482,25 @@ def collect() -> list[Check]:
         checks.append(_bool(f"断语 / {rel} 说清楚 06 是断语而非空骨架", "断语",
                             "断语" if "断语" in doc else None, rel, "断语" in doc))
 
+    # ---- v1.5.0 产物缓存：键必须含源码指纹，否则会拿旧产物冒充新结果
+    pc_src = _read("scripts/lib/product_cache.py")
+    for token, why in (("def make_key(", "缓存键构造"),
+                       ("def code_digest(", "源码指纹"),
+                       ("MARKER = \".complete\"", "完整性标记"),
+                       ("RUN_FILE = \"_run.json\"", "运行输出重放")):
+        checks.append(_bool(f"产物缓存 / {why}", token, token if token in pc_src else None,
+                            "scripts/lib/product_cache.py", token in pc_src))
+    checks.append(_bool("产物缓存 / 键里确实混入了 code_digest()",
+                        '"code": code_digest()',
+                        None, "scripts/lib/product_cache.py",
+                        '"code": code_digest()' in pc_src))
+    conf = _read("tests/conftest.py")
+    checks.append(_bool("产物缓存 / 测试有公共 cached_run", "def cached_run(",
+                        None, "tests/conftest.py", "def cached_run(" in conf))
+    md = _read("docs/maintenance.md")
+    checks.append(_bool("产物缓存 / maintenance 写明键的构成", "源码指纹",
+                        None, "docs/maintenance.md", "源码指纹" in md))
+
     return checks
 
 

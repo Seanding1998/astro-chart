@@ -113,7 +113,10 @@ def test_evidence_appendix_keeps_five_sections(ben):
 # ── 端到端：断语真的进了交付物 ──────────────────────────────────
 def test_chart_report_contains_verdicts(tmp_path):
     out = tmp_path / "c"
-    r = run(["scripts/chart.py"] + CHART_CMDS["本人"] + ["--outdir", str(out)])
+    from conftest import cached_run
+    r = cached_run("chart", ["scripts/chart.py"] + CHART_CMDS["本人"]
+                   + ["--outdir", str(out)], out,
+                   {"name": "本人", "cmds": CHART_CMDS["本人"]})
     assert r.returncode == 0, r.stderr[-1500:]
     report = (out / "本人_report.txt").read_text(encoding="utf-8")
     assert "【断语 · 剖析】" in report
@@ -130,8 +133,12 @@ def test_chart_report_contains_verdicts(tmp_path):
 @pytest.mark.slow
 def test_forecast_report_contains_verdicts_with_windows(tmp_path):
     out = tmp_path / "f"
-    r = run(["scripts/forecast.py"] + CHART_CMDS["本人"] +
-            ["--start-year", "2026", "--end-year", "2026", "--outdir", str(out)])
+    from conftest import cached_run
+    r = cached_run("forecast", ["scripts/forecast.py"] + CHART_CMDS["本人"]
+                   + ["--start-year", "2026", "--end-year", "2026",
+                      "--outdir", str(out)], out,
+                   {"name": "本人", "y0": 2026, "y1": 2026,
+                    "cmds": CHART_CMDS["本人"]})
     assert r.returncode == 0, r.stderr[-1500:]
     report = (out / "完整报告.txt").read_text(encoding="utf-8")
     assert "【断语 · 剖析】" in report

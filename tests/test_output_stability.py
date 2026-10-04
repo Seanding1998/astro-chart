@@ -29,15 +29,24 @@ CHART_CHIRON_LINES = {"本人": 4, "叶": 3, "张": 5}
 FROZEN = SKILL_ROOT / "tests" / "frozen"
 
 
-def _chart(name: str, outdir: Path) -> dict:
-    return run(["scripts/chart.py"] + CHART_CMDS[name] +
-               ["--outdir", str(outdir)])
+def _cached(kind: str, name: str, outdir: Path, extra: dict, argv: list[str]):
+    """排盘/流年只算一次：走 conftest 的产物缓存（命中时连 stdout/rc 一起重放）。"""
+    from conftest import cached_run
+
+    return cached_run(kind, argv, outdir, {"name": name, **extra})
 
 
-def _forecast(name: str, y0: int, y1: int, outdir: Path) -> dict:
-    return run(["scripts/forecast.py"] + CHART_CMDS[name] +
-               ["--start-year", str(y0), "--end-year", str(y1),
-                "--outdir", str(outdir)])
+def _chart(name: str, outdir: Path):
+    return _cached("chart", name, outdir, {"cmds": CHART_CMDS[name]},
+                   ["scripts/chart.py"] + CHART_CMDS[name] +
+                   ["--outdir", str(outdir)])
+
+
+def _forecast(name: str, y0: int, y1: int, outdir: Path):
+    return _cached("forecast", name, outdir, {"y0": y0, "y1": y1},
+                   ["scripts/forecast.py"] + CHART_CMDS[name] +
+                   ["--start-year", str(y0), "--end-year", str(y1),
+                    "--outdir", str(outdir)])
 
 
 @pytest.mark.slow

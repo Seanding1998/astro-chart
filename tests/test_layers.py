@@ -72,7 +72,10 @@ def test_appendix_has_core_method_rows():
 @pytest.fixture(scope="module")
 def chart_dir(tmp_path_factory):
     out = tmp_path_factory.mktemp("layers_chart")
-    r = run(["scripts/chart.py"] + CHART_CMDS["本人"] + ["--outdir", str(out)])
+    from conftest import cached_run
+    r = cached_run("chart", ["scripts/chart.py"] + CHART_CMDS["本人"]
+                   + ["--outdir", str(out)], out,
+                   {"name": "本人", "cmds": CHART_CMDS["本人"]})
     assert r.returncode == 0, r.stderr[-2000:]
     return out
 
@@ -83,7 +86,10 @@ def two_chart_dirs(tmp_path_factory):
     roots = []
     for tag in ("a", "b"):
         d = tmp_path_factory.mktemp(f"det_{tag}")
-        r = run(["scripts/chart.py"] + CHART_CMDS["本人"] + ["--outdir", str(d)])
+        from conftest import cached_run
+        r = cached_run("chart", ["scripts/chart.py"] + CHART_CMDS["本人"]
+                       + ["--outdir", str(d)], d,
+                       {"name": "本人", "cmds": CHART_CMDS["本人"]})
         assert r.returncode == 0, r.stderr[-2000:]
         roots.append(d)
     return roots[0], roots[1]
@@ -205,8 +211,10 @@ def test_synastry_layered(tmp_path):
     """合盘与排盘/推运同形态（v1.3.0 终审 🟠4）：01-跨盘相位 / 02-叠宫 / 03-合盘报告 / 04 / 05。"""
     a, b = tmp_path / "a", tmp_path / "b"
     for name, d in (("本人", a), ("叶", b)):
-        assert run(["scripts/chart.py"] + CHART_CMDS[name] +
-                   ["--outdir", str(d)]).returncode == 0
+        from conftest import cached_run
+        assert cached_run("chart", ["scripts/chart.py"] + CHART_CMDS[name]
+                          + ["--outdir", str(d)], d,
+                          {"name": name, "cmds": CHART_CMDS[name]}).returncode == 0
     out = tmp_path / "syn"
     r = run(["scripts/synastry.py", "--a", str(a / "本人_params.json"),
              "--b", str(b / "叶_params.json"), "--name-a", "本人", "--name-b", "叶",

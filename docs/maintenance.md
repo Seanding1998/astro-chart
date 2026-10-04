@@ -33,6 +33,7 @@ astro-chart/
     release_check.py  发布闸门：一致性 → 首检 → 快测 → 慢测 → 边界断言
     check_release_consistency.py   文档数字 ↔ 代码常量（107 项）
     lib/              库层（不放 CLI 参数解析）
+      product_cache.py 产物缓存：同一输入+同一份代码只算一次（键含源码指纹）（v1.5.0）
       layers.py       分层交付：分步 md 模板 + 00-目录 + chart-data.json + report.html（v1.3.0）
       dignity.py      古典技法：宫主星/尊贵/偶然状态/五档接纳与互容（v1.2.0）
       timing.py       应期技法：主星限（含月限）/法达/太阳弧/ZR/主限（v1.2.0）
@@ -61,6 +62,7 @@ astro-chart/
 | 流年 CSV 的列 | `lib/forecast_consts.py`（唯一权威）、`SKILL.md` 口径总表、`README.md` 产出表 | `check_release_consistency.py` + `test_product_check.py` |
 | 产物闸门判据（该查什么） | `lib/product_check.py`、`scripts/product_check.py`、`SKILL.md` 第 7 层表格 | `test_product_check.py`（正例必须仍通过） |
 | **分层交付的分步清单 / 文件名 / 【本节·输出】四键** | `lib/layers.py`（**单一权威**：`STEP_TITLES` / `LAYERED_STEPS_*` / `LAYERED_BLOCK_KEYS` / `DATA_SCHEMA`）、`lib/product_check.py`（导入上述常量，不另写一份）、`README.md` 产出表、`SKILL.md` 第 7 层 | `tests/test_layers.py` + `release_check.py`（产物闸门） |
+| **产物缓存（键的构成 / 命中条件）** | `lib/product_cache.py` 的 `make_key()`（必须含输入＋版本＋源码指纹）、`.complete` 标记、`_run.json` 重放 | `tests/conftest.py::cached_run` + 慢测冷/热各跑一遍 |
 | **断语规则（主题/五段式/反证条件）** | `lib/verdicts.py` 的 `TOPICS` / `falsify` ↔ `references/09` 第四节；报告那节标题 `【断语…】` | `tests/test_verdicts.py` + `product_check`（06 必须含五段） |
 | **城市表数据（`lib/city_data.tsv`）** | 由 `scripts/build_city_data.py` 重新生成（**唯一合法改法**）；来源 GeoNames（CC BY 4.0），署名同步 `SKILL.md` 第 3 层与本文 | `tests/test_cities.py` |
 | `docs/` 里的文件改名 | `SKILL.md` 参考文档段、`scripts/setup.py` 的提示语、`check_release_consistency.py` 的读取路径 | `check_release_consistency.py` |
