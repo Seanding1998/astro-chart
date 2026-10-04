@@ -218,6 +218,65 @@ def references_hygiene() -> dict:
 
 
 
+def _block(text: str, head: str) -> str:
+    """截出一个 `### 标题` 到下一个标题之间的块（找不到返回空串）。"""
+    m = re.search(r"(?ms)^" + re.escape(head) + r".*?(?=^#{2,3} |\Z)", text)
+    return m.group(0) if m else ""
+
+
+def d5_report() -> dict:
+    """v1.8.0（D5）：四处「纯条目块」必须逐条有「为什么／适用／失效」说明。
+
+    判据是**编号一一对应**——表里有、说明里没有（或反过来）都算漂移。
+    表格里的「怎么声明」不够用：D5 要的是每条讲清由来与失效条件（用户 2026-10-05 口径）。
+    """
+    problems: list[str] = []
+    counts: dict[str, int] = {}
+
+    def pair(name: str, text: str, row_pat: str, ent_pat: str) -> None:
+        rows = set(re.findall(row_pat, text, re.M))
+        ents = set(re.findall(ent_pat, text, re.M))
+        counts[name] = len(ents)
+        if rows != ents:
+            problems.append(f"{name}：表 {len(rows)} 条 / 说明 {len(ents)} 条"
+                            f"（不一致 {sorted(rows ^ ents)[:6]}）")
+
+    t02 = _read("references/02-相位与容许度.md")
+    pair("02 分歧", t02, r"^\|\s*(D\d+)\s*\|", r"^#{3,4}\s*(D\d+)\s*·")
+    t04 = _read("references/04-次限.md")
+    pair("04 误读", t04, r"^\|\s*(M\d+)\s*\|", r"^#{3,4}\s*(M\d+)\s*·")
+    t07 = _read("references/07-宫主星与接纳互容.md")
+    use_tbl = _block(t07, "### 7.6 常见误用清单")
+    use_ent = _block(t07, "### 7.9 逐条说明：20 条误用为什么错")
+    rows7 = set(re.findall(r"^\|\s*(\d+)\s*\|", use_tbl, re.M))
+    ents7 = set(re.findall(r"^#{3,4}\s*误用\s*(\d+)\s*·", use_ent, re.M))
+    counts["07 误用"] = len(ents7)
+    if rows7 != ents7:
+        problems.append(f"07 误用：表 {len(rows7)} 条 / 说明 {len(ents7)} 条"
+                        f"（不一致 {sorted(rows7 ^ ents7)[:6]}）")
+    # 07 的「分歧」四项与 7.5 索引五项也要各有说明（只数条数）
+    counts["07 分歧"] = len(re.findall(r"(?m)^#{3,4}\s*分歧[一二三四]", t07))
+    counts["07 索引"] = len(re.findall(
+        r"(?m)^#{3,4}\s*(?:现代守护星|截夺宫|宫头末尾|接纳失效|互容是否)", t07))
+    if counts["07 分歧"] < 4:
+        problems.append(f"07 分歧说明只有 {counts['07 分歧']} 条（应 4 条）")
+    if counts["07 索引"] < 5:
+        problems.append(f"07 索引说明只有 {counts['07 索引']} 条（应 5 条）")
+
+    t10 = _read("references/10-盘型选择与优先级.md")
+    rows10 = re.findall(r"(?m)^\|\s*([^|]+?)\s*\|", "".join(
+        _block(t10, f"### 3.{i} ") for i in (1, 2, 3)))
+    rows10 = [r for r in rows10 if r and r != "盘型" and not set(r) <= set("- :")]
+    ents10 = [e.strip() for e in re.findall(r"(?m)^#{4}\s*(.+)$", _block(t10, "### 3.4 "))]
+    counts["10 盘型"] = len(ents10)
+    miss = [r for r in rows10 if not any(e.startswith(r) for e in ents10)]
+    if miss:
+        problems.append(f"10 盘型：这些行没有对应说明 {miss[:6]}")
+    if len(rows10) != len(ents10):
+        problems.append(f"10 盘型：表 {len(rows10)} 行 / 说明 {len(ents10)} 条")
+    return {"problems": problems, "counts": counts}
+
+
 def requirements_pins() -> dict[str, str]:
     text = _read("requirements.txt")
     return {m.group(1).lower(): m.group(2)
@@ -865,6 +924,29 @@ def collect() -> list[Check]:
     checks.append(_bool("格局 / 速查表写明「以 #/patterns 为权威、禁止手动判定」",
                         "含该句", "含" if "禁止手动判定" in quick else None,
                         "references/格局速查.md", "禁止手动判定" in quick))
+
+    # ‥ 4c) v1.8.0（D5）：四处纯条目逐条有说明（编号一一对应）
+    d5 = d5_report()
+    c = d5["counts"]
+    checks.append(_bool("D5 / 02 分歧 15 条逐条有说明", "15",
+                        str(c.get("02 分歧", 0)), "references/02 §5.5↔§5.6",
+                        c.get("02 分歧") == 15 and not any("02" in p for p in d5["problems"])))
+    checks.append(_bool("D5 / 04 误读 14 条逐条有说明", "14",
+                        str(c.get("04 误读", 0)), "references/04 §6-5↔§6-6",
+                        c.get("04 误读") == 14 and not any("04" in p for p in d5["problems"])))
+    checks.append(_bool("D5 / 07 四条分歧 + 五项索引 + 20 条误用都有说明",
+                        "4 + 5 + 20",
+                        f"{c.get('07 分歧')} + {c.get('07 索引')} + {c.get('07 误用')}",
+                        "references/07 §7.1–7.6 ↔ §7.7–7.9",
+                        c.get("07 误用") == 20 and c.get("07 分歧") == 4
+                        and c.get("07 索引") == 5 and not any("07" in p for p in d5["problems"])))
+    checks.append(_bool("D5 / 10 三档表每行都有「为什么是这一档」", "21 行 ↔ 21 条",
+                        f"{c.get('10 盘型')} 条说明",
+                        "references/10 §3.1–3.3 ↔ §3.4",
+                        c.get("10 盘型") == 21 and not any("10" in p for p in d5["problems"])))
+    checks.append(_bool("D5 / 四处表与说明一一对应（无孤儿条目）", "0 问题",
+                        "；".join(d5["problems"][:4]) if d5["problems"] else "0 问题",
+                        "references/02/04/07/10", not d5["problems"]))
 
     # ‥ 5) 历史地方时（LMT）口径
     ct_src = _read("scripts/lib/civil_time.py")

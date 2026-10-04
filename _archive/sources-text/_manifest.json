@@ -1,0 +1,277 @@
+{
+  "proxy": "http://127.0.0.1:7897",
+  "ok": 29,
+  "fail": 3,
+  "entries": [
+    {
+      "topic": "02",
+      "url": "https://skyscript.co.uk/aspects.html",
+      "file": "02__skyscript.co.uk_aspects.html.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 44238
+    },
+    {
+      "topic": "02",
+      "url": "https://skyscript.co.uk/aspects2.html",
+      "file": "02__skyscript.co.uk_aspects2.html.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 20478
+    },
+    {
+      "topic": "02",
+      "url": "https://skyscript.co.uk/aspectorbs.html",
+      "file": "02__skyscript.co.uk_aspectorbs.html.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 4787
+    },
+    {
+      "topic": "02",
+      "url": "https://skyscript.co.uk/glossary/orbs/",
+      "file": "02__skyscript.co.uk_glossary_orbs_.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 2418
+    },
+    {
+      "topic": "02",
+      "url": "https://skyscript.co.uk/pdf/CA_pages_105_114.pdf",
+      "file": "02__skyscript.co.uk_pdf_CA_pages_105_114.pdf.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 42269
+    },
+    {
+      "topic": "02",
+      "url": "https://www.astro.com/astrology/in_aspect_e.htm",
+      "file": "02__www.astro.com_astrology_in_aspect_e.htm.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 418
+    },
+    {
+      "topic": "02",
+      "url": "https://theastrologypodcast.com/transcripts/ep-323",
+      "file": "02__theastrologypodcast.com_transcripts_ep-323.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 3124
+    },
+    {
+      "topic": "04",
+      "url": "https://cafeastrology.com/secondaryprogressions.html",
+      "file": "04__cafeastrology.com_secondaryprogressions.html.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 10711
+    },
+    {
+      "topic": "04",
+      "url": "https://cafeastrology.com/progressedmoonaspects.html",
+      "file": "04__cafeastrology.com_progressedmoonaspects.html.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 37545
+    },
+    {
+      "topic": "04",
+      "url": "https://library.keplercollege.org/into-secondary-prog/",
+      "file": "04__library.keplercollege.org_into-secondary-prog_.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 6877
+    },
+    {
+      "topic": "04",
+      "url": "https://www.astrologyuniversity.com/how-to-use-progressions/",
+      "file": "04__www.astrologyuniversity.com_how-to-use-progressions_.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 16401
+    },
+    {
+      "topic": "04",
+      "url": "https://theastrologypodcast.com/transcripts/ep-144",
+      "file": "04__theastrologypodcast.com_transcripts_ep-144.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 121823
+    },
+    {
+      "topic": "04",
+      "url": "https://www.forrestastrology.com/blogs/astrology/my-progressed-sun-sign-changes",
+      "file": "04__www.forrestastrology.com_blogs_astrology_my-progressed-sun-sign-changes.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 8728
+    },
+    {
+      "topic": "07",
+      "url": "https://skyscript.co.uk/dig2.html",
+      "file": "07__skyscript.co.uk_dig2.html.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 6320
+    },
+    {
+      "topic": "07",
+      "url": "https://skyscript.co.uk/dig3.html",
+      "file": "07__skyscript.co.uk_dig3.html.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 10026
+    },
+    {
+      "topic": "07",
+      "url": "https://skyscript.co.uk/dig5.html",
+      "file": "07__skyscript.co.uk_dig5.html.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 8127
+    },
+    {
+      "topic": "07",
+      "url": "https://skyscript.co.uk/dig6.html",
+      "file": "07__skyscript.co.uk_dig6.html.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 12703
+    },
+    {
+      "topic": "07",
+      "url": "https://skyscript.co.uk/glossary/reception/",
+      "file": "07__skyscript.co.uk_glossary_reception_.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 1715
+    },
+    {
+      "topic": "07",
+      "url": "https://skyscript.co.uk/glossary/terms/",
+      "file": "07__skyscript.co.uk_glossary_terms_.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 1372
+    },
+    {
+      "topic": "07",
+      "url": "https://skyscript.co.uk/glossary/intercepted-signs/",
+      "file": "07__skyscript.co.uk_glossary_intercepted-signs_.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 7409
+    },
+    {
+      "topic": "07",
+      "url": "https://theastrologypodcast.com/transcripts/tap-ep-287",
+      "file": "07__theastrologypodcast.com_transcripts_tap-ep-287.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 110806
+    },
+    {
+      "topic": "10",
+      "url": "https://www.astro.com/astrowiki/en/Transit",
+      "file": "10__www.astro.com_astrowiki_en_Transit.md",
+      "status": "fail",
+      "http_code": 200,
+      "chars": 413,
+      "error": "浏览器校验（Checking your browser）→ 空壳，已删并改抓 Wikipedia"
+    },
+    {
+      "topic": "10",
+      "url": "https://www.astro.com/astrowiki/en/Tertiary_progression",
+      "file": "10__www.astro.com_astrowiki_en_Tertiary_progression.md",
+      "status": "fail",
+      "http_code": 200,
+      "chars": 426,
+      "error": "浏览器校验（Checking your browser）→ 空壳，已删并改抓 Wikipedia"
+    },
+    {
+      "topic": "10",
+      "url": "https://www.astro.com/astrowiki/en/Davison_Relationship_Chart",
+      "file": "10__www.astro.com_astrowiki_en_Davison_Relationship_Chart.md",
+      "status": "fail",
+      "http_code": 200,
+      "chars": 432,
+      "error": "浏览器校验（Checking your browser）→ 空壳，已删并改抓 Wikipedia"
+    },
+    {
+      "topic": "10",
+      "url": "https://en.wikipedia.org/wiki/Astrological_transit",
+      "file": "10__wikipedia_transit.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 22175,
+      "note": "替代依据（astrowiki 有浏览器校验）"
+    },
+    {
+      "topic": "10",
+      "url": "https://en.wikipedia.org/wiki/Secondary_progression",
+      "file": "10__wikipedia_progression.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 6939,
+      "note": "替代依据（astrowiki 有浏览器校验）"
+    },
+    {
+      "topic": "10",
+      "url": "https://en.wikipedia.org/wiki/Astrological_synastry",
+      "file": "10__wikipedia_synastry.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 6939,
+      "note": "替代依据（astrowiki 有浏览器校验）"
+    },
+    {
+      "topic": "10",
+      "url": "https://en.wikipedia.org/wiki/Composite_chart",
+      "file": "10__wikipedia_composite.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 52043,
+      "note": "替代依据（astrowiki 有浏览器校验）"
+    },
+    {
+      "topic": "10",
+      "url": "https://en.wikipedia.org/wiki/Davison_chart",
+      "file": "10__wikipedia_davison.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 6635,
+      "note": "替代依据（astrowiki 有浏览器校验）"
+    },
+    {
+      "topic": "10",
+      "url": "https://en.wikipedia.org/wiki/Solar_arc",
+      "file": "10__wikipedia_solar_arc.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 6483,
+      "note": "替代依据（astrowiki 有浏览器校验）"
+    },
+    {
+      "topic": "10",
+      "url": "https://en.wikipedia.org/wiki/Mundane_astrology",
+      "file": "10__wikipedia_mundane.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 19602,
+      "note": "替代依据（astrowiki 有浏览器校验）"
+    },
+    {
+      "topic": "10",
+      "url": "https://en.wikipedia.org/wiki/Tertiary_progression",
+      "file": "10__wikipedia_tertiary.md",
+      "status": "ok",
+      "http_code": 200,
+      "chars": 6901,
+      "note": "替代依据（astrowiki 有浏览器校验）"
+    }
+  ],
+  "notes": [
+    "astro.com/astrowiki 全部页面有浏览器校验（Jina/直连都只返回「Checking your browser」空壳）→ 10 的三档表改抓 Wikipedia 对应条目做依据；凡属「实务地位」这类百科给不了的主张，在正文里如实写「未回到原文」。"
+  ]
+}
