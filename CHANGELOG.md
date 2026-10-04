@@ -82,6 +82,11 @@
 | F-24 / A8 | 行数登记过期 | `--republish-layers` 从磁盘回写 |
 | F-25 / B2 | 终审没有落盘载体 | `07` 的 `## 独立审查结论` 固定小节，闸门查其存在与非空 |
 | F-26 | CSV 带 BOM，`df['北京时间']` KeyError | 改 `utf-8` 写盘（闸门兼容两种） |
+| F-18c | 主限只给「出生后 69.37 年」不给日期，05 里只列 6/14 条 | `primary_directions` 增加 `date`（生日 + N×365.2422 天，规则一并落盘）；抬头标明「列最近 6 条，其余见 `chart-data.json`」 |
+| F-18d | 主星限只列 3 行，区间末尾 2028-10→12 无覆盖 | `timing_nodes` 多算一年，只留在区间内开始的那一段 |
+| F-18f | 「已加载 references」把**要求**写成**既成事实** | 分步 md 改为「已加载 references：无（脚本不加载解读知识）；**解读本层时必须**…」，四键名不变 |
+| P1-3 | 「两引擎交叉校验」其实是环境属性：设 `KERYKEION_BACKEND=swisseph` 后是同一个库自比、偏差 ≈0 却照旧 PASS | `check_engines` 增加后端名检查，命中即判 FAIL 并说明怎么改；同时修掉该设置下 `subject.chiron=None` 的 `AttributeError`（记 `backend-unavailable` 降级留痕） |
+| P1-5 | 1900 年前后 kerykeion 用「经度/15」替代 tzdata 历史 LMT（差 10 秒），时区项打印成自相矛盾的 FAIL | 差 <1 小时时改用 `H:MM:SS` 精度；附论「未验证边界」新增一条如实说明 |
 | R11 / C11 | `verify` 结果不影响退出码 | 三个入口默认跑 `verify_one`，`ok=False` → exit 1 |
 
 ### 治理
@@ -89,6 +94,8 @@
 - `--changed` 映射规则写进 `release_check.py` 与 `docs/maintenance.md`：① 只改文档/`references/` → 只跑一致性检查；② 改 `verdicts`/`narrative` → 只跑相关用例；③ 改引擎/输入路径 → 快测；④ **只有**改 `tests/baseline/**`、`lib/layers.py`、分块参数、缓存键才跑慢测。
 - 文档治理：会腐烂的数字（项数/用例数/耗时）改成「看运行时输出」或删掉；`verify.py` 过时 docstring 更正。
 - 一致性检查项数 **151 → 166**（只增不减）。
+- `references/` 侧三处口径更正（来自 03 号审计）：`08` 的「界表」改为「引擎有 `EGYPTIAN_TERMS`，只是应期层不用」；`01` 的本命 orb 行补上正确推理（「7.09 < 8」否证的是 6° 门槛，不是 8°）；`06` 的来源列表 1–53 重排为有序编号。
+- **tag 说明**：v1.6.0 的 tag 在发布流程内重建过一次——第一次打 tag 后同批次又落了 P1-3/P1-5/F-18c/d/f 的修补，而该 tag **尚未对外发布、未被任何地方引用**，按 `docs/maintenance.md` 的回滚规矩属允许重建的情形；已有 tag v1.0.0–v1.4.0 **未移动**。
 
 ### 已知边界（本次仍未做）
 
