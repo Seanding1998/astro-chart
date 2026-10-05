@@ -68,6 +68,11 @@ def main() -> int:
     files = collect(args)
     if not files:
         print("没有找到 *_params.json", file=sys.stderr)
+        # v1.8.6（子代理实跑 A2/B2）：报错要指路——forecast 产物本来就不产 `_params.json`
+        print("  若这是 forecast 产物目录：它不产 `_params.json`（自检在临时文件上做）。"
+              "两条替代路径：① 看 `chart-data.json#/validation`；"
+              "② 另跑一次 `chart.py --verify --outdir <子目录>` 取得 `_params.json` 再验。",
+              file=sys.stderr)
         return exitcodes.INPUT
     missing = [str(f) for f in files if not f.exists()]
     if missing:

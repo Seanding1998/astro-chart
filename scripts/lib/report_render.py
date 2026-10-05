@@ -782,20 +782,31 @@ def _parse_review(text: str) -> dict | None:
     nxt = body.find("\n## ")
     if nxt >= 0:
         body = body[:nxt]
-    out: dict = {"verdict": "", "reviewed_at": "", "findings": [], "remediated": [],
+    out: dict = {"verdict": "", "final_status": "", "reviewed_at": "", "findings": [],
+                 "remediated": [], "sections": text.count(REVIEW_HEADING),
                  "raw": body.strip()}
     m = re.search(r"^-\s*verdict\s*[:：]\s*(.*)$", body, re.M)
     if m:
         out["verdict"] = m.group(1).strip().strip("`")
+    # v1.8.6（子代理实跑 A1）：单轮制下「子代理原始判断」与「主流程修正后状态」是两件事。
+    # `verdict` 逐字保留 FAIL/PASS 快照；`final_status` 由主流程在逐条修正后写。闸门读 final_status。
+    m = re.search(r"^-\s*final_status\s*[:：]\s*(.*)$", body, re.M)
+    if m:
+        out["final_status"] = m.group(1).strip().strip("`")
     m = re.search(r"^-\s*reviewed_at\s*[:：]\s*(.*)$", body, re.M)
     if m:
         out["reviewed_at"] = m.group(1).strip().strip("`")
+    # 逐行收集 findings / remediated：**续行（缩进的编号行）要收进去**（B5）
+    field: str | None = None
     for ln in body.splitlines():
         s = ln.strip()
-        if s.startswith("- findings"):
-            out["findings"].append(s.split(":", 1)[-1].split("：", 1)[-1].strip())
-        elif s.startswith("- remediated"):
-            out["remediated"].append(s.split(":", 1)[-1].split("：", 1)[-1].strip())
+        if s.startswith("- findings") or s.startswith("- remediated"):
+            field = "findings" if s.startswith("- findings") else "remediated"
+            out[field].append(s.split(":", 1)[-1].split("：", 1)[-1].strip())
+        elif s.startswith("- "):
+            field = None                      # 其他字段：结束续行
+        elif field and s:
+            out[field][-1] = (out[field][-1] + " " + s).strip()
     return out
 
 
@@ -1083,8 +1094,8 @@ def _validate_step_text(rd: dict) -> tuple[list[str], list[str]]:
             if re.search(pat, md):
                 errors.append(f"md_full[{key}] 出现占位文本：「{pat}」")
         if skeleton:
-            warnings.append(f"md_full[{key}] 仍是**未补齐的骨架**（⛔ 待 agent）："
-                            f"对外交付前必须补齐断语依据/成立条件/反证条件/references 关键句摘录")
+            warnings.append(f"「{key}」的**底稿已生成**；待人话层改写与 references 关键句摘录"
+                            "（⛔ 待 agent／LLM）：对外交付前必须补齐")
     if total < MIN_MD_TOTAL_CHARS:
         errors.append(f"md_full 合计只有 {total} 字符（下限 {MIN_MD_TOTAL_CHARS}）")
     return errors, warnings
@@ -1173,8 +1184,18 @@ def _validate_review(rd: dict) -> tuple[list[str], list[str]]:
     if not (review.get("verdict") or "").strip():
         errors.append(f"{STEP06_FILE.replace('06-断语与解读.md', '07-独立校验.md')} 的 "
                       f"{REVIEW_HEADING} 小节存在但 verdict 为空")
-    elif review["verdict"].strip() in ("未审查", "—", "-"):
+        return errors, warnings
+    # v1.8.6（子代理实跑 B4）：本小节**只许一份**——两份会给出互相冲突的 verdict
+    if int(review.get("sections") or 1) > 1:
+        errors.append(f"`07-独立校验.md` 里有 {review['sections']} 个「{REVIEW_HEADING}」小节："
+                      "审查结论只许一份（后续说明请降为 `###` 子标题，放在同一节里）")
+    # 闸门看的是**修正后状态**：单轮制下原始 verdict 可能停在 FAIL，而 findings 已逐条落盘修掉
+    effective = (review.get("final_status") or review.get("verdict") or "").strip()
+    if effective in ("未审查", "—", "-"):
         warnings.append("第 6 层独立审查尚未执行（verdict = 未审查）：对外交付前必须审查一轮")
+    elif not (review.get("final_status") or "").strip() and effective.upper().startswith("FAIL"):
+        warnings.append(f"第 6 层审查原始结论为 FAIL（{effective[:40]}）且未写 `final_status`："
+                        "请把逐条修正后的状态写成 `- final_status: …`（原始 verdict 保留不动）")
     return errors, warnings
 
 
@@ -1219,8 +1240,8 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
         human = tail.split("#### 底稿")[0]
         draft = tail.split("#### 底稿", 1)[1] if "#### 底稿" in tail else ""
         if "⛔" in human:
-            warnings.append(f"「{topic}」的人话解读还是槽位（⛔ 待 LLM 改写）——"
-                            "产物可读底稿，但对外交付前必须改写")
+            warnings.append(f"「{topic}」的**底稿已生成**；人话解读仍待 LLM 改写"
+                            "（⛔ 槽位，交付前必须改写）")
             continue
         plain = human.strip()
         if len(plain) < 150:
@@ -1264,6 +1285,11 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
         _REFERRAL = ("专业人士", "专业理财", "专业意见", "专业机构", "医生", "律师", "心理咨询")
         if "专业人士" in draft and not any(w in plain for w in _REFERRAL):
             errors.append(f"「{topic}」的人话解读丢了转介提醒（可用同义说法）")
+        # v1.8.6（子代理实跑 Q1）：每张人话卡都要交代不确定性（出生时间误差 → 本条撤回）
+        _WITHDRAW = ("撤回", "出生时间", "误差", "15 分钟", "±15", "± 15", "不准")
+        if not any(w in plain for w in _WITHDRAW):
+            errors.append(f"「{topic}」的人话解读没交代不确定性（出生时间误差 → 本条撤回 之类）"
+                          "——这是 references/06 §3.5 自检第 7 项")
         # v1.8.1：独立「证据」段不强制——紧随其后的底稿就是证据来源（用户认可的那版没有独立证据段）
         for _bad in ("底稿", "判据", "白话就是", "是方向，不是命令", "本库", "综上所述",
                      "值得一提的是", "成色"):
@@ -1620,6 +1646,7 @@ def _transit_panel(tr: dict) -> str:
 def _review_panel(rd: dict) -> str:
     review = (rd.get("meta") or {}).get("review") or {}
     verdict = (review.get("verdict") or "未审查").strip()
+    final = (review.get("final_status") or "").strip()
     pending = verdict in ("未审查", "—", "-")
     cls = "review-summary review-pending" if pending else "review-summary"
     findings = "".join(
@@ -1628,9 +1655,16 @@ def _review_panel(rd: dict) -> str:
     remediated = "".join(
         f'<p class="review-finding"><span class="severity severity-s0">✓</span> {_inline(str(f))}</p>'
         for f in (review.get("remediated") or []) if str(f).strip() not in ("无", ""))
+    # v1.8.6（A1）：原始判断与「修正后状态」都渲染——单轮制下前者可能是 FAIL，后者才是当前状态
+    final_line = (f'<p class="verdict-head">修正后状态（主流程逐条落盘修正）：'
+                  f'<span class="verdict-severity">{_esc(final)}</span></p>' if final else "")
+    note = ('<p class="section-note">单轮制：上为**审查当时的原始判断**，原始明细逐字保留；'
+            '`remediated` 是主流程的逐条修正记录。</p>' if final else "")
     return f"""<div class="{cls}">
-  <p class="verdict-head">独立审查结论：<span class="verdict-severity">{_esc(verdict)}</span></p>
+  <p class="verdict-head">独立审查原始结论：<span class="verdict-severity">{_esc(verdict)}</span></p>
+  {final_line}
   <p class="section-note">reviewed_at: {_esc(str(review.get('reviewed_at') or '—'))}</p>
+  {note}
   {findings or '<p class="review-finding">findings：无</p>'}
   {remediated or '<p class="review-finding">remediated：无</p>'}
 </div>"""

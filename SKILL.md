@@ -479,6 +479,11 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 venv/Scripts/python.exe scripts/verify.py <params.json>     # 或 --all <目录>
 ```
 
+> ⚠ **`forecast.py` 产物目录里没有 `_params.json`**（它的自检在临时文件上做，见 `forecast.py` 的实现）。
+> 所以对 forecast 产物**不要**用 `--all <forecast 目录>`（会 exit 3）。两条替代路径：
+> ① 直接看 `chart-data.json#/validation`（脚本已把 verify 结论写进去）；
+> ② 另跑一次 `chart.py … --verify --outdir <子目录>` 拿到 `_params.json`，再 `verify.py <那份 params>`。
+
 五项自检：宫位一致性、四柱（立春日界）、时区/夏令时、两引擎偏差、降级标记。
 
 偏差判据：主行星/宫头 ≤ 0.05 角分，凯龙 ≤ 0.5 角分；不过 → 退出码 1，**不许继续解读**。
