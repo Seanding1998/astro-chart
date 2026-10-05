@@ -15,6 +15,9 @@
 PY=venv/Scripts/python.exe
 # 1) 正常排盘：入口脚本写完分层产物后会自动生成 报告数据.json + report.html
 # 2) 你（agent）补齐 06-断语与解读.md 里的 references 关键句摘录
+#    落位：在 06 的文末加一节
+#      ### agent 补齐：已加载 references 清单与关键句摘录（防假读）
+#    9 篇各 1–2 句原文摘录 + 锚点；**不要**写进 01–05 的事实层
 # 3) 重渲染（不重算任何数值）+ 交付前校验
 $PY scripts/generate_report.py --outdir "<产物目录>" --republish-layers
 $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过 = exit 1，不许交付

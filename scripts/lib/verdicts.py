@@ -412,9 +412,31 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
         v.p2.append(f"上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)} 与主象征星 "
                     f"{POINT_CN.get(chief[0][0], chief[0][0])} 之间**没有任何相位**"
                     "（古典所谓「无接触管道」）")
+    # v1.8.6（回归实测 P0-3）：`has_rec` 要用在后面的成事判定里，所以这里**始终**给 recs 赋值；
+    # 两宫共主只是「不比这一对」的正文改法，不影响 has_rec 的口径（那一对本就是同一颗星）。
     recs = _receptions_for(subject, asc_ruler, chief[0][0]) if chief else []
-    if not self_topic:
-        v.p2.append("接纳/互容：" + ("；".join(recs) if recs else "两者之间没有接纳"))
+    if not self_topic and chief:
+        if asc_ruler == chief[0][0]:
+            # v1.8.6（回归实测 P0-3）：两宫共主时「自比接纳」没有意义，旧代码返回空表 →
+            # 正文却写「两者之间没有接纳」，与盘面（该星与别的行星确有互容）矛盾。
+            # 改成：声明该判据不适用，并列出**与该星有关**的实际接纳。
+            related: list[str] = []
+            for group in dg.receptions(subject).values():
+                for r in group:
+                    if asc_ruler not in (r.get("located"), r.get("receiver")):
+                        continue
+                    names = "、".join(r.get("levels_cn") or [])
+                    eff = "生效" if r.get("operational") else "存在但未生效"
+                    related.append(
+                        f"{r.get('located_cn') or r.get('located')}被"
+                        f"{r.get('receiver_cn') or r.get('receiver')}接纳"
+                        + (f"（{names}，{eff}）" if names else f"（{eff}）"))
+            v.p2.append("接纳/互容：上升宫主与主象征星**是同一颗星**（两宫共主）→"
+                        "「两者之间有没有接纳」这条主张**不适用**；与本盘该星有关的接纳："
+                        + ("；".join(dict.fromkeys(related)) if related
+                           else "本盘没有涉及它的接纳"))
+        else:
+            v.p2.append("接纳/互容：" + ("；".join(recs) if recs else "两者之间没有接纳"))
     for p, st, _ in states[1:]:
         total, _parts = _strength(st)
         v.p2.append(f"次要象征 {st['cn']}：{st['sign_cn']} {st['deg']}°，{st['house'] or '—'} 宫"
@@ -859,8 +881,15 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
             # v1.8.0：来源出处改成**库内锚点**（`references/NN-x.y`）——库内已无外链与来源列表，
             # 「这条结论凭什么」只能靠锚点回答；锚点由 `lib/anchors.py` 统一解析。
             L += [f"> 锚点：{a_line}。复核入口："
-                  f"点位与宫位在 `chart-data.json#/params`；**强度分与尊贵/损害**在 "
-                  f"`chart-data.json#/classical`；**相位与入相/出相**在 `chart-data.json#/aspects`"
+                  f"点位与宫位在 `chart-data.json#/params`；"
+                  # v1.8.6（回归实测 C 类）：旧句「强度分在 #/classical」不可核——
+                  # 本节印的强度＝本质尊贵−损害＋偶然项（角宫/逆行/燃烧），
+                  # 而 `essential[].score` 里还含**互容加分**，两边对不上。
+                  f"**强度分**就是本节底稿括号里的加减式（尊贵−损害＋偶然项：角宫/逆行/燃烧）；"
+                  f"逐项数值见 `chart-data.json#/classical/essential[].levels`／`harm`／"
+                  f"`score_essential_only`（**不含**互容加分——互容在 "
+                  f"`#/classical/receptions` 与 `04-宫主星与接纳互容.md` 里另算）；"
+                  f"**相位与入相/出相**在 `chart-data.json#/aspects`"
                   f"（`01-本命盘.md` 印相位但**不印方向**）；宫主星与接纳在 `04-宫主星与接纳互容.md`；"
                   f"**P4 应期**来自 `chart-data.json#/timing`（可读版 `05-应期节点.md`）。"]
         else:

@@ -605,8 +605,16 @@ def timing_nodes(subject, start_year: int, end_year: int, *, sa_orb: float = 1.0
         "solar_arc_by_year": arcs,
     }
     if include_primary_directions:
-        out["primary_directions"] = primary_directions(
-            subject,
-            start_year=max(0, start_year - birth_year - 1),
-            end_year=end_year - birth_year + 1)
+        # 上面按「出生后第 N 年」±1 年放宽，是为了不漏掉**跨年起点**的方向
+        # （2028 年 10 月起才轮到的那一年，只按 N 落在 [start-birth, end-birth] 会漏）。
+        # v1.8.6（回归子代理实测）：放宽会让个别方向的**日历日期**落到区间外——
+        # 实测 2026–2028 的报告里混进一条 2029-01-30，而 05 却写着「区间内 N 条」。
+        # 这里落盘前按日历日期收口，保证那句话是真的。
+        _lo, _hi = f"{start_year}-01-01", f"{end_year}-12-31"
+        out["primary_directions"] = [
+            r for r in primary_directions(
+                subject,
+                start_year=max(0, start_year - birth_year - 1),
+                end_year=end_year - birth_year + 1)
+            if _lo <= r["date"] <= _hi]
     return out
