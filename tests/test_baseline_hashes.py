@@ -127,10 +127,11 @@ def test_step_06_and_07_content_invariants(chart_out):
     s06 = (chart_out / "06-断语与解读.md").read_text(encoding="utf-8")
     for mark in ("**断语**", "P1 取用神", "P2 盘面事实", "P5 依据与反证"):
         assert mark in s06, f"06 缺断语要素 {mark}"
-    # 06 的自述只能有一种口径（F-22）
-    assert "本节**正文由 `脚本` 生成**" in s06
+    # 06 的自述只能有一种口径（F-22）——v1.8.1 起口径改成「底稿脚本生成、解读 LLM 改写」
+    assert "本节**底稿由脚本生成**" in s06
     assert "上面断语由脚本按 `references/09`" in s06
     assert "本节由 `agent` 生成" not in s06, "06 的自述口径又出现了第二种说法"
+    assert "本节**正文由 `脚本` 生成**" not in s06, "06 还留着 v1.8.0 之前那句自述"
     # 复核项小节只许出现一次（F-12）
     assert s06.count("## agent 复核项") == 1, "「agent 复核项」重复出现"
     # F-21：无接触机制的措辞必须点名星对

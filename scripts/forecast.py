@@ -737,15 +737,14 @@ def main() -> None:
                    "command": "无（由前序数据推导）",
                    "selfcheck": ["口径已印在正文（整宫主星限 / 月限年÷12 等分 / 真实太阳弧）",
                                  "劫夺盘会逐行披露「整宫 vs 引擎宫头」的差异"]},
-            "06": {"body": tpl_lines + narrative_mod.narrative(
-                    NATAL, start_year=args.start_year, end_year=args.end_year) + narrative_mod.evidence_appendix(
+            "06": {"body": tpl_lines + narrative_mod.verdict_body(
                     NATAL, start_year=args.start_year, end_year=args.end_year),
                 "summary": "断语：按 references/09 五段式生成（含成色/强度/应期区间/反证）；"
                            "agent 补 references 摘录",
                 "data_source": "chart-data.json#/timing + references/08、09",
                 "command": "无（references 关键句摘录由 agent 补齐）",
                 "generator": layers_mod.GENERATOR_MIXED,
-                "title_note": "本节**正文由脚本按 `references/09` 五段式生成**，"
+                "title_note": "本节**底稿由脚本生成**（判据／强度／应期／锚点），**解读由 LLM 读底稿后改写**；"
                               "`references` 关键句摘录由 agent 补齐（防假读门禁）；"
                               "应期已按 `references/08` 层级只认两套技法同指的年份。",
                 "selfcheck": ["⛔ 待 agent 完成：references 关键句摘录（1–2 句/篇）"]},

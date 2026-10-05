@@ -182,10 +182,11 @@ def step_md(key: str, *, body: list[str], command: str, data_source: str,
     title_cn = STEP_TITLES_BY_KIND.get(kind, STEP_TITLES)[key]
     title = f"# {key} · {title_cn}"
     L = [title, ""]
-    if title_note:
-        L += [f"> {title_note}", ""]
-    L += [f"> {_GENERATOR_SENTENCE.get(generator, f'本节由 `{generator}` 生成')}；"
-          f"数据来源：`{_plain(data_source)}`；口径见 `SKILL.md` 第 3 层与 `references/`。", ""]
+    # v1.8.1：显式 title_note 与通用生成者说明**合并成一行**——以前印两条意思重复的引文，
+    # 报告顶上一团（用户截图反馈）
+    gen = _GENERATOR_SENTENCE.get(generator, f"本节由 `{generator}` 生成")
+    lead = f"{title_note.rstrip('。；; ')}；" if title_note else f"{gen}；"
+    L += [f"> {lead}数据来源：`{_plain(data_source)}`；口径见 `SKILL.md` 第 3 层与 `references/`。", ""]
 
     refs = ref_guide(kind, key)
     if refs:

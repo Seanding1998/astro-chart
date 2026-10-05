@@ -430,14 +430,13 @@ def main() -> None:
                    "data_source": "chart-data.json#/classical（`lib/dignity.py`）",
                    "command": "无（由前序数据推导）",
                    "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分）"]},
-            "06": {"body": tpl_lines + narrative_mod.narrative(subject)
-                   + narrative_mod.evidence_appendix(subject),
+            "06": {"body": tpl_lines + narrative_mod.verdict_body(subject),
                    "summary": "断语与解读：依据 / 成立条件 / 反证条件"
                               "（脚本落正文与五段式，references 关键句摘录由 agent 补齐）",
                    "data_source": "chart-data.json#/classical + references/09（模板）",
                    "command": "无（references 关键句摘录由 agent 补齐）",
                    "generator": layers_mod.GENERATOR_MIXED,
-                   "title_note": "本节**正文由脚本按 `references/09` 五段式生成**，"
+                   "title_note": "本节**底稿由脚本生成**（判据／强度／应期／锚点），**解读由 LLM 读底稿后改写**；"
                                  "`references` 关键句摘录由 agent 补齐（防假读门禁）。",
                    "selfcheck": ["⛔ 待 agent 完成：references 关键句摘录（1–2 句/篇）"]},
             "07": {"body": selfcheck_mod.render(ver_res).splitlines() + [

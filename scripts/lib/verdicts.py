@@ -24,6 +24,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 
 from lib import dignity as dg
@@ -707,14 +709,77 @@ def _plain(s: str) -> str:
     return s.replace("**", "")
 
 
+# ── v1.8.1：人话层（**由 LLM 改写，脚本只给槽位与底稿**）─────────────────────
+#: 需要人话层的主题（试做：先只装「求财」；用户确认风格后逐个推广）。
+PLAIN_TOPICS: frozenset[str] = frozenset(
+    {"self", "wealth", "career", "love", "health", "study"})   # v1.8.1：六条主题全开
+
+#: 改写要求（脚本只陈述**必须包含什么**，不提供句子——句子是解读，属 LLM）
+PLAIN_REQUIREMENTS: tuple[str, ...] = (
+    "按「一句话结论 → 凭什么 → 什么时候 → 怎么做 → 不确定与撤回」五件套写，3–5 段，普通人能读懂",
+    "**不丢底稿里的结论**：成／不成／成而有损（`成色`）与强度分级（`有力/中等/无力`）都要落到人话里",
+    "**不丢可用时间窗**：若 P4 给了「可用应期窗口」，人话层必须写出同样的起止日期",
+    "**不丢已触发的改判**：P5 里凡标「（已触发）」的改写结论，人话层必须体现（不得写与它相反的话）",
+    "**不丢转介提示**：底稿里有「持牌…专业人士」句时，人话层必须保留同义提醒",
+    "术语首次出现就地用一句白话解释（对照表见本节末尾「术语对照」）；不得直接抛「取用神/成色/庙旺」等行话",
+    "不做行为指令（不说「必须/千万别」）、不渲染恐惧、不给具体事件定论",
+    "可复核性：紧随其后的「底稿」就是证据来源；愿意另附一段「证据」更好，但不强制",
+    "**风格与禁语（v1.8.1 定稿，照用户认可的样式）**：像跟本人说话，短句、直给、具体——"
+    "① 不写元话语：不解释自己在干什么、不写「白话就是」「（是方向，不是命令）」「本文按…规则」；"
+    "② 不引用内部流程：不出现「底稿」「判据」「本库的层级规则」「成色」这类词；"
+    "③ 不做抽象铺垫（「性质上更像…而不是…」），直接给结论与事实；"
+    "④ 能上具体说法就别用抽象名词（「过手财、钱刚捂热又得花出去」优于「先到手又出去的节奏」）；"
+    "⑤ 可用日常比喻，但不得改变事实；⑥ 不用「综上所述/值得一提的是/从这个角度看」这类填充",
+)
+
+#: 术语对照（脚本给材料，LLM 改写时用；也是「不许直接抛行话」的执行依据）
+TERM_GLOSS: tuple[tuple[str, str], ...] = (
+    ("取用神", "这条线该看哪颗星"),
+    ("主象征星", "代表这件事的那颗星"),
+    ("问事人象征星", "代表「你本人」的那颗星（通常是上升宫主）"),
+    ("成色", "结论（成 / 不成 / 成而有损 / 没有成事机制）"),
+    ("强度", "条件够不够（有力 / 中等 / 无力）"),
+    ("必然尊贵", "这颗星在自己擅长或受尊重的位置上（庙、旺、三分性、界、面）"),
+    ("庙 / 旺 / 三分性 / 界 / 面", "五种「位置好」的等级，庙最好"),
+    ("陷 / 落", "处在自己最不舒服的位置（对应旺、庙的反面）"),
+    ("燃烧 / 光束内 / 在心", "离太阳太近（会被盖住）／比较近／极近"),
+    ("偶然状态", "后天条件：落在什么宫、顺行还是逆行、有没有被压住"),
+    ("主星限（年/月）", "古典按年推宫的方法，用来定「哪一年」"),
+    ("法达", "把一生切成若干行星掌管的年段"),
+    ("太阳弧", "每年推进约 1° 的定向法，用来定「更近的时点」"),
+    ("逆行", "视运动倒退：节奏上「反复、回头再做」"),
+    ("无接触管道", "两条线之间没有任何角度关系——不会自动成"),
+)
+
+
+def _plain_slot(v: Verdict, *, markdown: bool = True) -> list[str]:
+    """输出「待 LLM 改写」的槽位 + 改写要求 + 术语对照。**不生成任何解读句。**"""
+    head = f"**人话解读**：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）" if markdown         else "人话解读：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）"
+    out = [head, ""]
+    label = "> **改写要求（LLM 必做）**" if markdown else "> 改写要求（LLM 必做）"
+    out.append(label)
+    for i, req in enumerate(PLAIN_REQUIREMENTS, 1):
+        out.append(f"> {i}. {req}")
+    out += ["", "", "> **术语对照（改写时用；不许直接抛行话）**", ">", "> | 行话 | 说人话 |", "> |---|---|"]
+    out += [f"> | {k} | {g} |" for k, g in TERM_GLOSS]
+    out += ["", "", "#### 底稿（脚本生成：判据、强度算式与锚点，供改写与复核）" if markdown
+            else "【底稿（脚本生成：判据、强度算式与锚点，供改写与复核）】", ""]
+    return out
+
+
 def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
     """把断语渲染成行。`markdown=True` 给分层交付的 md；`False` 给定宽的报告正文。"""
     L: list[str] = []
     for v in verdicts:
         amap = dict(v.topic.anchors)
         a_line = " · ".join(f"{k} {a}" for k, a in v.topic.anchors)
+        plain = v.topic.key in PLAIN_TOPICS
         if markdown:
-            L += ["", f"### {v.topic.name}", "", f"**断语**：{v.reading}", ""]
+            L += ["", f"### {v.topic.name}", ""]
+            if plain:
+                # v1.8.1：脚本只给槽位与底稿；人话层由 LLM 读底稿 + references 规则改写
+                L += _plain_slot(v, markdown=True)
+            L += [f"**断语**：{v.reading}", ""]
             L += [f"**成色**：{v.p3}（强度：{v.strength}）"
                   + (f"（锚点 {amap['P3']}）" if amap.get("P3") else ""), ""]
             blocks = [("P1 取用神", v.p1), ("P2 盘面事实", v.p2),
@@ -741,7 +806,10 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
             body = _plain(v.reading)
             if body.startswith(v.topic.name + "："):
                 body = body[len(v.topic.name) + 1:]          # 标题已写过主题名，别重复
-            L += ["", f"【{v.topic.name}】{body}", f"  成色：{v.p3}（强度 {v.strength}）"]
+            L += ["", f"【{v.topic.name}】{body}"]
+            if v.topic.key in PLAIN_TOPICS:
+                L += [""] + _plain_slot(v, markdown=False)
+            L += [f"  成色：{v.p3}（强度 {v.strength}）"]
             L += [f"  · {_plain(x)}" for x in v.p1]
             L += [f"  · 事实：{_plain(x)}" for x in v.p2]
             L += [f"  · 应期：{_plain(x)}" for x in v.p4]

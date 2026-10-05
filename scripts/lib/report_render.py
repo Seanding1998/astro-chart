@@ -143,12 +143,140 @@ def strip_scaffold(md: str) -> str:
     return "\n".join(ln for ln in md.splitlines() if not _SCAFFOLD_RE.search(ln))
 
 
-def md_to_html(md: str) -> str:
+#: 「工程信息」引文：本节由脚本/agent 生成的说明、数据来源与加载清单（正文里不该铺开）
+_ENG_QUOTE_RE = re.compile(r"^\s*>\s*本节.{0,40}(脚本|agent).{0,60}(references|数据来源)")
+
+
+def _strip_inline_marks(s: str) -> str:
+    """固定宽度块里不做内联渲染，所以要把 `**x**` 与 `` `x` `` 还原成纯文本（v1.8.1）。
+
+    之前这些标记会原样印在报告里（`**解读本层时必须**`、`` `SKILL.md` ``），很难看。
+    """
+    s = re.sub(r"\*\*(.+?)\*\*", r"\1", s)
+    return s.replace("`", "")
+
+
+def _extract_eng_info(md: str, *, skip_title: str | None = None) -> tuple[str, list[tuple[str, str, str]]]:
+    """把「不该铺在正文里」的块摘出来，返回（正文 md，[(组, 小标题, 内容), …]）。
+
+    v1.8.1——报告正文只留给人看的东西；机器件一律收进本节末尾的折叠区：
+      eng   组：① `` ```text 【本节·输出】… `` ② 「本节由脚本/agent 生成…」引文
+                ③ 「断语模板索引」固定宽度块
+      draft 组：④ 「══ 主题 · 吉凶 ══」评分块（`narrative` 写的机器腔，人话层已经覆盖它）
+                ⑤ 「#### 底稿」五段式判据与算式
+    同时把标题理顺：残留的裸 `## 正文` 去掉，把承载人话层的那个标题改名为正文。
+    """
+    lines = md.splitlines()
+    out: list[str] = []
+    eng: list[tuple[str, str, str]] = []
+    seen: set[str] = set()
+
+    def add(group: str, label: str, body: str) -> None:
+        key = re.sub(r"\s+", "", body)[:60]
+        if key and key not in seen:
+            seen.add(key)
+            eng.append((group, label, _strip_inline_marks(body)))
+
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        # ① 围栏块里的 【本节·输出】
+        if ln.startswith("```"):
+            j = i + 1
+            while j < len(lines) and not lines[j].startswith("```"):
+                j += 1
+            body = "\n".join(lines[i + 1:j])
+            if "【本节·输出】" in body:
+                add("eng", "本节·输出（脚本写入，供 agent 复核）", body)
+                i = j + 1
+                continue
+        # ② 本节说明引文
+        if _ENG_QUOTE_RE.match(ln):
+            add("eng", "本步说明（脚本生成）", ln.lstrip("> ").strip())
+            i += 1
+            continue
+        # ③ 断语模板索引固定宽度块：分隔线 + 【断语模板索引…】
+        if set(ln.strip()) == {"-"} and i + 1 < len(lines) and "【断语模板索引" in lines[i + 1]:
+            k = i
+            block = []
+            while k < len(lines) and lines[k].strip():
+                block.append(lines[k])
+                k += 1
+            add("draft", "断语模板索引（本盘的关键点）", "\n".join(block))
+            i = k
+            continue
+        # ④ 评分块：══ 主题 · 吉凶 ══ …（到下一个标题或下一个评分块）
+        if re.match(r"^══.*══$", ln.strip()):
+            k = i + 1
+            while k < len(lines) and not re.match(r"^(══|#{1,4} )", lines[k].strip()):
+                k += 1
+            add("draft", f"评分与依据：{ln.strip().strip('═ ')}", "\n".join(lines[i:k]).rstrip())
+            i = k
+            continue
+        # ⑤ 底稿块：#### 底稿（…）…（到下一个标题）
+        if ln.startswith("#### 底稿"):
+            k = i + 1
+            while k < len(lines) and not re.match(r"^#{2,4} ", lines[k]):
+                k += 1
+            add("draft", "五段式底稿（判据、强度算式与锚点）", "\n".join(lines[i:k]).rstrip())
+            i = k
+            continue
+        out.append(ln)
+        i += 1
+
+    text = "\n".join(out)
+    # 标题理顺：内容被摘走后的空标题（下一个标题紧跟其后）合并掉——
+    # v1.8.1 生成端已把顺序定成「解读在前、复核在后」，这里只清空壳。
+    text = re.sub(r"(?m)^(#{2,4} [^\n]+)\n\s*\n(?=#{2,4} )", "", text)
+    if skip_title:
+        # 节外壳已经印了「06 · 断语与解读」，md 里再来一个一模一样的很丑
+        m = re.match(r"\s*#{1,4}\s*(.+?)\s*\n", text)
+        if m and (skip_title in m.group(1) or m.group(1) in skip_title):
+            text = text[m.end():]
+    return text, eng
+
+
+#: 断语主题的固定顺序（`references/09` 第四节）——报告里每个主题各自成卡，不摊成一片
+_TOPIC_ORDER = ("自身与性情", "求财", "事业", "感情", "健康", "学业与远行")
+
+
+def _wrap_topic_cards(html: str) -> str:
+    """把每个解读主题包成**独立卡片**（v1.8.1）。
+
+    用户反馈：自身/求财/事业/感情… 六个主题连成一片「摊大饼」，找不着边界。
+    这里按主题标题切分，各自 `section.topic-card`，带标题栏与锚点（`#topic-3` 可直接跳转）。
+    """
+    pat = re.compile(r'<h([34]) class="md-h\1">(' + "|".join(map(re.escape, _TOPIC_ORDER)) + r')</h\1>')
+    hits = list(pat.finditer(html))
+    if not hits:
+        return html
+    parts = [html[:hits[0].start()]]
+    last_end = len(html)
+    for n, m in enumerate(hits):
+        end = hits[n + 1].start() if n + 1 < len(hits) else len(html)
+        # 卡片后面若还有非主题标题（agent 复核项 / 口径与不确定），把那段留给正文
+        tail = html[m.end():end]
+        nxt = re.search(r'<h[34] class="md-h[34]">', tail)
+        if nxt:
+            end = m.end() + nxt.start()
+        parts.append(f'<section class="topic-card" id="topic-{n + 1}">'
+                     f'<h3 class="topic-title">{m.group(2)}</h3>'
+                     f'{html[m.end():end]}</section>')
+        last_end = end
+    parts.append(html[last_end:])
+    return "\n".join(parts)
+
+
+def md_to_html(md: str, *, skip_title: str | None = None) -> str:
     """极简 Markdown → HTML（子集见模块 docstring）。
 
     只支持子集内的结构；其余一律当段落转义输出。**故意不做**：嵌套列表、内联 HTML、
     链接、图片、脚注——不做就不会猜错。
+
+    v1.8.1：「工程信息」（本节·输出、本步说明、断语模板索引）摘出来收进本节末尾的**折叠块**，
+    正文只留给人看的内容；固定宽度块里的 `**` 与反引号还原成纯文本。
     """
+    md, eng = _extract_eng_info(md, skip_title=skip_title)
     out: list[str] = []
     lines = md.splitlines()
     i = 0
@@ -225,7 +353,8 @@ def md_to_html(md: str) -> str:
             if not in_pre:
                 out.append('<pre class="md-fixed">')
                 in_pre = True
-            out.append(_esc(ln))
+            # v1.8.1：固定宽度块不做内联渲染，`**` 与反引号要还原成纯文本（否则原样印在报告里）
+            out.append(_esc(_strip_inline_marks(ln)))
             i += 1
             continue
         close_pre()
@@ -254,7 +383,22 @@ def md_to_html(md: str) -> str:
     close_table(); close_list(); close_pre()
     if in_code:
         out.append("</pre>")
-    return "\n".join(out)
+    html = "\n".join(out)
+    html = _wrap_topic_cards(html)
+    if eng:
+        # v1.8.1：工程信息与底稿分两组收进本节末尾的折叠块——正文只留给人看的内容
+        for group, title in (("eng", "工程信息（加载清单 / 本步输出 / 模板索引）"),
+                             ("draft", "复核底稿（评分与依据 · 五段式判据）")):
+            items = [x for x in eng if x[0] == group]
+            if not items:
+                continue
+            html += (f'\n<details class="eng-info"><summary>{_esc(title)}'
+                     f' · {len(items)} 项</summary>')
+            for _g, label, body in items:
+                html += (f'<p class="eng-label">{_esc(label)}</p>'
+                         f'<pre class="md-fence">{_esc(body)}</pre>')
+            html += "</details>"
+    return html
 
 
 # ── 内嵌模板与 CSS（G5：class/id ≥ 40、CSS ≥ 6 KB）────────────────────
@@ -401,6 +545,19 @@ code,.md-code{background:var(--code);border-radius:4px;padding:1px 5px;
 .md-list-ordered{list-style:decimal}
 .md-strong{font-weight:600}
 .step-meta{color:var(--muted);font-size:12.5px;margin:0 0 8px}
+/* v1.8.1：工程信息（加载清单 / 本节·输出 / 模板索引）默认收起，不占正文视线 */
+.eng-info{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+.eng-info>summary{cursor:pointer;padding:7px 10px;font-size:12.5px;color:var(--muted);user-select:none}
+.eng-info>summary:hover{color:var(--ink)}
+.eng-info .eng-label{margin:8px 10px 4px;font-size:12px;color:var(--muted)}
+.eng-info pre{margin:0 10px 8px;font-size:12px;max-height:280px;overflow:auto}
+/* v1.8.1：解读主题各自成卡（自身/求财/事业/感情/健康/学业与远行），不摊成一片 */
+.topic-card{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);
+  border-radius:var(--radius);padding:12px 16px 14px;margin:14px 0;scroll-margin-top:12px}
+.topic-card .topic-title{margin:0 0 8px;font-size:17px;font-weight:600;color:var(--ink);
+  padding-bottom:6px;border-bottom:1px dashed var(--line)}
+.topic-card .md-p:first-of-type{margin-top:0}
+.topic-card .eng-info{margin-top:10px;background:transparent}
 .empty-note{color:var(--muted);font-style:italic}
 
 /* v1.7.0：星盘图（报告首页，图在 `盘面（本命）` 之前） */
@@ -895,6 +1052,72 @@ def _validate_anchors(rd: dict) -> tuple[list[str], list[str]]:
             "（锚点必须能在 `references/` 里解析，见 `lib/anchors.py`）"], []
 
 
+def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
+    """v1.8.1：**人话层**（由 LLM 改写）的要素完整性判据。
+
+    分工：脚本给结构化底稿与槽位；LLM 读底稿 + `references/` 规则改写成普通人能读的话。
+    所以这里**不判断写得好不好**（那是第 6 层审查的事），只查两件确定的事：
+    ① **要素有没有丢**：可用时间窗、已触发的改判、转介提醒；槽位是否还挂着 ⛔；
+    ② **禁语**：人话层里不许出现内部流程词与元话语（「底稿」「判据」「白话就是」…）。
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    md = (rd.get("md_full") or {}).get("06") or ""
+    if "人话解读" not in md:
+        return errors, warnings
+    blocks = re.split(r"(?m)^### ", md)
+    for blk in blocks:
+        # v1.8.1：主题块到下一个二级标题为止——「复核（评分与依据 · 五段式底稿）」排在主题之后，
+        # 不切断的话最后一个主题会把复核段整段吞进来，误报「丢了窗口/丢了转介」。
+        blk = re.split(r"(?m)^## ", blk)[0]
+        if "人话解读" not in blk:
+            continue
+        topic = blk.splitlines()[0].strip() if blk.splitlines() else ""
+        head, _, tail = blk.partition("人话解读")
+        human = tail.split("#### 底稿")[0]
+        draft = tail.split("#### 底稿", 1)[1] if "#### 底稿" in tail else ""
+        if "⛔" in human:
+            warnings.append(f"「{topic}」的人话解读还是槽位（⛔ 待 LLM 改写）——"
+                            "产物可读底稿，但对外交付前必须改写")
+            continue
+        plain = human.strip()
+        if len(plain) < 150:
+            errors.append(f"「{topic}」的人话解读只有 {len(plain)} 字符：改写要成段，不能一句话打发")
+        def _norm(s: str) -> str:
+            return re.sub(r"[\s*＊`、,，]", "", s)
+        win = re.search(r"可用应期窗口[*＊]{0,2}[：:]\s*[*＊`]{0,2}([0-9]{4}-[0-9]{2}-[0-9]{2}\s*→\s*[0-9]{4}-[0-9]{2}-[0-9]{2})", draft + head)
+        if win:
+            # v1.8.1：窗口可以写成「2026-10-01→2027-10-01」，也可以写成「2026年10月至2027年10月」
+            # ——判据要认等价写法（信息在就算写了），只卡「信息没写」而不是「格式不对」。
+            ends = re.findall(r"([0-9]{4})-([0-9]{2})-", win.group(1))
+            _np = _norm(plain)
+            for _y, _m in ends:
+                forms = (f"{_y}-{_m}", f"{_y}年{int(_m)}月", f"{_y}年{_m}月",
+                         f"{_y}/{int(_m)}", f"{_y}.{int(_m)}")
+                if not any(f in _np for f in forms):
+                    errors.append(f"「{topic}」的人话解读丢了可用时间窗 {_y} 年 {int(_m)} 月"
+                                  "（底稿里有这个窗口，必须写进去：写成「年-月」或「X 年 X 月」都算）")
+                    break
+        for trig in re.findall(r"（已触发）([^\n]+)", draft):
+            # v1.8.1：按**中文词元**比对——改写会换同义词（「无成事机制」↔「没有成事机制」），
+            # 拿整句包含去卡会把正常改写判成「漏了」。命中任一词元即算体现。
+            toks = re.findall(r"[\u4e00-\u9fff]{2,}", trig)
+            if toks and not any(_norm(t) in _norm(plain) for t in toks):
+                errors.append(f"「{topic}」的人话解读没体现已触发的改判「{trig.strip()[:20]}」"
+                              "（底稿标了已触发，改写不得漏、更不得写反）")
+        # 转介：只要求在**语义**上保留（改写会用同义说法，如「以专业理财意见为准」）
+        _REFERRAL = ("专业人士", "专业理财", "专业意见", "专业机构", "医生", "律师", "心理咨询")
+        if "专业人士" in draft and not any(w in plain for w in _REFERRAL):
+            errors.append(f"「{topic}」的人话解读丢了转介提醒（可用同义说法）")
+        # v1.8.1：独立「证据」段不强制——紧随其后的底稿就是证据来源（用户认可的那版没有独立证据段）
+        for _bad in ("底稿", "判据", "白话就是", "是方向，不是命令", "本库", "综上所述",
+                     "值得一提的是", "成色"):
+            if _bad in plain:
+                errors.append(f"「{topic}」的人话解读出现内部流程词/元话语「{_bad}」"
+                              "——那是工作语言，读报告的人不该看到")
+    return errors, warnings
+
+
 def _validate_patterns(rd: dict) -> tuple[list[str], list[str]]:
     """v1.8.0：格局段的结构判据（HTML ↔ JSON 的同源检查在 `validate()` 里做）。
 
@@ -1029,6 +1252,9 @@ def validate(rd: dict, *, html: str | None = None, strict_look: bool = True) -> 
         e8, w8 = _validate_anchors(rd)
         errors += e8
         warnings += w8
+        e9, w9 = _validate_plain_layer(rd)
+        errors += e9
+        warnings += w9
     else:
         warnings = []
     stats: dict = {}
@@ -1179,7 +1405,7 @@ def _chart_section(natal: dict, chart: dict) -> str:
                 '</section>')
 
     caption = (f'<figcaption class="chart-caption"><span class="chart-chip">星盘图</span>'
-               f'图片由引擎 `ChartDrawer` 生成（`{_esc(str(chart.get("file") or ""))}`，'
+               f'图片由引擎 <code>ChartDrawer</code> 生成（<code>{_esc(str(chart.get("file") or ""))}</code>，'
                f'{int(chart.get("bytes") or 0)} 字节，已内嵌进本 HTML）；'
                f'图里的度数与下面「盘面（本命）」表格 <strong>同源</strong>，'
                f'都来自 <code>{DATA_FILE}</code>，不是两次计算。</figcaption>')
@@ -1225,7 +1451,7 @@ def _transit_panel(tr: dict) -> str:
       <tr><td>流年事件</td><td class="orb">{counts.get('event_count') if counts.get('event_count') is not None else '—'}</td></tr>
       <tr><td>日月食</td><td class="orb">{eclipse if eclipse is not None else '见 <code>02-流年天象.md</code> 的日月食段'}</td></tr>
     </tbody></table>
-    <p class="section-note">「精准成相」与「流年事件」是同一批成相时刻（`chart-data.json#/range.events`）；
+    <p class="section-note">「精准成相」与「流年事件」是同一批成相时刻（<code>chart-data.json#/range.events</code>）；
       窗口卡取的是主星限的年段。</p>
   </div>
   <div class="panel-col">
@@ -1304,7 +1530,7 @@ def render_html(rd: dict) -> str:
         inner = "".join(
             f'<section class="report-section layer-verdict" id="step-{k}">'
             f'<h2 class="section-title">{k} · {_esc(titles.get(k, k))}</h2>'
-            f'<div class="verdict-box">{md_to_html(strip_scaffold(md_full[k]))}</div></section>'
+            f'<div class="verdict-box">{md_to_html(strip_scaffold(md_full[k]), skip_title=titles.get(k))}</div></section>'
             for k in verdict_keys)
         verdict_html = f'<div id="sec-verdict">{inner}</div>'
 
@@ -1312,10 +1538,10 @@ def render_html(rd: dict) -> str:
     for k in other_keys:
         st = steps.get(k) or {}
         cls = "layer-appendix" if k == "07" else ("layer-transit" if k in ("02", "03", "05") else "layer-facts")
-        note = f'<p class="step-meta">{_esc(str(st.get("note") or ""))}</p>'
+        note = f'<p class="step-meta">{_esc(_strip_inline_marks(str(st.get("note") or "")))}</p>'
         steps_html += (f'<section class="report-section {cls}" id="step-{k}">'
                        f'<h2 class="section-title">{k} · {_esc(titles.get(k, k))}</h2>'
-                       f'{note}{md_to_html(strip_scaffold(md_full[k]))}</section>')
+                       f'{note}{md_to_html(strip_scaffold(md_full[k]), skip_title=titles.get(k))}</section>')
 
     risk_keys = [k for k in order if "反证" in md_full[k]]
     risk_html = ""
@@ -1370,9 +1596,10 @@ def render_html(rd: dict) -> str:
     {_review_panel(rd)}
   </section>
   {appendix_html}
-  <div class="provenance-strip">口径声明：{_esc(calibre)}<br>
+  <div class="provenance-strip">口径声明：{_esc(_strip_inline_marks(calibre))}<br>
     数据来源：<code>{DATA_FILE}</code>（机器权威）+ 分步 md 全文（逐字）；渲染器：<code>scripts/generate_report.py</code>；
-    schema：<code>{REPORT_SCHEMA}</code>。本 HTML **不手工编辑**——改了 md 之后用 <code>--republish-layers</code> 重渲染。</div>
+    schema：<code>{REPORT_SCHEMA}</code>。本 HTML 由脚本生成、不手工编辑——改了 md 之后用
+    <code>--republish-layers</code> 重渲染。</div>
 </main>
 <footer class="report-footer">
   <p class="footer-note">astro-chart v{_esc(str(rd.get('skill_version') or ''))} · schema 驱动报告（{_esc(str(rd.get('kind') or ''))}）</p>

@@ -364,6 +364,31 @@ def report_section(subject, *, start_year: int | None = None,
                    narrative(subject, start_year=start_year, end_year=end_year)]
 
 
+def verdict_body(subject, *, start_year: int | None = None,
+                 end_year: int | None = None) -> list[str]:
+    """06 的正文（v1.8.1 定的顺序）：**先解读、后复核**。
+
+    以前是「评分块（══ 主题·吉凶 ══）→ 证据（五段式）」，读者第一眼看到的是机器的评分算式；
+    现在 06 的正文是**给人看的人话解读**（每主题一张卡，由 LLM 按 `references/` 规则改写），
+    脚本写的评分、强度算式与五段式底稿收在后面的「复核」段里，供核对用。
+    """
+    return ([f"## 解读（人话层：每题一卡，由 LLM 读底稿后改写）", ""]
+            + _render_verdicts(subject, start_year=start_year, end_year=end_year)
+            + [f"## 复核（评分与依据 · 五段式底稿）", ""]
+            + narrative(subject, start_year=start_year, end_year=end_year)
+            + ["", "## agent 复核项（不影响脚本交付）", "",
+               "- 上面断语由脚本按 `references/09` 五段式生成（底稿）；**解读（人话层）由 LLM 读底稿改写**，"
+               "请按「已加载 references」清单**逐条摘 1–2 句关键句**（防假读门禁）",
+               "- 复核：吉凶等级的加减是否与盘面一致、已触发的反证条件是否会让结论改口、"
+               "应期是否满足「两套技法同指」",
+               "- 脚本**不做**的：行业定性的最终取舍、具体事件的真伪、吉凶等级的临场修正"])
+
+
+def _render_verdicts(subject, *, start_year=None, end_year=None) -> list[str]:
+    vs = vd.build(subject, start_year=start_year, end_year=end_year)
+    return vd.render(vs)
+
+
 def evidence_appendix(subject, *, start_year: int | None = None,
                       end_year: int | None = None) -> list[str]:
     """分层交付里 06 的「证据」附录：五段式（P1/P2/P4/P5）——给复核用，不占报告正文。"""
