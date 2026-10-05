@@ -118,6 +118,109 @@ _RULE_RE = re.compile(r"^\s*[-=═─]{3,}\s*$")
 _ALIGNED_RE = re.compile(r"\S {2,}\S")
 
 
+# ── 定宽文本表 → 真表格（v1.8.2）──────────────────────────────────────────
+_NOTE_LEAD = ("口径：", "用法：", "读法", "注：", "说明", "图例", "约束", "边界", "判定")
+
+
+def _cells(ln: str) -> list[tuple[int, str]]:
+    """按 2+ 空格切列，返回 [(列位, 文本), …]。"""
+    s = ln.strip()
+    out: list[tuple[int, str]] = []
+    pos = 0
+    for part in re.split(r"(\s{2,})", s):
+        if not part:
+            continue
+        if re.fullmatch(r"\s{2,}", part):
+            pos += len(part)
+            continue
+        out.append((pos, part))
+        pos += len(part)
+    return out
+
+
+def _header_cells(header: str, ncol: int) -> list[str] | None:
+    """表头列数必须与数据行**完全一致**才转表（v1.8.2 收紧）。
+
+    定宽表里有「靠位置对齐、表头跨列」的写法（`主星落座 落宫` 只隔一个空格），硬按分隔符切
+    会把表头切错——**错表比不转更糟**：宁可原样保留，也不给错列名。
+    """
+    cells = _cells(header)
+    if len(cells) != ncol:
+        return None
+    return [c[1] for c in cells]
+
+
+def _rows_to_table(rows: list[str]) -> str | None:
+    """一组定宽行 → `<table>`；不像表就返回 None（调用方退回 `<pre>`）。"""
+    if len(rows) < 2:
+        return None
+    counted = [_cells(r) for r in rows]
+    counts = [len(c) for c in counted]
+    if max(counts) < 3:
+        return None
+    body_rows = rows[1:]
+    body_counts = [len(_cells(r)) for r in body_rows]
+    ncol = max(set(body_counts), key=body_counts.count) if body_counts else 0
+    if ncol < 3:
+        return None
+    keep = [r for r in body_rows if len(_cells(r)) == ncol]
+    if len(keep) < max(1, int(len(body_rows) * 0.6)):
+        return None
+    head = _header_cells(rows[0], ncol)
+    if head is None:
+        return None                      # 表头列数对不上 → 保守留定宽块
+    if head[0] and re.fullmatch(r"\d+", head[0]):
+        return None                      # 首行就是数据行 → 这张表没有表头，保守放弃
+    data = [_cells(r) for r in keep]
+    parts = ['<div class="md-table-wrap"><table class="md-table">',
+             "<thead><tr>", *(f"<th>{_inline(c)}</th>" for c in head), "</tr></thead><tbody>"]
+    for cells in data:
+        parts += ["<tr>", *(f"<td>{_inline(c[1])}</td>" for c in cells), "</tr>"]
+    parts += ["</tbody></table></div>"]
+    return "".join(parts)
+
+
+def _fixed_block_html(lines: list[str]) -> str:
+    """定宽块 → HTML：能转表的转表，标题/口径行按段落排版，转不了的原样进 `<pre>`。"""
+    out: list[str] = []
+    seg: list[str] = []
+
+    def flush() -> None:
+        if not seg:
+            return
+        rows = [x for x in seg if x.strip()]
+        seg.clear()
+        if not rows:
+            return
+        table = _rows_to_table(rows)
+        if table is not None:
+            out.append(table)
+            return
+        # 转不了：标题/口径行仍按段落排版，其余原样保留（不许错表）
+        pre: list[str] = []
+        for r in rows:
+            s = r.strip()
+            if s.startswith("【") or s.startswith(_NOTE_LEAD):
+                if pre:
+                    out.append(f'<div class="md-table-wrap"><pre class="md-fixed">'
+                               f'{_esc(chr(10).join(pre))}</pre></div>')
+                    pre = []
+                out.append(f'<p class="md-p md-note">{_inline(s)}</p>')
+            else:
+                pre.append(_strip_inline_marks(r))
+        if pre:
+            out.append(f'<div class="md-table-wrap"><pre class="md-fixed">'
+                       f'{_esc(chr(10).join(pre))}</pre></div>')
+
+    for ln in lines:
+        if set(ln.strip()) == {"-"} and len(ln.strip()) >= 3:      # 分隔线：切段
+            flush()
+            continue
+        seg.append(_strip_inline_marks(ln))
+    flush()
+    return "\n".join(out)
+
+
 def _looks_pre(ln: str) -> bool:
     """这行像**定宽对齐表**吗？（本项目特有扩展，理由见模块 docstring）"""
     if not ln.strip():
@@ -285,10 +388,14 @@ def md_to_html(md: str, *, skip_title: str | None = None) -> str:
     in_table = False
     list_tag: str | None = None
 
+    pre_buf: list[str] = []
+
     def close_pre() -> None:
         nonlocal in_pre
         if in_pre:
-            out.append("</pre>")
+            # v1.8.2：定宽块先试着转成真表格，转不了才原样保留
+            out.append(_fixed_block_html(pre_buf) if pre_buf else "")
+            pre_buf.clear()
             in_pre = False
 
     def close_table() -> None:
@@ -351,10 +458,8 @@ def md_to_html(md: str, *, skip_title: str | None = None) -> str:
         if _looks_pre(ln):
             close_list()
             if not in_pre:
-                out.append('<pre class="md-fixed">')
                 in_pre = True
-            # v1.8.1：固定宽度块不做内联渲染，`**` 与反引号要还原成纯文本（否则原样印在报告里）
-            out.append(_esc(_strip_inline_marks(ln)))
+            pre_buf.append(ln)
             i += 1
             continue
         close_pre()
@@ -539,6 +644,10 @@ code,.md-code{background:var(--code);border-radius:4px;padding:1px 5px;
 .md-table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13.5px}
 .md-table th,.md-table td{border:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top}
 .md-table th{background:var(--code)}
+/* v1.8.2：定宽文本表转成的真表格——窄屏横向滚动，说明行单独排版 */
+.md-table-wrap{overflow-x:auto;margin:8px 0}
+.md-table-wrap .md-table{margin:0;min-width:100%}
+.md-note{color:var(--muted);font-size:13px;margin:6px 0}
 .md-quote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--line);color:var(--muted);
   background:#f7f9fb}
 .md-list{margin:6px 0 6px 4px;padding-left:20px}
