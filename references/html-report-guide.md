@@ -20,7 +20,7 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --republish-layers
 $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过 = exit 1，不许交付
 ```
 
-**全文保真铁则**：`md_full` 必须**逐字**承载磁盘上那份 md——**禁止总结、压缩、改写、删节**。
+**正文唯一源铁则**：正文只以磁盘上的 `NN-*.md` 为源（**禁止总结、压缩、改写、删节**）；`报告数据.json` 只存 `md_digest`（sha256/字符数/行数），渲染与校验时由 `load_report()` 从磁盘读回全文（v1.8.5；旧产物里可能还带 `md_full`，仍兼容）。
 `--validate` 会检查每步长度下限与「`报告数据.json` 与磁盘 md 是否同步」，
 低于下限或不同步直接报错阻断。
 
@@ -40,7 +40,7 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 | `natal` | object | `chart-data.json#/params`、`#/aspects`、`#/classical` | 脚本 |
 | `transit` | object | `chart-data.json#/timing`、`#/range` | 脚本 |
 | `steps` | object（键 = 分步号） | `chart-data.json#/files` + 分步 md 首部 | 脚本 |
-| `md_full` | object（键 = 分步号） | **磁盘上的 `NN-*.md` 原文，逐字** | 脚本读文件 |
+| `md_digest` | object（键 = 分步号） | 磁盘上 `NN-*.md` 的 sha256 / 字符数 / 行数 | 脚本读文件后算 |
 
 顶层还有三个标量：`schema`（固定字符串）、`skill_version`、`kind`（`chart`/`forecast`/`synastry`）。
 
@@ -88,7 +88,7 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 | `aspects` | array | 每项：`p1/p2/aspect/aspect_cn/orb/aspect_degrees/movement` |
 | `classical` | object | 宫主星/尊贵/接纳互容（`chart-data.json#/classical` 原样） |
 | `chart` | object | **报告首页的星盘图**（v1.7.0）。`{file, bytes, svg, problems[], note}`：`file` = 产物目录里那份 SVG 的文件名（无图 = `null`）；`svg` = **内嵌的 SVG 原文**（读入时已剥掉 XML 声明/HTML 注释、并清掉 `script`/`foreignObject`/`on*` 事件属性）；`problems` 非空即 error；`note` 例如「SVG 文件已不在目录，沿用已内嵌的那份」 |
-| `chart.file` | string \| null | 目录里挑中的 SVG 文件名。挑选顺序：`*双轮盘*.svg` → `*本命盘*.svg` → `*_natal.svg` → 任意 `*.svg` |
+| `chart.file` | string \| null | 目录里挑中的 SVG 文件名。挑选顺序：`*双轮盘*.svg` → `*本命盘*.svg`（旧产物可能是 `*_natal.svg`） → 任意 `*.svg` |
 | `chart.svg` | string | **逐字内嵌**的 SVG（不是路径）。报告要能单文件交付，所以图不进 `<img src>` |
 | `patterns` | array | **格局**（v1.8.0）：`chart-data.json#/patterns` 原样。每项 `{id, key, name_cn, members[], members_cn[], status, orb_max, detail}`；`id` = `GK-01`…`GK-08`（同时就是锚点，读法见 `references/格局速查.md`）；`status` ∈ `严格成局`/`成局`；没有格局时是 `[]`（**不是**缺字段） |
 
@@ -103,10 +103,10 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 | `timing` | object | `chart-data.json#/timing` 原样（`profection`/`firdaria`/`solar_arc`/…） |
 | `windows` | array | 应期窗口卡：`{title,start,end,techniques[],theme}` |
 
-## 5. `steps` 与 `md_full`
+## 5. `steps` 与 `md_digest`
 
 `steps[<分步号>]`：`{key, file, lines, generator, summary, note}`；
-`md_full[<分步号>]`：该 `file` 的**逐字全文**。
+`md_digest[<分步号>]`：该 `file` 的 sha256 / 字符数 / 行数；**全文在磁盘上**，渲染时读回。
 
 - 键集合必须与 `chart-data.json#/layered.steps` 一致（chart：`01/04/06/07`；forecast：`01`–`07`；
   synastry：`01`–`05`）。
@@ -121,8 +121,8 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 | # | 判据 | 为什么 |
 | --- | --- | --- |
 | 1 | 顶层五域齐全、`schema` 正确 | 报告不许只有半张表 |
-| 2 | `steps` 与 `md_full` 键一致、每步过长度下限、合计过下限 | 防「只贴文件名不摘正文」的压缩 |
-| 3 | `md_full` 不含占位文本（`待补充`/`TODO`/`未做分析`/`仅含排盘信息`） | 防交半成品 |
+| 2 | `steps` 与磁盘 md 的键一致、每步过长度下限、合计过下限 | 防「只贴文件名不摘正文」的压缩 |
+| 3 | 磁盘 md（读回后）不含占位文本（`待补充`/`TODO`/`未做分析`/`仅含排盘信息`） | 防交半成品 |
 | 4 | `0 ≤ 度 < 360`、`1 ≤ 宫 ≤ 12`、`orb ≥ 0`、年份在 1–3000 | 数值越界（v1.5.0 闸门对这类注入零防御） |
 | 5 | **口径串与实际相位种类一致** | F-05 的根：附论写「7 种」而正文只有 5 种 |
 | 6 | `degraded` 非空时正文必须出现「数据降级」 | 三处留痕自洽 |
@@ -131,7 +131,7 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 | 9 | **`报告数据.json` 与磁盘分步 md 同步** | agent 补齐 06 之后忘了重渲染 = HTML 陈旧副本（F-20） |
 | 10 | **星盘图（v1.7.0）**：`natal.chart` 存在且类型正确；有 `svg` 时它必须是 `<svg>`、无危险构造；**`report.html` 里必须有 `<svg`**（JSON 有图而 HTML 没有 = 陈旧副本） | 报告前面部分要有星盘图，且图与其余内容同源；「没图」只给**警告**，「图坏了」才阻断 |
 | 11 | **格局（v1.8.0）**：`natal.patterns` 是列表；每项的 `id ∈ GK-01…GK-08`、`status ∈ {严格成局, 成局}`；有格局时 `report.html` 里必须有 `class="pattern-table"` | 格局只有一个权威（`lib/patterns.py` → `#/patterns`）；报告里有几张 `pat-id` 行就有几项 |
-| 12 | **锚点（v1.8.0）**：`md_full` 与产物里出现的每个锚点（`NN-x.y`、`GK-nn`）都必须能在 `references/` 里解析 | 锚点是产物与知识库之间**唯一的指针**（库内已无外链与来源出处）；写错 = 指路指到空房子。解析实现：`lib/anchors.py` |
+| 12 | **锚点（v1.8.0）**：分步 md 与产物里出现的每个锚点（`NN-x.y`、`GK-nn`）都必须能在 `references/` 里解析 | 锚点是产物与知识库之间**
 
 ---
 
@@ -141,6 +141,6 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate     # 不过
 - ❌ 把星盘图写成外链（`<img src="xxx.svg">`、`<object>`、`<iframe>`、`url(http…)`）——
   `report.html` 必须自包含；图的正文一律进 `natal.chart.svg`。命名空间声明
   （`xmlns='http://www.w3.org/2000/svg'`）不算外链，它不是资源请求。
-- ❌ 手改 `报告数据.json` 里的 `md_full`（那是缓存副本；改 md 文件本身然后 `--republish-layers`）。
+- ❌ 手改 `报告数据.json` 里的哈希或 `md_digest`（正文请改 md 文件本身，然后 `--republish-layers`）。
 - ❌ 改 `report_render.py` 的 CSS/类名来「调一下观感」——观感判据是机器校验的，改之前先看 `--validate`。
 - ❌ 在 `06` 里只写文件名不摘关键句（第 5 层的防假读门禁 + 第 6 层审查都会拦）。

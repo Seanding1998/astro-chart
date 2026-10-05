@@ -15,7 +15,7 @@
   **解读层**（按 `references/` 里那几篇领域知识的规则整理，含流派分歧与不确定项）。
   报告本身只印事实层，解读由使用它的 AI 助手按规则生成，不是凭记忆瞎说。
 
-当前版本 **v1.8.4**。
+当前版本 **v1.8.5**。
 
 ---
 
@@ -172,7 +172,7 @@ venv\Scripts\python.exe scripts\chart.py --name 张三 `
   --city 彭泽 --nation CN --outdir "D:\占星\张三-本命"
 ```
 
-几秒就完，产出 `_report.md`（中文报告）、`_params.json`（机器可读，合盘要用）、`_natal.svg`。
+几秒就完，产出 `_report.md`（中文报告）、`_params.json`（机器可读，合盘要用）、`_本命盘.svg`。
 
 **② 出生时间只记得个大概**
 

@@ -232,7 +232,7 @@ TOC_NOTES: dict[str, str] = {
     "流年相位.csv": "精确成相时刻（人读）",
     "流年相位.json": "精确成相时刻（机读，含前后点与得点）",
     "流年相位_日月水金细相位.csv": "日水金细碎相位子集（历史文件名，内容不含月亮）",
-    "报告数据.json": "渲染器输入（含 `md_full` 全文；`--republish-layers` / `--validate` 用它）",
+    "报告数据.json": "渲染器输入（只存 `md_digest` 哈希；正文以磁盘 md 为源，`--republish-layers` / `--validate` 读它）",
     "_provenance.json": "参数 / 引擎 / 星历出处（可复现）",
 }
 
@@ -334,7 +334,7 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
     L += [f"| `{APPENDIX_FILE}` | 口径表、未验证边界、本版未接入清单 | "
           f"{appendix_lines} | {GENERATOR_SCRIPT} | — |",
           f"| `{DATA_FILE}` | {data_desc} | — | {GENERATOR_SCRIPT} | — |",
-          f"| `{REPORT_FILE}` | 报告 schema 数据（`meta`/`natal`/`transit`/`steps`/`md_full`）——"
+          f"| `{REPORT_FILE}` | 报告 schema 数据（`meta`/`natal`/`transit`/`steps`/`md_digest`）——"
           f"`report.html` 的唯一输入 | — | {GENERATOR_SCRIPT} | — |",
           f"| `{HTML_FILE}` | 自包含 HTML：**由 `scripts/generate_report.py` 从 `{REPORT_FILE}` "
           f"渲染**（schema 驱动，非手工拼装） | — | {GENERATOR_SCRIPT} | — |", ""]
@@ -596,7 +596,7 @@ def write_layered(outdir: str | Path, *, kind: str, version: str, command: str,
         json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # v1.6.0（A1/A2/A7）：HTML 不再由本模块拼 —— 交给 schema 驱动报告器。
-    # 先把 `报告数据.json` 落盘（md_full 逐字取磁盘原文），再渲染 `report.html`。
+    # 先把 `报告数据.json` 落盘（只存 md_digest；正文以磁盘 md 为源），再渲染 `report.html`。
     # 校验未过**不在这里阻断**（06 未补齐的骨架是正常中间态），阻断在 `--validate`
     # 与产物闸门；这里只把结论写到 stdout 与 报告数据.json#/meta/validation。
     res = report_render.publish(outdir, title=title, subtitle=subtitle)

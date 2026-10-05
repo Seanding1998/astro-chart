@@ -125,7 +125,7 @@ def _layered(d: Path, *, kind: str, y0: int = 2026, y1: int = 2026) -> None:
             # v1.5.0：06 必须是**断语**（五段式），闸门会查这几个标记
             body = body + ["**断语**：测试桩", "**成色**：成（强度：中等）", "P1 取用神",
                            "P2 盘面事实", "P5 依据与反证"]
-        # v1.6.0：报告 schema 校验会查 md_full 的长度下限（防压缩），
+        # v1.6.0：报告 schema 校验会查分步 md 的长度下限（防压缩；v1.8.5 起从磁盘读正文），
         # 测试桩也必须像真实产物一样「有内容」——否则桩本身就不合格。
         from lib.report_render import MIN_STEP_CHARS, MIN_STEP_CHARS_DEFAULT
         target = MIN_STEP_CHARS.get(key, MIN_STEP_CHARS_DEFAULT) + 400

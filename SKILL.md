@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.8.4"
+  version: "1.8.5"
 
   category: astrology
 
@@ -412,7 +412,7 @@ $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 12:07 \
 
 `_context.xml`（喂 LLM 的事实性 XML，不含解读）、`_llm_report.md`（引擎自带报告，
 
-第三方文本、不参与中立性基线）、`_natal.svg`。
+第三方文本、不参与中立性基线）、`_本命盘.svg`。
 
 加 `--verify` 会在排完盘后跑五项自检，不过则退出码 1；`--json` 给机读结果。
 
@@ -654,7 +654,7 @@ $PY scripts/product_check.py "<产物目录>"            # 0 通过 / 1 不通�
 07-独立校验.md               ← verify.py 五项 + 产物闸门判据 + `## 独立审查结论`（单轮终审落盘槽位）
 附论-精度与不确定性.md       ← 口径表 / 未验证边界 / 本版未接入清单
 chart-data.json              ← 机器可读汇总
-报告数据.json                ← 报告 schema 数据（meta/natal/transit/steps/md_full）——`report.html` 的唯一输入
+报告数据.json                ← 报告 schema 数据（meta/natal/transit/steps/md_digest）——`report.html` 的唯一输入
 report.html                  ← 自包含 HTML（由 `scripts/generate_report.py` 从 报告数据.json 渲染，**不手工编辑**）；
                                 **前面部分是内嵌的星盘图**（`natal.chart.svg`，图与表格同源）
 （保留）完整报告.md / 流年相位.csv·json / 本命盘.svg

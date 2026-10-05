@@ -10,7 +10,7 @@
   <名字>_params.json   机器可读的完整参数
   <名字>_report.md    中文文本报告
   <名字>_context.xml   事实性 XML，喂 LLM 用（不含解读）
-  <名字>_natal.svg     星盘图
+  <名字>_本命盘.svg   星盘图
   00-目录.md / 01-本命盘.md / 04-… / 06-… / 07-独立校验.md / 附论-…md /
   chart-data.json / 报告数据.json / report.html（分层交付）
 """
@@ -360,7 +360,7 @@ def main() -> None:
 
     try:
         ChartDrawer(natal, chart_language="CN").save_svg(
-            output_path=str(outdir), filename=f"{stem}_natal")
+            output_path=str(outdir), filename=f"{stem}_本命盘")
     except Exception as exc:
         print(f"\n星盘图生成失败（不影响其它产出）: {exc}")
 

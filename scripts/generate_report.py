@@ -13,7 +13,8 @@
   # 3) 分步 md 被手工改过之后：只重渲染 + 回写行数登记，**不重算任何数值**
   python generate_report.py --outdir <产物目录> --republish-layers
 
-输入契约（顶层五个固定域 `meta` / `natal` / `transit` / `steps` / `md_full`，字段名不得随意增删）
+输入契约（顶层五个固定域 `meta` / `natal` / `transit` / `steps` / `md_digest`，字段名不得随意增删；
+正文以磁盘上的 `NN-*.md` 为唯一源，`md_digest` 只存哈希）
 与渲染器支持的 markdown 子集，逐字段表见 `references/html-report-guide.md`。
 
 退出码（`lib/exitcodes.py`）：

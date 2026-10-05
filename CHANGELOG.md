@@ -4,6 +4,23 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.8.5 (2026-10-05)
+
+> **两处结构收口**：星盘图命名统一；`报告数据.json` 只存哈希（正文只以磁盘 md 为源）。
+
+- **星盘图命名统一**：`chart.py` 原本写 `<盘名>_natal.svg`，与 `forecast.py` 的
+  `<盘名>_本命盘.svg` 不一致（顺带导致 chart 产物被 `product_check` 判「没有 `*_本命盘.svg`」）。
+  现在三个入口都写 `<盘名>_本命盘.svg`；`report_render.CHART_SVG_PRIORITY` 仍把
+  `*本命盘*.svg` 排在 `*_natal.svg` 前面 → **旧产物照样能被挑中**。
+- **`报告数据.json` 只存 `md_digest`**（每步 sha256 / 字符数 / 行数），不再内嵌 `md_full` 全文：
+  正文只以磁盘上的 `NN-*.md` 为唯一源。`load_report()` 读回时从磁盘把全文补进 `md_full`，
+  所以 `--validate` / `--republish-layers` / 测试的调用方式都不用改；旧产物里的 `md_full` 仍然兼容。
+  `stale_steps()` 改为**比哈希**（能发现「改了 md 没重渲染」）。
+- 实测：同一张盘 `报告数据.json` **419,919 B → 259,766 B**（省 160 KB，约 38%）。
+- 判据同步：`_validate_domains` 与 `product_check` 接受 `md_full`/`md_digest` 二者有其一；
+  `references/html-report-guide.md` 的契约、`SKILL.md` 的产物说明、`generate_report.py` 的输入契约同步。
+- 版本三处 1.8.5；基线重录；一致性检查 216/216。
+
 ## v1.8.4 (2026-10-05)
 
 > **产物结构收口**：文本类产出统一成 `.md`；`00-目录.md` 登记**每一个**产物文件，并加机器判据。

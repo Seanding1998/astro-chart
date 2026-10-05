@@ -43,6 +43,8 @@ v1.5.0 及以前，`report.html` 由 `layers.write_layered()` **把 agent 手写
 """
 from __future__ import annotations
 
+import hashlib
+
 import json
 import re
 from pathlib import Path
@@ -716,6 +718,12 @@ def _read(p: Path) -> str:
     return p.read_text(encoding="utf-8")
 
 
+def _digest(text: str) -> dict:
+    """分步 md 的指纹（v1.8.5）：`报告数据.json` 只存它，正文以磁盘 md 为唯一源。"""
+    return {"sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            "chars": len(text), "lines": len(text.splitlines())}
+
+
 def _step_files(d: Path, data: dict) -> dict[str, str]:
     """从 `chart-data.json#/files` 取分步 md 文件名（含 00-目录/附论之外的 NN-*.md）。"""
     got: dict[str, str] = {}
@@ -1026,7 +1034,9 @@ def build_from_dir(outdir: str | Path, *, title: str = "", subtitle: str = "") -
         "natal": _natal_block(data, chart=chart),
         "transit": _transit_block(data),
         "steps": steps,
+        # 内存里带全文（渲染与校验用）；**落盘时不写它**，只写 md_digest（v1.8.5）
         "md_full": md_full,
+        "md_digest": {k: _digest(v) for k, v in md_full.items()},
     }
 
 
@@ -1035,9 +1045,13 @@ def _validate_domains(rd: dict) -> list[str]:
     bad = []
     if rd.get("schema") != REPORT_SCHEMA:
         bad.append(f"schema 应为 {REPORT_SCHEMA}，实际 {rd.get('schema')!r}")
-    for dom in ("meta", "natal", "transit", "steps", "md_full"):
+    for dom in ("meta", "natal", "transit", "steps"):
         if dom not in rd:
             bad.append(f"缺顶层域: {dom}")
+    # v1.8.5：正文域改成「`md_full`（内存/旧产物）或 `md_digest`（落盘的新形态）」二者有其一。
+    # `load_report()` 会从磁盘把 `md_full` 补回来，所以对外的校验路径拿到的仍是全文。
+    if not (rd.get("md_full") or rd.get("md_digest")):
+        bad.append("缺顶层域: md_full / md_digest（正文与哈希都缺）")
     return bad
 
 
@@ -1047,6 +1061,11 @@ def _validate_step_text(rd: dict) -> tuple[list[str], list[str]]:
     steps = rd.get("steps") or {}
     md_full = rd.get("md_full") or {}
     if not md_full:
+        # v1.8.5：落盘的 `报告数据.json` 只有 `md_digest`（正文在磁盘 md 上）。
+        # 只拿到摘要时无法做文本级检查（长度/占位/骨架）——那部分由
+        # 「先 `load_report()` 补回全文」的路径负责，这里不误报。
+        if rd.get("md_digest"):
+            return errors, warnings
         errors.append("md_full 为空（报告不许只有骨架）")
         return errors, warnings
     if set(steps) != set(md_full):
@@ -1751,7 +1770,19 @@ def load_report(outdir: str | Path) -> dict | None:
         obj = json.loads(_read(p))
     except ValueError:
         return None
-    return obj if isinstance(obj, dict) else None
+    if not isinstance(obj, dict):
+        return None
+    # v1.8.5：`报告数据.json` 只存 `md_digest`，正文从磁盘 md 补回，调用方无需感知
+    if not obj.get("md_full"):
+        d = Path(outdir)
+        full: dict[str, str] = {}
+        for key, st in (obj.get("steps") or {}).items():
+            fname = (st or {}).get("file")
+            if fname and (d / fname).is_file():
+                full[key] = _read(d / fname)
+        if full:
+            obj["md_full"] = full
+    return obj
 
 
 def stale_steps(rd: dict, outdir: str | Path) -> list[str]:
@@ -1762,7 +1793,9 @@ def stale_steps(rd: dict, outdir: str | Path) -> list[str]:
     """
     d = Path(outdir)
     out: list[str] = []
-    for key, md in sorted((rd.get("md_full") or {}).items()):
+    digest = rd.get("md_digest") or {}
+    full = rd.get("md_full") or {}
+    for key in sorted(set(digest) | set(full)):
         fname = ((rd.get("steps") or {}).get(key) or {}).get("file")
         if not fname:
             continue
@@ -1771,9 +1804,15 @@ def stale_steps(rd: dict, outdir: str | Path) -> list[str]:
             out.append(f"{fname} 在磁盘上不存在，但 {REPORT_FILE} 里记着它")
             continue
         disk = _read(p)
-        if disk != md:
+        want = digest.get(key)
+        if want:
+            # v1.8.5：JSON 里只有哈希 → 比哈希（旧的 md_full 只用于兜底显示）
+            if _digest(disk)["sha256"] != want.get("sha256"):
+                out.append(f"{fname} 与 {REPORT_FILE} 不同步（内容已变，哈希不符）"
+                           f"——跑一次 `generate_report.py --republish-layers` 重渲染")
+        elif key in full and disk != full[key]:
             out.append(f"{fname} 与 {REPORT_FILE} 不同步"
-                       f"（磁盘 {len(disk)} 字符 / 报告数据 {len(md)} 字符）"
+                       f"（磁盘 {len(disk)} 字符 / 报告数据 {len(full[key])} 字符）"
                        f"——跑一次 `generate_report.py --republish-layers` 重渲染")
     return out
 
@@ -1786,7 +1825,12 @@ def write_report(outdir: str | Path, rd: dict, *, validate_look: bool = True) ->
     res = validate(rd, html=html, strict_look=validate_look)
     rd.setdefault("meta", {})["validation"] = {"errors": res["errors"],
                                                "warnings": res["warnings"]}
-    (d / REPORT_FILE).write_text(json.dumps(rd, ensure_ascii=False, indent=2),
+    # v1.8.5：落盘时**不写 `md_full`**（正文只以磁盘 md 为源），只写 `md_digest`。
+    # 渲染与校验已经在上面用内存里的 `md_full` 做完了。
+    out_rd = {k: v for k, v in rd.items() if k != "md_full"}
+    if not out_rd.get("md_digest"):
+        out_rd["md_digest"] = {k: _digest(v) for k, v in (rd.get("md_full") or {}).items()}
+    (d / REPORT_FILE).write_text(json.dumps(out_rd, ensure_ascii=False, indent=2),
                                  encoding="utf-8")
     (d / HTML_FILE).write_text(html, encoding="utf-8")
     return res

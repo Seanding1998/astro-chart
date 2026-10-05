@@ -217,12 +217,19 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
             rep.bad(f"{REPORT_FILE} 不是合法 JSON: {exc}")
             rdata = None
         if isinstance(rdata, dict):
+            # v1.8.5：`报告数据.json` 只存 `md_digest`，正文在磁盘 md 上——
+            # 先经 `load_report()` 把全文补回来，再做后续校验（否则「缺 md_full」会误报）。
+            from lib import report_render as _rr
+            rdata = _rr.load_report(d) or rdata
             if rdata.get("schema") != REPORT_SCHEMA:
                 rep.bad(f"{REPORT_FILE} schema 应为 {REPORT_SCHEMA}，"
                         f"实际 {rdata.get('schema')!r}")
-            for dom in ("meta", "natal", "transit", "steps", "md_full"):
+            # v1.8.5：`报告数据.json` 只存 `md_digest`（正文以磁盘 md 为源）；旧产物可能还是 `md_full`
+            for dom in ("meta", "natal", "transit", "steps"):
                 if dom not in rdata:
                     rep.bad(f"{REPORT_FILE} 缺顶层域: {dom}")
+            if not (rdata.get("md_digest") or rdata.get("md_full")):
+                rep.bad(f"{REPORT_FILE} 既没有 `md_digest` 也没有 `md_full`（正文与哈希都缺）")
             rv = validate_report(rdata, html=None, strict_look=False)
             for e in rv["errors"]:
                 rep.bad(f"{REPORT_FILE} 校验未过: {e}")

@@ -85,11 +85,14 @@ def chart_out(tmp_path_factory):
 
 def test_report_data_schema_and_caliber(chart_out):
     """`报告数据.json`：schema 五域齐全 + 口径串与产物一致（A2/A4 的运行时镜像）。"""
-    from lib.report_render import REPORT_SCHEMA, validate
+    from lib.report_render import REPORT_SCHEMA, load_report, validate
 
-    rd = json.loads((chart_out / "报告数据.json").read_text(encoding="utf-8"))
+    # v1.8.5：`报告数据.json` 只存 `md_digest`（正文以磁盘 md 为源）→ 用 `load_report`
+    # 读回（它会把分步 md 从磁盘补进 `md_full`，旧产物里本来就有 `md_full` 也兼容）。
+    rd = load_report(chart_out)
+    assert rd is not None, "报告数据.json 读不出来"
     assert rd["schema"] == REPORT_SCHEMA
-    for dom in ("meta", "natal", "transit", "steps", "md_full"):
+    for dom in ("meta", "natal", "transit", "steps", "md_digest"):
         assert dom in rd, dom
     # 本命盘：附论不许把合盘 8°/6° 当**本命口径**（F-05）。
     # 判据与 `report_render._validate_caliber` 同源：`本命…8°` 的式子才算声明。
