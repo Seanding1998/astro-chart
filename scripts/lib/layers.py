@@ -397,6 +397,14 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
     return "\n".join(L) + "\n"
 
 
+#: v1.8.6（回归实测）：forecast / 合盘产物**没有** `*_params.json`，印 `verify.py --all <本目录>`
+#: 只会让读者撞 exit 3。这里给两条**真能跑通**的路线。
+_VERIFY_ROUTE_NO_PARAMS = (
+    "- 数据自检：本产物**没有** `*_params.json`，所以 `scripts/verify.py --all <本目录>` 会 exit 3。"
+    "两条可行路线：① 直接看 `chart-data.json#/validation`（脚本已把自检结论写进去）；"
+    "② 另跑 `scripts/chart.py … --verify --outdir <子目录>` 取得 `<盘名>_params.json`，"
+    "再 `scripts/verify.py <盘名>_params.json`")
+
 def appendix_md(*, params: dict, kind: str, version: str,
                 degraded: dict | None = None,
                 loc_notes: list[str] | None = None,
@@ -501,13 +509,11 @@ def appendix_md(*, params: dict, kind: str, version: str,
         verify_row = f"- 数据自检：`scripts/verify.py {name}_params.json`（本命入口会写这份文件）"
     elif kind == "synastry":
         fact_row = "- 逐行事实：`合盘_报告.md`；机器可读：`chart-data.json`"
-        verify_row = ("- 数据自检：`scripts/verify.py --all <本目录>`"
-                      "（合盘产物不单写 `_params.json`）")
+        verify_row = _VERIFY_ROUTE_NO_PARAMS
     else:
         fact_row = ("- 逐行事实：`完整报告.md`；精确成相：`流年相位.csv` / `.json`；"
                     "机器可读：`chart-data.json`")
-        verify_row = ("- 数据自检：`scripts/verify.py --all <本目录>`"
-                      "（forecast 产物不单写 `_params.json`）")
+        verify_row = _VERIFY_ROUTE_NO_PARAMS
     L += ["", "## 复核入口", "",
           fact_row,
           verify_row,

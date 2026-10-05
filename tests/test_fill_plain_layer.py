@@ -77,3 +77,46 @@ def test_rejects_unknown_topic(tmp_path):
     src.write_text("随便写点。\n", encoding="utf-8")
     assert fpl.main(["--outdir", str(tmp_path), "--topic", "不存在主题", "--from", str(src),
                      "--no-republish"]) == exitcodes.INPUT
+
+
+def test_fill_keeps_the_field_marker_so_judgment_still_runs(tmp_path):
+    """**回归子代理实测的坑**：字段标记被一起替换掉 → 人话层判据短路空跑。
+
+    这里锁住两件事：① 写回后 `**人话解读**：` 仍在；② 判据真的在查这张卡
+    （正文缺撤回条件时必须报错，而不是静默通过）。
+    """
+    from lib import report_render as rr
+    p = _make_06(tmp_path)
+    src = tmp_path / "改写.md"
+    # 故意**不写**撤回条件与窗口，只写一段够长的话 → 判据必须报出来
+    src.write_text("这条线要靠自己搭桥，钱得慢慢攒，没有自动送上门的机制。" * 6 + "\n",
+                   encoding="utf-8")
+    assert fpl.main(["--outdir", str(tmp_path), "--topic", "求财", "--from", str(src),
+                     "--no-republish"]) == 0
+    text = p.read_text(encoding="utf-8")
+    assert "**人话解读**：" in text, "字段标记必须保留（否则判据认不出这张卡）"
+    errs, _w = rr._validate_plain_layer({"md_full": {"06": text}})
+    assert any("不确定" in e for e in errs), errs
+
+
+def test_force_can_rewrite_a_card_filled_by_the_tool(tmp_path):
+    """填过之后仍要能 `--force` 覆盖（旧实现在这一步 exit 3）。"""
+    p = _make_06(tmp_path)
+    for i, txt in enumerate(("第一版正文。" * 12, "第二版正文。" * 12)):
+        src = tmp_path / f"rw{i}.md"
+        src.write_text(txt + "\n", encoding="utf-8")
+        args = ["--outdir", str(tmp_path), "--topic", "求财", "--from", str(src),
+                "--no-republish"] + ([] if i == 0 else ["--force"])
+        assert fpl.main(args) == 0, f"第 {i + 1} 次写入失败"
+    assert "第二版正文" in p.read_text(encoding="utf-8")
+
+
+def test_judgment_checks_hand_edited_cards_without_the_marker(tmp_path):
+    """手工把卡片正文改成裸文本（没有字段标记）也要被查——这就是判据空跑的入口。"""
+    from lib import report_render as rr
+    md = ("# 06\n\n## 解读\n\n### 求财\n\n"
+          "这条线要靠自己搭桥，钱得慢慢攒。" * 8 + "\n\n#### 底稿（脚本生成）\n"
+          "- （已触发〔ruler_harm〕）体质偏弱或与环境的摩擦大\n")
+    errs, _w = rr._validate_plain_layer({"md_full": {"06": md}})
+    assert any("不确定" in e for e in errs), errs
+    assert any("改判" in e for e in errs), errs

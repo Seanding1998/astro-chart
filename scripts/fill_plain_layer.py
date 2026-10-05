@@ -147,8 +147,9 @@ def main(argv: list[str] | None = None) -> int:
     if not body:
         print("✗ 改写文本是空的", file=sys.stderr)
         return exitcodes.INPUT
-    # 写进槽位：保留标题行，正文顶掉槽位行
-    lines[i] = body + "\n"
+    # 写进槽位：**保留「**人话解读**：」字段标记**（回归子代理实测：把标记一起替换掉，
+    # 判据就再也认不出这张卡 → 人话层判据短路空跑，`--force` 也找不到字段行）
+    lines[i] = "**人话解读**：" + body + "\n"
 
     # 备份到 `_scratch/`（**不往交付目录留 `.bak`**——闸门会拦）
     scratch = outdir / SCRATCH

@@ -181,9 +181,20 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
         # v1.8.0（首轮独立审查附注）：生成器写的是「⛔ 待 agent 完成」，而常量是「⛔ 待 agent 填写」
         # → 精确子串永不命中，骨架只剩 report_render 那条兜底。这里用正则兼容两种写法。
         if k == "06" and re.search(r"⛔\s*待\s*(?:agent|LLM)", t):
-            rep.warn(f"{f} 的**底稿已生成**；待人话层改写与 references 摘录"
-                     f"（{AGENT_TODO_MARK}）：对外交付前必须由 agent 补齐"
-                     f"断语依据 / 成立条件 / 反证条件 / references 关键句摘录（第 6 层独立审查把关）")
+            # v1.8.6（回归实测）：整篇正则会把**脚本自己写在【本节·输出】里的自检行**也算进来
+            # （「- 门禁自检：⛔ 待 agent 完成：references 关键句摘录」），于是人话层补齐后仍报
+            # 「待人话层改写」，指错了地方。这里拆开判：正文里的 ⛔ = 槽位没填；
+            # 只在输出块里的 ⛔ = 自检行没更新。
+            _body = t.split("```", 2)[2] if t.count("```") >= 2 else t
+            # （`06` 的第一段 ```text 块就是【本节·输出】；之后才是正文）
+            if re.search(r"⛔\s*待\s*(?:agent|LLM)", _body):
+                rep.warn(f"{f} 的**底稿已生成**；待人话层改写与 references 摘录"
+                         f"（{AGENT_TODO_MARK}）：对外交付前必须由 agent 补齐"
+                         f"断语依据 / 成立条件 / 反证条件 / references 关键句摘录（第 6 层独立审查把关）")
+            else:
+                rep.warn(f"{f} 的【本节·输出】里**门禁自检行还没更新**（仍写 ⛔ 待 agent）："
+                         "把该行改成实测结论（例如「已按 `--validate` 复跑，exit=0」）——"
+                         "正文的人话层与摘录已看不出缺口")
         if k == "06" and kind in ("chart", "forecast"):
             # v1.5.0：chart/forecast 的 `06-断语与解读.md` 必须**真的含断语**（五段式），
             # 否则报告又退回「只有星盘信息」——这是用户点名的失败模式。

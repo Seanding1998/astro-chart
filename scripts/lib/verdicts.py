@@ -551,6 +551,27 @@ FALSIFY_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 
+#: v1.8.6（回归子代理实测 P0-2）：**同一条件在不同主题下改判词不同**。
+#: `ruler_in_loss_houses` 在求财模板里是「损耗/债务/被拖累」，在学业模板里是「因犹豫或外部阻碍而推迟」——
+#: 只按条件键查词表会把**语义正确**的学业改写判成「没体现」。所以这里按 (主题键, 条件键) 再分一层；
+#: 查不到就退回条件级 `FALSIFY_KEYWORDS`（保持兼容）。
+FALSIFY_KEYWORDS_BY_TOPIC: dict[tuple[str, str], tuple[str, ...]] = {
+    ("wealth", "ruler_in_loss_houses"): ("损耗", "债务", "拖累", "暗损", "替人", "耗", "缩水"),
+    ("study", "ruler_in_loss_houses"): ("犹豫", "推迟", "延后", "受阻", "拖", "卡", "反复"),
+    ("career", "ruler_in_loss_houses"): ("卡", "审批", "资历", "后台", "幕后", "拖", "推迟"),
+    ("love", "ruler_in_loss_houses"): ("拖延", "回避", "推迟", "暗耗", "第三方", "距离"),
+    ("self", "ruler_in_loss_houses"): ("损耗", "拖累", "内耗", "消耗", "低潮"),
+    ("health", "ruler_in_loss_houses"): ("慢性", "反复", "隐", "拖", "恢复慢", "损耗"),
+    ("study", "ruler_retrograde"): ("逆行", "反复", "回头", "延迟", "补考", "重来"),
+    ("love", "no_contact"): ("没有管道", "没有连接", "靠主动", "得自己", "不会自动", "无接触"),
+}
+
+
+def falsify_keywords(topic_key: str, cond: str) -> tuple[str, ...]:
+    """取该主题该条件的关键词组（先查二元表，再退回条件级表）。"""
+    return FALSIFY_KEYWORDS_BY_TOPIC.get((topic_key, cond)) or FALSIFY_KEYWORDS.get(cond, ())
+
+
 def _triggered(subject, topic: Topic, states, path, has_rec, asc_ruler, chief) -> list[tuple[str, str]]:
     """检查哪些反证条件**当前已经成立**（成立的就必须改写，不许装作没看见）。"""
     out: list[tuple[str, str]] = []

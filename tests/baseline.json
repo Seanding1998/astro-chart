@@ -307,7 +307,7 @@
         },
         "_provenance.json": {
           "size": 1417,
-          "sha256": "91653b6438537af3376f7771b22a9b4548d93c4ed6c667f61d08ea9ce6e1df68"
+          "sha256": "e2541ee3e751161c2cfb03bb0acd789785f1ec1d5a2f63a720ace81be38844b4"
         },
         "chart-data.json": {
           "size": 79719,
@@ -342,8 +342,8 @@
           "sha256": "01da4b8bf445fe0a5ccb19cf8464abb1f5e8f960e9436cefae9f131519df8ea8"
         },
         "附论-精度与不确定性.md": {
-          "size": 4919,
-          "sha256": "06cacee7debd921ba1f5eb5cb810c67111d67a779a9c68abbdb04f86ed725619"
+          "size": 5179,
+          "sha256": "4209672f594e4531048e2b65ba362a50db3e2e8edcac503650750c8fa9232ac2"
         }
       },
       "events": 1044,
@@ -404,7 +404,7 @@
         },
         "_provenance.json": {
           "size": 1419,
-          "sha256": "d77b1642006445fca433dd68d4161e70d06acd26a6684c15ed788e9670642aed"
+          "sha256": "aeb2608fd99e182ea79d6f28d80f31baf450a22e4ce9b0b1ff550c862e963d4d"
         },
         "chart-data.json": {
           "size": 96157,
@@ -439,8 +439,8 @@
           "sha256": "aa2e57f537e4b5aee58b121675d70b8c2106412425aab1b87ccf3b768927a928"
         },
         "附论-精度与不确定性.md": {
-          "size": 4920,
-          "sha256": "364005338fd20d2da66de69eb6c560847f2624332b95992e2db7695796a699c6"
+          "size": 5180,
+          "sha256": "3f3a935b618d431511ca53c598f29a6f18c9c06f694a542f238cf8ea580830e6"
         }
       },
       "events": 1015,
@@ -501,7 +501,7 @@
         },
         "_provenance.json": {
           "size": 1414,
-          "sha256": "e5b01a2d67ba3504f2299fec1be07ab262e37b08a008a94cd7fb1f530803d97d"
+          "sha256": "35c55929d3e50371c3912868b782c2480066e44a05a7c10e00bdc4569534ba74"
         },
         "chart-data.json": {
           "size": 84158,
@@ -536,8 +536,8 @@
           "sha256": "e1afc5168e6f600a1a9fbd3ee13aa730dff580de3a17bfaa6d54628d23adbbe6"
         },
         "附论-精度与不确定性.md": {
-          "size": 4916,
-          "sha256": "ef247bba03133aaa8ddfc221ef2a25092b435636767e19a84b9f234b5dc40f48"
+          "size": 5176,
+          "sha256": "8222e3f5ebe84ed5db70d456e0e85edae32612972d9703e2f87818dfccf5a366"
         }
       },
       "events": 1027,

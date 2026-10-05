@@ -1226,19 +1226,35 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
     md = (rd.get("md_full") or {}).get("06") or ""
-    if "人话解读" not in md:
+    if not md:
         return errors, warnings
+    # v1.8.6（回归子代理实测）：**不再依赖「人话解读」这几个字**。旧实现只要这句话不在文件里
+    # 就整体短路——而 `fill_plain_layer` 早期版本正好把字段标记一起替换掉，于是卡片填满后
+    # 判据空跑（「填了卡但漏了窗口/转介/撤回」全都查不出来）。现在按**已知主题名**定位卡片。
+    from lib.verdicts import PLAIN_TOPICS, TOPICS
+    known = {t.name for t in TOPICS if t.key in PLAIN_TOPICS}
     blocks = re.split(r"(?m)^### ", md)
     for blk in blocks:
         # v1.8.1：主题块到下一个二级标题为止——「复核（评分与依据 · 五段式底稿）」排在主题之后，
         # 不切断的话最后一个主题会把复核段整段吞进来，误报「丢了窗口/丢了转介」。
         blk = re.split(r"(?m)^## ", blk)[0]
-        if "人话解读" not in blk:
-            continue
         topic = blk.splitlines()[0].strip() if blk.splitlines() else ""
-        head, _, tail = blk.partition("人话解读")
-        human = tail.split("#### 底稿")[0]
-        draft = tail.split("#### 底稿", 1)[1] if "#### 底稿" in tail else ""
+        # 卡片带字段标记 → 一律查（兼容旧产物/测试桩的任意主题名）；
+        # 没有标记时，只有**已知主题名**才认（否则会把 04/05 等小节误当人话卡）
+        if topic not in known and "人话解读" not in blk:
+            continue
+        if "人话解读" in blk:
+            head, _, tail = blk.partition("人话解读")
+            human = tail.split("#### 底稿")[0]
+            draft = tail.split("#### 底稿", 1)[1] if "#### 底稿" in tail else ""
+        else:
+            # 卡片正文没有字段标记（手工改过 / 早期工具写的）→ 取标题到 `#### 底稿` 之间，
+            # 并剥掉脚手架行（引用块与标题），只留下真正的正文
+            body = blk.split("#### 底稿")[0]
+            lines_b = body.splitlines()[1:]                       # 去掉标题行
+            human = "\n".join(x for x in lines_b
+                              if not x.lstrip().startswith((">", "**改写要求", "|")))
+            head, draft = "", blk.split("#### 底稿", 1)[1] if "#### 底稿" in blk else ""
         if "⛔" in human:
             warnings.append(f"「{topic}」的**底稿已生成**；人话解读仍待 LLM 改写"
                             "（⛔ 槽位，交付前必须改写）")
@@ -1264,10 +1280,12 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
         # v1.8.6（B1 修复）：改判判据按**确定的关键词组**比对。
         # 旧实现在原文无标点时只切出一个整句词元 → 等于要求逐字抄原句，会误伤正确改写
         # （子代理实跑抓到：语义正确的「体质偏弱，与环境的摩擦…」被判不合格）。
-        from lib.verdicts import FALSIFY_KEYWORDS
+        # v1.8.6（回归实测 P0-2）：按 **(主题键, 条件键)** 取词表——同一条件在不同主题下改判词不同
+        from lib.verdicts import TOPICS, falsify_keywords
+        _tkey = next((t.key for t in TOPICS if t.name == topic), "")
         _np = _norm(plain)
         for key, trig in re.findall(r"（已触发〔([a-z_]+)〕）([^\n]*)", draft):
-            words = FALSIFY_KEYWORDS.get(key, ())
+            words = falsify_keywords(_tkey, key)
             if words and not any(_norm(w) in _np for w in words):
                 errors.append(f"「{topic}」的人话解读没体现已触发的改判「{trig.strip()[:18]}」"
                               f"——至少要说清：{'、'.join(words[:4])}")
