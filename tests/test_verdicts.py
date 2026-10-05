@@ -195,3 +195,57 @@ def test_events_are_stratified_by_age():
     assert any("开始独立" in x for x in narrative._events_for("self", 28))
     assert senior != narrative._events_for("career", 45) != \
         narrative._events_for("career", 28)
+
+
+# ── v1.8.6（子代理实跑 B1）：改判判据不许逼人逐字抄原句 ──────────────────────
+
+def _plain_layer_errors(tmp_path, human: str, draft_line: str) -> list[str]:
+    """造一份最小 06，跑 `_validate_plain_layer` 的改判检查。"""
+    from lib import report_render as rr
+    md = ("### 测试主题\n\n**人话解读**：" + human
+          + "\n\n#### 底稿（脚本生成：判据、强度算式与锚点）\n" + draft_line + "\n")
+    errs, _warns = rr._validate_plain_layer({"md_full": {"06": md}})
+    return [e for e in errs if "改判" in e]
+
+
+def test_triggered_falsify_accepts_semantic_rewrite(tmp_path):
+    """**语义正确的改写必须通过**——这正是 B1 那个 bug 的反面。"""
+    draft = "- （已触发〔ruler_harm〕）体质偏弱或与环境的摩擦大"
+    got = _plain_layer_errors(tmp_path, "体质偏弱，与环境的摩擦也比一般人大一些，按此改写。", draft)
+    assert got == [], got
+
+
+def test_triggered_falsify_blocks_when_the_rewrite_ignores_it(tmp_path):
+    """漏写或写反必须拦得住。"""
+    draft = "- （已触发〔ruler_retrograde〕）反复、先得后失"
+    got = _plain_layer_errors(tmp_path, "这条线整体不错，一次到位就稳了。", draft)
+    assert got and "改判" in got[0], got
+
+
+def test_triggered_falsify_legacy_line_without_key_is_tolerant(tmp_path):
+    """旧产物（`（已触发）…` 没有条件键）也要宽容：不要求整句照抄。"""
+    draft = "- （已触发）体质偏弱或与环境的摩擦大"
+    assert _plain_layer_errors(tmp_path, "体质偏弱，与环境摩擦较大。", draft) == []
+    assert _plain_layer_errors(tmp_path, "一切都会很顺利。", draft) != []
+
+
+def test_every_falsify_condition_has_keywords():
+    """每个反证条件都要有词表——否则判据会静默退化成「无法检查」。"""
+    from lib import verdicts
+    keys = {c for t in verdicts.TOPICS for c, _ in t.falsify}
+    missing = sorted(k for k in keys if not verdicts.FALSIFY_KEYWORDS.get(k))
+    assert missing == [], f"这些条件缺关键词：{missing}"
+
+
+def test_draft_marks_triggered_conditions_with_their_key():
+    """底稿里的「（已触发）」行必须带条件键（判据据此用确定词表）。"""
+    from lib import verdicts
+    from lib.engine import NatalChart
+    from conftest import SKILL_ROOT
+    ch = NatalChart.from_params(SKILL_ROOT / "tests" / "baseline" / "charts" / "本人"
+                                / "本人_params.json")
+    text = "\n".join(verdicts.render(verdicts.build(ch.subject)))
+    for line in text.splitlines():
+        if line.lstrip().startswith("- （已触发）"):
+            raise AssertionError(f"还有不带条件键的旧写法：{line}")
+    assert "（已触发〔" in text, "底稿里应有带条件键的已触发行"

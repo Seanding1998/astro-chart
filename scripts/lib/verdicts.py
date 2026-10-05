@@ -495,7 +495,8 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     known = {c for c, _ in trig}
     for cond, rewrite in topic.falsify:
         if cond in known:
-            v.p5_falsify.append(f"（已触发）{rewrite}")
+            # v1.8.6：带上**条件键**，让「人话层是否体现该改判」的判据能用确定的词表（见 FALSIFY_KEYWORDS）
+            v.p5_falsify.append(f"（已触发〔{cond}〕）{rewrite}")
         else:
             v.p5_falsify.append(f"若出现「{_COND_CN.get(cond, cond)}」则改判为「{rewrite}」")
     v.triggered = [c for c, _ in trig]
@@ -520,6 +521,33 @@ _COND_CN = {
     "venus_strong_ruler_weak": "金星强而 7 宫主弱",
     "third_party": "上升宫主还与其他更强的行星成相",
     "malefic_hits_asc": "凶星刑冲上升或上升宫主",
+}
+
+
+#: v1.8.6（B1 修复）：反证条件键 → **关键词组**。
+#: 为什么不用「切汉字串」：改写是人话，天然会换词。原来的 `re.findall(r"[\u4e00-\u9fff]{2,}")`
+#: 在原文没有标点时只切出一个整句词元 → 判据退化成「必须逐字抄原句」，
+#: 实测把一个**语义正确的改写**判成不合格（子代理实跑报告 B1）。这里改成确定的词表：
+#: 「命中任一关键词即算体现」，既确定又不会逼人抄句子。
+FALSIFY_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "ruler_retrograde": ("逆行", "反复", "回头", "先得后失", "折腾"),
+    "ruler_harm": ("落陷", "受损", "偏弱", "吃力", "摩擦"),
+    "ruler_combust": ("燃烧", "光束", "盖住", "被压"),
+    "ruler_in_loss_houses": ("损耗", "债务", "拖累", "暗损", "第 6", "第 8", "第 12"),
+    "ruler_weak_no_dignity": ("无尊贵", "受限", "稳定为主", "不急着", "别断高峰"),
+    "square_with_reception": ("代价", "带损", "打得赢", "不够本"),
+    "no_contact": ("无接触", "没有接触", "接触管道", "没有相位", "不会自动", "搭桥", "靠自己"),
+    "asc_ruler_retrograde": ("逆行", "反复", "内耗", "回头"),
+    "asc_ruler_harm": ("偏弱", "摩擦", "体质", "落陷", "受损"),
+    "asc_ruler_combust": ("被压制", "燃烧", "压住", "难以独立"),
+    "malefic_hits_asc": ("外伤", "急性", "凶星", "冲", "刑"),
+    "third_party": ("第三人", "其他优先", "介入", "分心"),
+    "venus_strong_ruler_weak": ("氛围", "无承诺", "承诺", "热络"),
+    "other_money_no_reception": ("他人的钱", "他财", "无接纳", "耗", "替人"),
+    "pay_mismatch": ("不匹配", "受克", "收入", "职位"),
+    "benefic_unconnected": ("吉星", "没有连", "不连接", "无关"),
+    "natural_unconnected": ("行业", "无力量", "无关", "不得断"),
+    "no_dignity_cadent": ("无尊贵", "果宫", "受限"),
 }
 
 
@@ -719,7 +747,7 @@ PLAIN_REQUIREMENTS: tuple[str, ...] = (
     "按「一句话结论 → 凭什么 → 什么时候 → 怎么做 → 不确定与撤回」五件套写，3–5 段，普通人能读懂",
     "**不丢底稿里的结论**：成／不成／成而有损（`成色`）与强度分级（`有力/中等/无力`）都要落到人话里",
     "**不丢可用时间窗**：若 P4 给了「可用应期窗口」，人话层必须写出同样的起止日期",
-    "**不丢已触发的改判**：P5 里凡标「（已触发）」的改写结论，人话层必须体现（不得写与它相反的话）",
+    "**不丢已触发的改判**：P5 里凡标「（已触发〔条件键〕）」的改写结论，人话层必须体现（不得写与它相反的话；判据按 `FALSIFY_KEYWORDS` 查关键词，不必照抄原句）",
     "**不丢转介提示**：底稿里有「持牌…专业人士」句时，人话层必须保留同义提醒",
     "术语首次出现就地用一句白话解释（对照表见本节末尾「术语对照」）；不得直接抛「取用神/成色/庙旺」等行话",
     "不做行为指令（不说「必须/千万别」）、不渲染恐惧、不给具体事件定论",

@@ -1240,11 +1240,24 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
                     errors.append(f"「{topic}」的人话解读丢了可用时间窗 {_y} 年 {int(_m)} 月"
                                   "（底稿里有这个窗口，必须写进去：写成「年-月」或「X 年 X 月」都算）")
                     break
+        # v1.8.6（B1 修复）：改判判据按**确定的关键词组**比对。
+        # 旧实现在原文无标点时只切出一个整句词元 → 等于要求逐字抄原句，会误伤正确改写
+        # （子代理实跑抓到：语义正确的「体质偏弱，与环境的摩擦…」被判不合格）。
+        from lib.verdicts import FALSIFY_KEYWORDS
+        _np = _norm(plain)
+        for key, trig in re.findall(r"（已触发〔([a-z_]+)〕）([^\n]*)", draft):
+            words = FALSIFY_KEYWORDS.get(key, ())
+            if words and not any(_norm(w) in _np for w in words):
+                errors.append(f"「{topic}」的人话解读没体现已触发的改判「{trig.strip()[:18]}」"
+                              f"——至少要说清：{'、'.join(words[:4])}")
+        # 兼容没有键标记的旧文本：先按标点/连接词切，再按 3 字子串兜底（都不再要求整句照抄）
         for trig in re.findall(r"（已触发）([^\n]+)", draft):
-            # v1.8.1：按**中文词元**比对——改写会换同义词（「无成事机制」↔「没有成事机制」），
-            # 拿整句包含去卡会把正常改写判成「漏了」。命中任一词元即算体现。
-            toks = re.findall(r"[\u4e00-\u9fff]{2,}", trig)
-            if toks and not any(_norm(t) in _norm(plain) for t in toks):
+            frags = [x for x in re.split(r"[、,，/（）()；;或与和]", trig) if len(x.strip()) >= 2]
+            hit = any(_norm(f) in _np for f in frags)
+            if not hit:
+                hit = any(_norm(trig.strip()[i:i + 3]) in _np
+                          for i in range(0, max(1, len(trig.strip()) - 2)))
+            if not hit:
                 errors.append(f"「{topic}」的人话解读没体现已触发的改判「{trig.strip()[:20]}」"
                               "（底稿标了已触发，改写不得漏、更不得写反）")
         # 转介：只要求在**语义**上保留（改写会用同义说法，如「以专业理财意见为准」）
