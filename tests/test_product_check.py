@@ -174,7 +174,7 @@ def make_forecast_dir(root: Path, y0: int = 2026, y1: int = 2026,
                       degraded=None) -> Path:
     d = root / "case"
     d.mkdir(parents=True, exist_ok=True)
-    (d / "完整报告.txt").write_text(_report_text(y0, y1), encoding="utf-8")
+    (d / "完整报告.md").write_text(_report_text(y0, y1), encoding="utf-8")
     (d / "流年相位.json").write_text(
         json.dumps(_events(y0), ensure_ascii=False), encoding="utf-8")
     (d / "流年相位.csv").write_text(
@@ -184,11 +184,14 @@ def make_forecast_dir(root: Path, y0: int = 2026, y1: int = 2026,
         json.dumps(_prov(y0, y1, degraded), ensure_ascii=False), encoding="utf-8")
     _layered(d, kind="forecast", y0=y0, y1=y1)
     if degraded:
-        (d / "完整报告.txt").write_text(
+        (d / "完整报告.md").write_text(
             "⚠ 数据降级: Chiron（libephemeris-keplerian-fallback）\n" + _report_text(y0, y1),
             encoding="utf-8")
         (d / "_params.json").write_text(
             json.dumps({"degraded": degraded}, ensure_ascii=False), encoding="utf-8")
+    # v1.8.4：闸门新增「磁盘上每个产物都要在目录里登记」的反向判据 → 桩也要刷新目录
+    from lib import layers
+    layers.refresh_toc(d, kind="forecast")
     return d
 
 
@@ -222,8 +225,8 @@ def test_missing_provenance_fails(tmp_path):
 
 def test_truncated_report_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
-    text = (d / "完整报告.txt").read_text(encoding="utf-8")
-    (d / "完整报告.txt").write_text(text.split("【2026 年 6 月】")[0], encoding="utf-8")
+    text = (d / "完整报告.md").read_text(encoding="utf-8")
+    (d / "完整报告.md").write_text(text.split("【2026 年 6 月】")[0], encoding="utf-8")
     rep = product_check.check_products(d)
     assert not rep.ok
     assert any("月份小节数" in m for m in rep.problems)
@@ -231,14 +234,14 @@ def test_truncated_report_fails(tmp_path):
 
 def test_thin_month_block_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
-    text = (d / "完整报告.txt").read_text(encoding="utf-8")
+    text = (d / "完整报告.md").read_text(encoding="utf-8")
     # 把一个月份小节掏空（只剩标题）——典型的「有标题没内容」截断
     text = text.replace(
         "【2026 年 6 月】\n◆ 月相（看该月主题落在哪个生活领域）:\n"
         "  新月 01-18 双鱼 28.3°  落本命第9宫\n◆ 慢行星过运（长期主题）:\n"
         "  2026-01-02 流年土星 三合 本命太阳 误差 0.01°\n◆ 火星过运（当月触发）:\n  （无）\n",
         "【2026 年 6 月】\n\n")
-    (d / "完整报告.txt").write_text(text, encoding="utf-8")
+    (d / "完整报告.md").write_text(text, encoding="utf-8")
     rep = product_check.check_products(d)
     assert not rep.ok
     assert any("内容过少" in m for m in rep.problems)
@@ -246,7 +249,7 @@ def test_thin_month_block_fails(tmp_path):
 
 def test_placeholder_text_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
-    with open(d / "完整报告.txt", "a", encoding="utf-8") as fh:
+    with open(d / "完整报告.md", "a", encoding="utf-8") as fh:
         fh.write("\n  太阳 位置: 待补充\n")
     rep = product_check.check_products(d)
     assert not rep.ok
@@ -254,9 +257,11 @@ def test_placeholder_text_fails(tmp_path):
 
 
 def test_llm_report_is_not_scanned_for_placeholders(tmp_path):
-    """第三方生成的 *_llm_report.txt 不归我们管，扫它会误报。"""
+    """第三方生成的 *_llm_report.md 不归我们管，扫它会误报。"""
     d = make_forecast_dir(tmp_path)
-    (d / "张_llm_report.txt").write_text("Value: None", encoding="utf-8")
+    (d / "张_llm_report.md").write_text("Value: None", encoding="utf-8")
+    from lib import layers
+    layers.refresh_toc(d, kind="forecast")          # v1.8.4：新加的产物也要登记
     assert product_check.check_products(d).ok
 
 
@@ -264,7 +269,7 @@ def test_llm_report_is_not_scanned_for_placeholders(tmp_path):
 
 def test_degraded_marker_without_provenance_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
-    (d / "完整报告.txt").write_text(
+    (d / "完整报告.md").write_text(
         "⚠ 数据降级: Chiron\n" + _report_text(), encoding="utf-8")
     rep = product_check.check_products(d)
     assert not rep.ok
@@ -307,12 +312,14 @@ def test_chart_dir_valid_and_truncated_report_fails(tmp_path):
     (d / "张_params.json").write_text(json.dumps({
         "params": {"planets": {"sun": {}}, "angles": {"ASC 上升": 1.0, "MC 天顶": 2.0},
                    "houses": {f"{i}宫": {} for i in range(1, 13)}}}), encoding="utf-8")
-    (d / "张_report.txt").write_text(
+    (d / "张_report.md").write_text(
         "\n".join(["x"] * 20 + _classical_chart_sections()), encoding="utf-8")
     _layered(d, kind="chart")
+    from lib import layers
+    layers.refresh_toc(d, kind="chart")             # v1.8.4：目录要登记每个产物
     assert product_check.check_products(d).ok
 
-    (d / "张_report.txt").write_text("x\n", encoding="utf-8")
+    (d / "张_report.md").write_text("x\n", encoding="utf-8")
     rep = product_check.check_products(d)
     assert not rep.ok and any("截断" in m for m in rep.problems)
 
@@ -324,9 +331,11 @@ def _synastry_dir(root: Path, *, with_layers: bool = True) -> Path:
         "p1,相位,p2,误差,角度,运动\n太阳,合,月亮,0.03,0,入相\n", encoding="utf-8-sig")
     (d / "合盘_叠宫.csv").write_text(
         "方向,点,落宫,宫内偏移,宫宽\n本人→叶,太阳,5,3.2,28.1\n", encoding="utf-8-sig")
-    (d / "合盘_报告.txt").write_text("纯事实数据\n", encoding="utf-8")
+    (d / "合盘_报告.md").write_text("纯事实数据\n", encoding="utf-8")
     if with_layers:
         _layered(d, kind="synastry")
+        from lib import layers
+        layers.refresh_toc(d, kind="synastry")      # v1.8.4：目录要登记每个产物
     return d
 
 

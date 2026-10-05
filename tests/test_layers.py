@@ -1,7 +1,7 @@
 """v1.3.0 分层交付的验收测试。
 
 三条硬要求：
-1. **报告字节不变**：分层产物是**新增**，`完整报告.txt` 必须仍与基线逐字节一致
+1. **报告字节不变**：分层产物是**新增**，`完整报告.md` 必须仍与基线逐字节一致
    （这是输出中立性的载体，也是本次重构最容易出事的地方）。
 2. **分层形态可机器校验**：分步文件齐全、目录与实际一致、每步含【本节·输出】四键、
    `chart-data.json` 合法且含必需键、`report.html` 有目录锚点。
@@ -30,7 +30,7 @@ def _assert_no_bytes_changed(name: str, report: Path) -> None:
     所以这里只比**最早一个追加标记之前**的前缀——那才是「不许动」的部分；
     追加段由 `test_baseline_hashes` 的逐字节基线看守。
     """
-    want = (BASELINE / "charts" / name / f"{name}_report.txt").read_bytes()
+    want = (BASELINE / "charts" / name / f"{name}_report.md").read_bytes()
 
     def prefix(raw: bytes) -> bytes:
         text = raw.decode("utf-8")
@@ -134,7 +134,7 @@ def test_chart_layered_files_exist(chart_dir):
 
 
 def test_chart_report_bytes_unchanged(chart_dir):
-    _assert_no_bytes_changed("本人", chart_dir / "本人_report.txt")
+    _assert_no_bytes_changed("本人", chart_dir / "本人_report.md")
 
 
 def test_chart_toc_registers_every_step(chart_dir):
@@ -225,7 +225,7 @@ def test_forecast_layered_and_report_bytes(tmp_path):
     # 报告字节：2026 单年不在基线里，用「追加点之前的报告前缀」比对不可行——
     # 改为比对分层交付前的 2026–2028 基线中同一套段落是否一致（此处只验主要约束：
     # 一旦 --start-year/--end-year 与基线不同，报告必然不同，故只做结构断言）
-    assert (out / "完整报告.txt").is_file()
+    assert (out / "完整报告.md").is_file()
     import json
     data = json.loads((out / DATA_FILE).read_text(encoding="utf-8"))
     assert data["kind"] == "forecast"

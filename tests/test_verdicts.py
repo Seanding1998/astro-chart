@@ -121,7 +121,7 @@ def test_chart_report_contains_verdicts(tmp_path):
                    + ["--outdir", str(out)], out,
                    {"name": "本人", "cmds": CHART_CMDS["本人"]})
     assert r.returncode == 0, r.stderr[-1500:]
-    report = (out / "本人_report.txt").read_text(encoding="utf-8")
+    report = (out / "本人_report.md").read_text(encoding="utf-8")
     assert "【断语 · 剖析】" in report
     for topic in ("自身与性情", "求财", "事业", "感情"):
         assert f"══ {topic} · 吉凶：" in report, topic
@@ -143,7 +143,7 @@ def test_forecast_report_contains_verdicts_with_windows(tmp_path):
                    {"name": "本人", "y0": 2026, "y1": 2026,
                     "cmds": CHART_CMDS["本人"]})
     assert r.returncode == 0, r.stderr[-1500:]
-    report = (out / "完整报告.txt").read_text(encoding="utf-8")
+    report = (out / "完整报告.md").read_text(encoding="utf-8")
     assert "【断语 · 剖析】" in report
     assert "时间线：" in report and "事件候选：" in report
 

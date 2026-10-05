@@ -121,4 +121,4 @@ def test_forecast_year_filter_with_half_hour_offset(tmp_path):
     years = {x["年"] for x in csv.DictReader(
         (out / "流年相位.csv").open(encoding="utf-8-sig"))}
     assert years == {"2027"}, years
-    assert (out / "完整报告.txt").read_text(encoding="utf-8")
+    assert (out / "完整报告.md").read_text(encoding="utf-8")

@@ -44,7 +44,7 @@ def test_four_year_exits_zero(tmp_path):
     """原先直接 ValueError: Too many days: 1461 > 1200。"""
     res = _forecast("张", *S4, tmp_path / "张_4y")
     assert res["rc"] == 0, res["stderr"][-2000:]
-    assert (res["dir"] / "完整报告.txt").exists()
+    assert (res["dir"] / "完整报告.md").exists()
     assert (res["dir"] / "流年相位.csv").exists()
 
 
@@ -94,7 +94,7 @@ def test_six_intervals_all_exit_zero(y0, y1, tmp_path):
     """计划验收清单：多组区间全部 exit 0 且 5 个产物齐全。"""
     res = _forecast("本人", y0, y1, tmp_path / f"i{y0}_{y1}")
     assert res["rc"] == 0, res["stderr"][-2000:]
-    for f in ("完整报告.txt", "流年相位.csv", "流年相位.json",
+    for f in ("完整报告.md", "流年相位.csv", "流年相位.json",
               "流年相位_日月水金细相位.csv", "本人_本命盘.svg",
               "_provenance.json"):
         assert (res["dir"] / f).exists(), f

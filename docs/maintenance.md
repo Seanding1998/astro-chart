@@ -74,6 +74,7 @@ astro-chart/
 | **跑盘校准**（v1.6.0） | `scripts/calibrate_sweep.py` 的不变量清单 ↔ 第 6 层六类重点核查项 ↔ `references/易错点清单.md` | 跑 `--n 3 --seed 7`（≤1 分钟）确认它真的抽盘 |
 | **references 结构：节级加载入口**（v1.7.0；v1.8.0 搬文末） | `SKILL.md` **文末**「参考资料加载条件表（唯一源点）」（每一节都要有入口；第 5 层只留指针）↔ 各篇 `## 第X节` ↔ `references/08` §1.1（只留触发条件）↔ `lib/layers.py::REF_GUIDE_*`（分步产物里的加载清单） | `check_release_consistency.py::routing_coverage`（未覆盖必须为 0）+ 「源点只在文末」判据 + `tests/test_references_structure.py` |
 | **规则编号注册表 + 锚点**（v1.8.0） | `references/rule-index.md`（AR/WF/PR/GK 四族，**每行都要有可解析的定义源**）↔ `scripts/lib/anchors.py`（锚点解析**唯一实现**）↔ 产物里的锚点（`lib/verdicts.py` 逐块、`lib/render_classical.py` 段标题）↔ `references/格局速查.md`（GK-01…GK-08）↔ 第 6 层审查 A 项＝锚点真实性 | `check_release_consistency.py::index_report`（四族齐备 / 定义源指得实 / 脚本与知识库里 0 个坏锚点）+ `tests/test_anchors.py` |
+| **产物结构与目录登记**（v1.8.4） | `lib/layers.py::refresh_toc`（扫目录生成「其他产出」登记）↔ `lib/product_check.py`（磁盘 → 目录 的反向判据）↔ 三个入口在闸门前调用 ↔ 文本类产出统一 `.md` | `product_check.py` 的登记判据 + `tests/test_product_check.py` + `tests/test_layers.py` |
 | **生成端表格化**（v1.8.3） | `lib/mdtable.py`（统一出口，按显示宽度补齐）↔ `lib/render_classical.py`／`forecast.py`／`lib/patterns.py`（各段输出 Markdown 表格）↔ `lib/report_render.py`（md 表格 → `<table>`；定宽块兜底排版） | `tests/test_classical_report.py`（解析表格列）＋ `tests/test_baseline_hashes.py`（逐字节基线）＋ `--validate` 判据 |
 | **解读层：脚本给底稿、LLM 写人话**（v1.8.1） | `lib/verdicts.py`（底稿＋改写槽位＋术语对照）↔ `lib/report_render.py`（主题成卡／工程信息与复核底稿折叠／人话层要素与禁语判据）↔ `lib/narrative.py::verdict_body`（解读在前、复核在后）↔ `references/06` §3.6（分工与禁语）↔ `SKILL.md` 步骤清单 | `check_release_consistency.py`（判据 216 项）+ `tests/test_layers.py`／`test_baseline_hashes.py`（06 自述口径不变量）+ `generate_report.py --validate` 的人话层判据 |
 | **知识下沉：算法/算例/范例**（v1.8.0） | `references/08` §5（算法 → `lib/timing.py` docstring；三个算例 → `tests/test_timing_knowledge.py`）↔ `references/09` §5（三个范例 → `examples/`）↔ `references/03` §4.1（年龄表 → `lib/timing.py::AGE_BANDS`）↔ `SKILL.md` 加载表「按需」栏 | `check_release_consistency.py` 的 6 条下沉判据 + `tests/test_timing_knowledge.py` + `tests/test_references_structure.py` |
@@ -95,7 +96,7 @@ astro-chart/
 **v1.7.0 重录的实测足迹**（给下一次重录做对照）：33 条哈希变化，全部落在 5 类产物——
 `report.html` 与 `报告数据.json`（内嵌星盘图）、`附论-精度与不确定性.md` 与 `00-目录.md`（新增 LMT 口径行、
 删 2 条未验证边界）、`chart-data.json` 与 `_provenance.json`（版本串/生成时间，尺寸不变）。
-**数值类产物（`*_params.json`、`*_report.txt`、`完整报告.txt`、`流年相位*`、`*.svg`、分步 md）0 条变化**——
+**数值类产物（`*_params.json`、`*_report.md`、`完整报告.md`、`流年相位*`、`*.svg`、分步 md）0 条变化**——
 「改渲染/改口径声明」不该动一个数字，这条对照表就是检验方法。
 
 凯龙自身的波动由 `test_chiron_exemption_is_bounded` **有界**看守（凯龙行数 vs 基线差 ≤ 5）。

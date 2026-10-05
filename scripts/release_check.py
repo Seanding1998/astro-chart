@@ -147,7 +147,11 @@ def changed_files(base: str = "HEAD") -> list[str] | None:
 
 def plan_for(changed: list[str]) -> tuple[str, list[tuple[str, list[str]]]]:
     """改动清单 → （模式名, 要跑的步骤）。规则见上面的注释与 `docs/maintenance.md`。"""
-    only_docs = all(p.startswith(DOC_PREFIXES) or p.endswith(".md") for p in changed)
+    # v1.8.4：`tests/` 下的任何改动都**不算**文档——`tests/baseline/**` 里放的是产物 fixture
+    # （`本人_report.md`、`完整报告.md` 等），按 `endswith(".md")` 判会把它们当成文档，
+    # 于是「改了基线产物」不会触发慢测。这个漏判由 v1.8.4 的改名暴露出来。
+    only_docs = all((p.startswith(DOC_PREFIXES) or p.endswith(".md"))
+                    and not p.startswith("tests/") for p in changed)
     if only_docs:
         return "docs-only", [STEPS[0]]
     # 注意：`tests/baseline.json` 是个**文件**、`tests/baseline/` 是目录，
@@ -208,10 +212,10 @@ def boundary_checks() -> list[dict]:
     need = [SKILL_ROOT / "tests" / "baseline.json"]
     for who in ("本人", "叶", "张"):
         need += [base / "charts" / who / f"{who}_params.json",
-                 base / "charts" / who / f"{who}_report.txt"]
+                 base / "charts" / who / f"{who}_report.md"]
     need += [base / "forecast" / f"{who}_2026_2028" / "流年相位.csv"
              for who in ("本人", "叶", "张")]
-    need += [base / "forecast" / f"{who}_2026_2028" / "完整报告.txt"
+    need += [base / "forecast" / f"{who}_2026_2028" / "完整报告.md"
              for who in ("本人", "叶", "张")]
     missing = [str(p.relative_to(SKILL_ROOT)) for p in need if not p.is_file()]
     add("基线 fixture 齐全（三盘 params/report + 流年 CSV/报告）",
@@ -260,7 +264,7 @@ def boundary_checks() -> list[dict]:
                  "--outdir", str(out)],
                 cwd=SKILL_ROOT, capture_output=True, text=True,
                 encoding="utf-8", errors="replace")
-            add("显式 --outdir 产物落进指定目录", r2.returncode == 0 and (out / "冒烟_report.txt").is_file(),
+            add("显式 --outdir 产物落进指定目录", r2.returncode == 0 and (out / "冒烟_report.md").is_file(),
                 f"exit={r2.returncode}")
     except Exception as exc:                     # noqa: BLE001
         add("产物目录必填冒烟", False, f"异常: {exc}")

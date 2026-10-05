@@ -11,7 +11,7 @@
 | `范例-感情.md` | 2026 年关系走向（**无接触机制型**：判据不适用时怎么写） | `references/09` 第五节 §5.3 |
 
 **事实来源**（可逐条复核，范例里每处引用都能对上）：
-`tests/baseline/forecast/本人_2026_2028/完整报告.txt` 与本命 `本人_params.json`
+`tests/baseline/forecast/本人_2026_2028/完整报告.md` 与本命 `本人_params.json`
 （1990-01-20 12:07，彭泽；日盘；Tropical + Placidus）。
 
 **读法**：先看 `references/09` 第三节（判断流程）与第四节（模板）；再看本目录对应范例的

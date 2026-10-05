@@ -8,7 +8,7 @@
 
 产出（**必须**用 `--outdir` 指定目录；脚本不自己建目录、不改名）:
   <名字>_params.json   机器可读的完整参数
-  <名字>_report.txt    中文文本报告
+  <名字>_report.md    中文文本报告
   <名字>_context.xml   事实性 XML，喂 LLM 用（不含解读）
   <名字>_natal.svg     星盘图
   00-目录.md / 01-本命盘.md / 04-… / 06-… / 07-独立校验.md / 附论-…md /
@@ -351,11 +351,11 @@ def main() -> None:
     vlist = verdicts_mod.build(subject)
     text = base_text.rstrip("\n") + "\n" + "\n".join(
         rulers_lines + recept_lines + tpl_lines + verdict_lines) + "\n"
-    (outdir / f"{stem}_report.txt").write_text(text, encoding="utf-8")
+    (outdir / f"{stem}_report.md").write_text(text, encoding="utf-8")
     print(text)
 
     (outdir / f"{stem}_context.xml").write_text(to_context(natal), encoding="utf-8")
-    (outdir / f"{stem}_llm_report.txt").write_text(
+    (outdir / f"{stem}_llm_report.md").write_text(
         ReportGenerator(natal).generate_report(max_aspects=15), encoding="utf-8")
 
     try:
@@ -473,6 +473,8 @@ def main() -> None:
         paths=(outdir / f"{stem}_params.json",))
 
     # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就以退出码 1 结束（不交付）
+    # v1.8.4：把目录里**还没登记**的产物补进 00-目录.md（扫描目录，不会漂移）
+    layers_mod.refresh_toc(outdir, kind="chart")
     chk = product_check.check_products(outdir)
     if not chk.ok:
         print("\n" + product_check.render(chk))

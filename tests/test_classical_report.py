@@ -29,7 +29,7 @@ def chart_report(tmp_path_factory):
     out = tmp_path_factory.mktemp("classical_chart")
     r = run(["scripts/chart.py"] + CHART_CMDS["本人"] + ["--outdir", str(out)])
     assert r.returncode == 0, r.stderr[-2000:]
-    return (out / "本人_report.txt").read_text(encoding="utf-8")
+    return (out / "本人_report.md").read_text(encoding="utf-8")
 
 
 def test_chart_report_has_classical_sections(chart_report):

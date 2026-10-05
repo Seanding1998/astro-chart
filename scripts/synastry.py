@@ -8,7 +8,7 @@
 产出:
   合盘_跨盘相位.csv   p1/相位/p2/误差/运动（四轴作为独立点参与）
   合盘_叠宫.csv       A 的每颗星 → 落 B 第几宫 + 宫内偏移 + 宫宽（双向）
-  合盘_报告.txt       纯事实层，不含解读
+  合盘_报告.md       纯事实层，不含解读
   合盘_双轮盘.svg     --chart 时输出
 
 为什么有这个脚本（B7 的立项理由）：以前 scripts/ 下只有 chart.py /
@@ -134,7 +134,7 @@ def main() -> int:
               ["方向", "点", "落宫", "宫内偏移", "宫宽"])
 
     report = contexts.render_report(a, b, fwd, ov_ab, ov_ba, args.orb_keep)
-    (outdir / "合盘_报告.txt").write_text(report, encoding="utf-8")
+    (outdir / "合盘_报告.md").write_text(report, encoding="utf-8")
     print(report)
 
     # v1.3.0 分层交付（**新增产物**；上面 CSV/报告一个字节未动）：
@@ -210,7 +210,7 @@ def main() -> int:
                    "selfcheck": ["落宫均在 1–12", "叠宫**不**用于判断吉凶（只有领域侧重）"]},
             "03": {"body": report.splitlines(),
                    "summary": "合盘事实层全文（跨盘相位 + 紧密相位 + 双向叠宫）",
-                   "data_source": "合盘_报告.txt（本文件即其副本）",
+                   "data_source": "合盘_报告.md（本文件即其副本）",
                    "command": cmd,
                    "selfcheck": ["口径已声明（跨盘相位沿用本命容许度；只给事实与功能触发）"]},
             "04": {"body": [
@@ -257,6 +257,8 @@ def main() -> int:
         paths=(pa, pb))
 
     # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就以退出码 1 结束（不交付）
+    # v1.8.4：把目录里**还没登记**的产物补进 00-目录.md（扫描目录，不会漂移）
+    layers_mod.refresh_toc(outdir, kind="synastry")
     chk = product_check.check_products(outdir)
     if not chk.ok:
         print("\n" + product_check.render(chk), file=sys.stderr)

@@ -589,7 +589,7 @@ def collect() -> list[Check]:
                           "SKILL.md 非 0 退出码处置表"))
 
     # ---- 产物清单：这两个产物最容易被漏写（终审 N6）
-    for token, where in (("_llm_report.txt", "chart.py 的第 5 个产物"),
+    for token, where in (("_llm_report.md", "chart.py 的第 5 个产物"),
                          ("流年相位_日月水金细相位.csv", "forecast 的细相位 CSV")):
         checks.append(_bool(f"产物清单 / SKILL.md 写明 {token}", token,
                             token if token in skill else None,

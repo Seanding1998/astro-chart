@@ -4,6 +4,36 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.8.4 (2026-10-05)
+
+> **产物结构收口**：文本类产出统一成 `.md`；`00-目录.md` 登记**每一个**产物文件，并加机器判据。
+
+- **文本类产出改 `.md`**：`完整报告.txt` → `完整报告.md`；`<盘名>_report.txt` → `<盘名>_report.md`；
+  `<盘名>_llm_report.txt` → `<盘名>_llm_report.md`。全库 117 处引用同步（脚本/测试/知识库/README/SKILL）。
+  `CHANGELOG` 里的历史记录与 `_calibration/` 历史产物**保持原样**（不在改名范围内）。
+- **目录登记补全**：`00-目录.md` 新增「其他产出（交付物 / 数据表 / 内部复核）」一节，
+  由 `layers.refresh_toc()` **扫描产物目录**生成——交付物／数据表／内部复核三类自动归类，
+  不再靠人工维护清单（漏登记是结构问题里最容易发生的一种，扫描后不会漂移）。
+- **新增反向判据**（`lib/product_check.py`）：磁盘上的**每一个**产物文件都必须在 `00-目录.md` 里登记，
+  否则阻断交付（原来只查「登记了文件不存在」这一个方向）。
+- **三个入口**（`chart.py` / `forecast.py` / `synastry.py`）在产物闸门之前刷新目录；
+  `合盘_报告.md` → `合盘_报告.md`（合盘的文本产物，前一版改名漏了）。
+- **改名顺手抓出两个真 bug**（都由「文本产出从 `.txt` 变 `.md`」暴露）：
+  1. `product_check._check_placeholders` 只扫 `.txt/.csv/.json` → 改 `.md` 后**散文产物完全不扫**，
+     「待补充 / None / TODO」彻底漏检。已把 `.md` 纳入扫描（并保留 `_llm_report` 的豁免）。
+  2. 附论在字段缺失时会印出 Python 的 `None`（实测「纬 None，经 None」）——已改成一律印 `—`。
+  3. `release_check.plan_for` 的 docs-only 判定用 `endswith(".md")`，把 `tests/baseline/**` 里的
+     **产物 fixture**（`本人_report.md`、`完整报告.md`）也当成文档 → 改基线产物时不会跑慢测。
+     已改成「`tests/` 下任何改动都不算 docs-only」。
+- 效果：forecast 产物 17/17 登记、chart 产物 13/13 登记（双向一致）。
+- 版本三处 1.8.4；基线重录（旧名 fixture 已清掉）；一致性检查 216/216。
+
+#### 结构上仍然存在、留待后续的两点（已记录，不在本版动）
+
+1. **chart 与 forecast 的 SVG 命名不一致**：chart 写 `<盘名>_natal.svg`，forecast 写 `<盘名>_本命盘.svg`。
+2. **同一份正文在目录里出现 4 次**（分步 md ＋ `完整报告.md` ＋ `报告数据.json#md_full` ＋ `report.html`），
+   约占目录体积 51%；可考虑让 `报告数据.json` 只存哈希、重渲染读磁盘 md（省 ~150 KB）。
+
 ## v1.8.3 (2026-10-05)
 
 > **生成端直接输出 Markdown 表格**（承接 v1.8.2：事实层在 HTML 里还是「固定宽度文本块」）。

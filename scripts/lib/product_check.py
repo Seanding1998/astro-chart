@@ -148,6 +148,10 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
         for name in rows:
             if name.endswith(".md") and not (d / name).is_file():
                 rep.bad(f"{TOC_FILE} 登记了不存在的文件: {name}")
+        # v1.8.4：反向也要查——磁盘上的**每个**产物都要在目录里登记（漏登记是结构问题的高发项）
+        for p in sorted(d.iterdir()):
+            if p.is_file() and p.name != TOC_FILE and p.name not in rows:
+                rep.bad(f"{TOC_FILE} 没有登记产物文件: {p.name}（分层交付要求「目录 = 磁盘」）")
 
     for k in keys:
         f = step_filename(k, kind)
@@ -260,7 +264,7 @@ def _check_report_vs_params(d: Path, rep: Report) -> None:
         return
     pf = pfs[0]
     stem = pf.name[: -len("_params.json")]
-    rp = d / f"{stem}_report.txt"
+    rp = d / f"{stem}_report.md"
     if not rp.is_file():
         return
     try:
@@ -375,7 +379,7 @@ def _csv_rows(path: Path) -> list[dict]:
 
 
 def _looks_like_forecast(d: Path) -> bool:
-    return (d / "完整报告.txt").is_file() and (d / "流年相位.csv").is_file()
+    return (d / "完整报告.md").is_file() and (d / "流年相位.csv").is_file()
 
 
 def _looks_like_synastry(d: Path) -> bool:
@@ -400,7 +404,7 @@ def check_products(path: str | Path) -> Report:
         rep.kind = "chart"
         _check_chart(d, rep)
     else:
-        rep.bad("认不出这是什么产物目录（既没有 完整报告.txt / 合盘_跨盘相位.csv，"
+        rep.bad("认不出这是什么产物目录（既没有 完整报告.md / 合盘_跨盘相位.csv，"
                 "也没有 *_params.json）")
 
     _check_placeholders(d, rep)
@@ -410,12 +414,12 @@ def check_products(path: str | Path) -> Report:
 # ─────────────────────────── forecast（本命+流年+次限）
 
 def _check_forecast(d: Path, rep: Report) -> None:
-    report_path = d / "完整报告.txt"
+    report_path = d / "完整报告.md"
     text = _read(report_path)
     lines = text.splitlines()
     rep.facts["报告行数"] = len(lines)
 
-    for fname in ("完整报告.txt", "流年相位.csv", "流年相位.json", "_provenance.json"):
+    for fname in ("完整报告.md", "流年相位.csv", "流年相位.json", "_provenance.json"):
         p = d / fname
         if not p.is_file():
             rep.bad(f"缺文件: {fname}")
@@ -427,13 +431,13 @@ def _check_forecast(d: Path, rep: Report) -> None:
     # 1) 本命段小节
     for sec in NATAL_SECTIONS:
         if sec not in text:
-            rep.bad(f"完整报告.txt 缺小节: {sec}")
+            rep.bad(f"完整报告.md 缺小节: {sec}")
 
     # 1b) v1.2.0 古典技法段（forecast 用【】标题）
     wanted = CLASSICAL_SECTIONS_FORECAST
     for sec in wanted:
         if sec not in text:
-            rep.bad(f"完整报告.txt 缺古典技法段: {sec}")
+            rep.bad(f"完整报告.md 缺古典技法段: {sec}")
     for mark in CLASSICAL_METHOD_MARKS:
         if mark not in text:
             rep.bad(f"古典技法段缺口径声明: {mark}")
@@ -443,12 +447,12 @@ def _check_forecast(d: Path, rep: Report) -> None:
 
     # 2) 流年段：月份数与每月内容量
     if TRANSIT_HEADER not in text:
-        rep.bad(f"完整报告.txt 缺流年段标题: {TRANSIT_HEADER}")
+        rep.bad(f"完整报告.md 缺流年段标题: {TRANSIT_HEADER}")
     import re
     months = re.findall(r"【(\d{4}) 年 (\d{1,2}) 月】", text)
     rep.facts["月份小节数"] = len(months)
     if not months:
-        rep.bad("完整报告.txt 里没有任何【YYYY 年 M 月】小节")
+        rep.bad("完整报告.md 里没有任何【YYYY 年 M 月】小节")
 
     prov_path = d / "_provenance.json"
     if prov_path.is_file():
@@ -552,7 +556,7 @@ def _check_chart(d: Path, rep: Report) -> None:
         rep.warn(f"目录里有 {len(params_files)} 个 *_params.json，只检查第一个")
     pf = params_files[0]
     stem = pf.name[: -len("_params.json")]
-    report_path = d / f"{stem}_report.txt"
+    report_path = d / f"{stem}_report.md"
 
     wrapped = json.loads(_read(pf))
     p = wrapped.get("params", wrapped)
@@ -595,7 +599,7 @@ def _check_chart(d: Path, rep: Report) -> None:
 
 def _check_synastry(d: Path, rep: Report) -> None:
     from lib import contexts
-    for fname in ("合盘_跨盘相位.csv", "合盘_叠宫.csv", "合盘_报告.txt"):
+    for fname in ("合盘_跨盘相位.csv", "合盘_叠宫.csv", "合盘_报告.md"):
         p = d / fname
         if not p.is_file():
             rep.bad(f"缺文件: {fname}")
@@ -651,9 +655,11 @@ def _check_placeholders(d: Path, rep: Report) -> None:
     import re as _re
     hits: list[str] = []
     for p in sorted(d.iterdir()):
-        if not p.is_file() or p.suffix.lower() not in (".txt", ".csv", ".json"):
+        # v1.8.4：文本类产出统一成 `.md` 之后，这里**必须把 `.md` 也纳入扫描**——
+        # 否则「待补充/None/TODO」这类占位串在散文产物里彻底漏检（改名时实测漏了一次）。
+        if not p.is_file() or p.suffix.lower() not in (".txt", ".md", ".csv", ".json"):
             continue
-        # 跳过引擎自己生成的 `_llm_report.txt`：那是第三方文本，不归我们管，
+        # 跳过引擎自己生成的 `_llm_report.md`：那是第三方文本，不归我们管，
         # 扫它会把「正常产物」误判成不通过（闸门宁可漏报也不许误报）。
         if "llm" in p.name.lower():
             continue

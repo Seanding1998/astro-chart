@@ -56,8 +56,8 @@ def test_chart_report_unchanged_outside_chiron(name, tmp_path):
     r = _chart(name, out)
     assert r.returncode == 0, r.stderr[-2000:]
 
-    got = (out / f"{name}_report.txt").read_text(encoding="utf-8")
-    want = (BASE / "charts" / name / f"{name}_report.txt").read_text(
+    got = (out / f"{name}_report.md").read_text(encoding="utf-8")
+    want = (BASE / "charts" / name / f"{name}_report.md").read_text(
         encoding="utf-8")
     d = diff_lines(strip_chiron_lines(want), strip_chiron_lines(got))
     assert not d, "非凯龙行发生了变化：\n" + "\n".join(d[:30])
@@ -145,8 +145,8 @@ def test_forecast_non_chiron_events_unchanged(name, tmp_path):
 def test_forecast_report_unchanged_outside_chiron(name, tmp_path):
     out = tmp_path / name
     assert _forecast(name, 2026, 2028, out).returncode == 0
-    got = (out / "完整报告.txt").read_text(encoding="utf-8")
-    want = (BASE / "forecast" / f"{name}_2026_2028" / "完整报告.txt").read_text(
+    got = (out / "完整报告.md").read_text(encoding="utf-8")
+    want = (BASE / "forecast" / f"{name}_2026_2028" / "完整报告.md").read_text(
         encoding="utf-8")
     d = diff_lines(strip_chiron_lines(want), strip_chiron_lines(got))
     assert not d, "非凯龙行发生了变化：\n" + "\n".join(d[:30])
@@ -175,8 +175,8 @@ def test_chiron_exemption_is_bounded(name, tmp_path):
     """
     out = tmp_path / name
     assert _forecast(name, 2026, 2028, out).returncode == 0
-    got = (out / "完整报告.txt").read_text(encoding="utf-8")
-    want = (BASE / "forecast" / f"{name}_2026_2028" / "完整报告.txt").read_text(
+    got = (out / "完整报告.md").read_text(encoding="utf-8")
+    want = (BASE / "forecast" / f"{name}_2026_2028" / "完整报告.md").read_text(
         encoding="utf-8")
 
     wc = count_chiron_lines(want)
@@ -190,8 +190,8 @@ def test_chiron_exemption_is_bounded(name, tmp_path):
 def test_chart_chiron_exemption_is_bounded(name, tmp_path):
     out = tmp_path / name
     assert _chart(name, out).returncode == 0
-    got = (out / f"{name}_report.txt").read_text(encoding="utf-8")
-    want = (BASE / "charts" / name / f"{name}_report.txt").read_text(encoding="utf-8")
+    got = (out / f"{name}_report.md").read_text(encoding="utf-8")
+    want = (BASE / "charts" / name / f"{name}_report.md").read_text(encoding="utf-8")
     wc = count_chiron_lines(want)
     assert wc == CHART_CHIRON_LINES[name], f"基线凯龙行数变了：{wc}"
     assert abs(count_chiron_lines(got) - wc) <= 2

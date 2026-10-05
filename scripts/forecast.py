@@ -8,7 +8,7 @@
       --city Pengze --nation CN --start-year 2026 --end-year 2028
 
 产出到 --outdir （不给就在**桌面**建一个任务文件夹，见下）:
-  完整报告.txt          本命盘 + 逐月天象 + 次限，直接读这个
+  完整报告.md          本命盘 + 逐月天象 + 次限，直接读这个
   流年相位.csv/.json    全部精准相位，机器处理用
   本命盘.svg            星盘图
 """
@@ -612,7 +612,7 @@ def main() -> None:
         natal_text, monthly_text, prog_text,
         "\n".join(rulers_lines + recept_lines + timing_lines + tpl_lines + verdict_lines),
     ])
-    (outdir / "完整报告.txt").write_text(report, encoding="utf-8")
+    (outdir / "完整报告.md").write_text(report, encoding="utf-8")
 
     if degraded:
         # 与 chart.py 一致：降级标记落在 _params.json 顶层
@@ -706,7 +706,7 @@ def main() -> None:
         steps={
             "01": {"body": natal_text.splitlines(),
                    "summary": "本命盘：星体/虚点、宫位与四轴、本命相位（事实层）",
-                   "data_source": "完整报告.txt（本命段）+ chart-data.json#/params"
+                   "data_source": "完整报告.md（本命段）+ chart-data.json#/params"
                                   "（**本产物不单独写 `_params.json`**）",
                    "command": cmd,
                    "selfcheck": ["数据已过 `verify.py` 五项自检"
@@ -715,14 +715,14 @@ def main() -> None:
             "02": {"body": monthly_text.splitlines() + sens_lines,
                    "summary": f"流年天象 {args.start_year}–{args.end_year}：逐月月相/换座/"
                               f"慢行星过运/火星触发 + 日月食",
-                   "data_source": "流年相位.csv / .json + 完整报告.txt",
+                   "data_source": "流年相位.csv / .json + 完整报告.md",
                    "command": cmd,
                    "selfcheck": ["精确成相均已过滤到残余误差 < 0.05°（见产物闸门）",
                                  "字段限制：本产物**无本命宫位列/逆行/入相出相**——"
                                  "解读时按 `references/03` 第七节降级"]},
             "03": {"body": prog_text.splitlines(),
                    "summary": "次限推运：每年 1 月 1 日切片 + 次限→本命相位（3° 内）",
-                   "data_source": "完整报告.txt（次限段）",
+                   "data_source": "完整报告.md（次限段）",
                    "command": cmd,
                    "selfcheck": ["口径：引擎默认 `aspect_orb=3.0`、每年一切片、单向"]},
             "04": {"body": rulers_lines + recept_lines,
@@ -799,6 +799,8 @@ def main() -> None:
 
     # ⑧ 产物完整性闸门：报告与产物都写完了才查。
     #    不通过就以退出码 1 结束（不交付）。
+    # v1.8.4：把目录里**还没登记**的产物补进 00-目录.md（扫描目录，不会漂移）
+    layers_mod.refresh_toc(outdir, kind="forecast")
     chk = product_check.check_products(outdir)
     if not chk.ok:
         print("\n" + product_check.render(chk))
@@ -820,7 +822,7 @@ def main() -> None:
         sys.exit(exitcodes.FAIL)
 
     print(f"\n产出 → {outdir.resolve()}")
-    print("  完整报告.txt / 流年相位.csv / 流年相位.json / "
+    print("  完整报告.md / 流年相位.csv / 流年相位.json / "
           "流年相位_日月水金细相位.csv = 日水金细碎相位（历史文件名，内容不含月亮）/ "
         "本命盘.svg / _provenance.json")
 

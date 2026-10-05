@@ -165,7 +165,7 @@ def test_row9_degraded_with_failed_selfcheck_exits_one(tmp_path):
     _assert_full_layers(d)
     wrapped = json.loads((d / "mx_params.json").read_text(encoding="utf-8"))
     assert wrapped.get("degraded"), "params 必须留痕 degraded"
-    assert "数据降级" in (d / "mx_report.txt").read_text(encoding="utf-8")
+    assert "数据降级" in (d / "mx_report.md").read_text(encoding="utf-8")
     data = json.loads((d / "chart-data.json").read_text(encoding="utf-8"))
     assert data.get("degraded"), "chart-data.json 也必须留痕（三处同真同假）"
 

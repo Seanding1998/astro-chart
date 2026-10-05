@@ -6,7 +6,7 @@
 做法是每个分步一个文件、固定模板，块内列明「本步已加载的 references 清单 + 关键句摘录」——
 这样读的人能按主题看，也能一眼看出某一步到底加载了什么。
 
-## 硬约束：不重写内容、不动 `完整报告.txt` 一个字节
+## 硬约束：不重写内容、不动 `完整报告.md` 一个字节
 
 分步 md 的正文**复用调用方传入的同一批小节文本**（chart.py 的 `render_text`、forecast.py 的
 `natal_section`/`monthly_section`/`progression_section`、`render_classical` 的 blocks）。
@@ -218,9 +218,97 @@ def step_md(key: str, *, body: list[str], command: str, data_source: str,
     L += ["", "## 正文", ""]
     L += body
     L += ["", "## 口径与不确定", "",
-          "本步数据来自脚本产出，可回到 `chart-data.json` 与 `完整报告.txt` 逐项复核；"
+          "本步数据来自脚本产出，可回到 `chart-data.json` 与 `完整报告.md` 逐项复核；"
           "本步用到的口径见 `附论-精度与不确定性.md` 的口径表。"]
     return "\n".join(L) + "\n"
+
+
+# ── v1.8.4：目录要登记**每一个**产物文件（交付物 / 数据表 / 内部复核）─────────
+TOC_OTHER_HEADING = "## 其他产出（交付物 / 数据表 / 内部复核）"
+
+#: 已知文件的一句话说明（没列到的按类型给通用说明，仍然会被登记）
+TOC_NOTES: dict[str, str] = {
+    "完整报告.md": "全盘单文件全文（与分步 md 同源；要引用行号时用它）",
+    "流年相位.csv": "精确成相时刻（人读）",
+    "流年相位.json": "精确成相时刻（机读，含前后点与得点）",
+    "流年相位_日月水金细相位.csv": "日水金细碎相位子集（历史文件名，内容不含月亮）",
+    "报告数据.json": "渲染器输入（含 `md_full` 全文；`--republish-layers` / `--validate` 用它）",
+    "_provenance.json": "参数 / 引擎 / 星历出处（可复现）",
+}
+
+
+def _toc_type(name: str) -> str:
+    """产物文件归类（判定写成规则，不靠人工维护清单）。"""
+    if name.endswith("_本命盘.svg") or name.endswith(".svg"):
+        return "交付物"
+    if (name in ("报告数据.json", "_provenance.json") or name.startswith("_")
+            or "_params.json" in name or "_context.xml" in name or "_llm_report" in name):
+        return "内部复核"
+    if name.endswith((".csv", ".json")):
+        return "数据表"
+    return "交付物"
+
+
+def _toc_note(name: str) -> str:
+    if name in TOC_NOTES:
+        return TOC_NOTES[name]
+    if "_params.json" in name:
+        return "输入参数回放（换目录也能复跑同一张盘）"
+    if "_context.xml" in name:
+        return "kerykeion 的 context XML（工程中间产物，未用于交付）"
+    if "_llm_report" in name:
+        return "kerykeion 自带的英文模板报告（工程中间产物，未用于交付）"
+    if name.endswith(".svg"):
+        return "星盘图（与 `report.html` 内嵌的那张同源）"
+    if name.endswith(".csv"):
+        return "数据表（精确数值，逐行可查）"
+    if name.endswith(".json"):
+        return "数据（机读）"
+    return "—"
+
+
+def _registered(text: str) -> set[str]:
+    """目录里已登记的文件名（表格首列的反引号名）。"""
+    out: set[str] = set()
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s.startswith("|"):
+            continue
+        first = s.strip("|").split("|")[0].strip()
+        if first.startswith("`") and first.endswith("`") and "." in first:
+            out.add(first.strip("`"))
+    return out
+
+
+def refresh_toc(outdir: str | Path, *, kind: str = "forecast") -> str:
+    """把产物目录里**还没登记**的文件补进 `00-目录.md`（v1.8.4）。
+
+    为什么用扫描而不是人工清单：漏登记是结构问题里最容易发生的一种，扫描后**不可能漂移**；
+    `product_check` 再从反方向查一遍（磁盘上每个文件都必须被登记）。
+    """
+    outdir = Path(outdir)
+    toc_path = outdir / TOC_FILE
+    if not toc_path.is_file():
+        return TOC_FILE
+    text = toc_path.read_text(encoding="utf-8")
+    cut = text.find(TOC_OTHER_HEADING)
+    if cut >= 0:
+        text = text[:cut].rstrip() + "\n"
+    known = _registered(text)
+    rows = [(p.name, _toc_type(p.name), _toc_note(p.name))
+            for p in sorted(outdir.iterdir()) if p.is_file()]
+    missing = [r for r in rows if r[0] not in known and r[0] != TOC_FILE]
+    if not missing:
+        toc_path.write_text(text, encoding="utf-8")
+        return TOC_FILE
+    L = [text.rstrip(), "", TOC_OTHER_HEADING, "",
+         "> 上面「文件清单」是**分步交付物**；下面是同一目录里其余产物——交付物、数据表与内部复核件，",
+         "> 都在这里登记，避免「目录里看不出还有哪些文件」。", "",
+         "| 文件 | 类型 | 说明 |", "|---|---|---|"]
+    L += [f"| `{n}` | {t} | {d} |" for n, t, d in missing]
+    L += [""]
+    toc_path.write_text("\n".join(L), encoding="utf-8")
+    return TOC_FILE
 
 
 def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str, str],
@@ -261,7 +349,7 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
         L.append("3. 解读层：`" + step_filename("06", kind) + "`（依据 / 成立条件 / 反证条件）")
     if "07" in present:
         L.append("4. 复核：`" + step_filename("07", kind) + "` → `" + APPENDIX_FILE
-                 + "` → 原始产物（`完整报告.txt` / CSV 逐行可查）")
+                 + "` → 原始产物（`完整报告.md` / CSV 逐行可查）")
     L.append("")
 
     if absent:
@@ -346,8 +434,12 @@ def appendix_md(*, params: dict, kind: str, version: str,
          *(("| 流年行运容许度 | 引擎 `PREDICTIVE_ACTIVE_ASPECTS = 3°`；报告只列**精准成相**"
             "（残余误差 < 0.05°），逐条时刻见 `流年相位.csv` |",)
            if kind == "forecast" else ()),
-         f"| 出生时间 | {birth.get('local_datetime', '—')}（{birth.get('timezone', '—')}） |",
-         f"| 出生地 | {birth.get('city') or '—'}（纬 {birth.get('latitude')}，经 {birth.get('longitude')}） |",
+         f"| 出生时间 | {birth.get('local_datetime') or '—'}（{birth.get('timezone') or '—'}） |",
+         # v1.8.4：缺值一律印「—」。以前直接用 f-string 插值，缺字段会把 Python 的 `None`
+         # 印进交付物（占位串闸门扫到 `.md` 之后实测抓出：「纬 None，经 None」）。
+         f"| 出生地 | {birth.get('city') or '—'}"
+         f"（纬 {birth.get('latitude') if birth.get('latitude') is not None else '—'}，"
+         f"经 {birth.get('longitude') if birth.get('longitude') is not None else '—'}） |",
          chiron_row,
          f"| 时区 | {birth.get('timezone', '—')}"
          + (f"（来源：{TZ_SOURCE_CN.get(tz_source, tz_source)}）" if tz_source else "")
@@ -382,14 +474,14 @@ def appendix_md(*, params: dict, kind: str, version: str,
     # 用户照这句话去复核只会撞空。
     name = birth.get("name") or "命盘"
     if kind == "chart":
-        fact_row = f"- 逐行事实：`{name}_report.txt`；机器可读：`chart-data.json`"
+        fact_row = f"- 逐行事实：`{name}_report.md`；机器可读：`chart-data.json`"
         verify_row = f"- 数据自检：`scripts/verify.py {name}_params.json`（本命入口会写这份文件）"
     elif kind == "synastry":
-        fact_row = "- 逐行事实：`合盘_报告.txt`；机器可读：`chart-data.json`"
+        fact_row = "- 逐行事实：`合盘_报告.md`；机器可读：`chart-data.json`"
         verify_row = ("- 数据自检：`scripts/verify.py --all <本目录>`"
                       "（合盘产物不单写 `_params.json`）")
     else:
-        fact_row = ("- 逐行事实：`完整报告.txt`；精确成相：`流年相位.csv` / `.json`；"
+        fact_row = ("- 逐行事实：`完整报告.md`；精确成相：`流年相位.csv` / `.json`；"
                     "机器可读：`chart-data.json`")
         verify_row = ("- 数据自检：`scripts/verify.py --all <本目录>`"
                       "（forecast 产物不单写 `_params.json`）")

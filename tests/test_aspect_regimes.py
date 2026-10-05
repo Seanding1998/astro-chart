@@ -179,7 +179,7 @@ def test_axis_rows_movement_is_marked_unavailable():
 # ─────────────────── 次限：报告写的「3° 内」要用数据验 ───────────────────
 
 def test_progression_header_claim_holds_for_baseline():
-    text = (FCST / "张_2026_2028" / "完整报告.txt").read_text(encoding="utf-8")
+    text = (FCST / "张_2026_2028" / "完整报告.md").read_text(encoding="utf-8")
     assert "次限与本命的关键相位（误差 3° 内" in text
     # v1.8.3：次限相位表由定宽文本改成 Markdown 表格 → 按行解析（`| 次限太阳 | 合 | 本命水星 | 0.35 |`）
     orbs = []

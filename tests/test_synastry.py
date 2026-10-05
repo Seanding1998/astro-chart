@@ -136,7 +136,7 @@ def test_cli_outputs_and_counts(tmp_path, pair):
     assert len(cross) == 95
     assert len(ov) == 28
     assert {r["方向"] for r in ov} == {"本人→叶", "叶→本人"}
-    report = (out / "合盘_报告.txt").read_text(encoding="utf-8")
+    report = (out / "合盘_报告.md").read_text(encoding="utf-8")
     assert "不含解读" in report
     assert "【三】" in report and "【四】" in report
 

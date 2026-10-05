@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.8.3"
+  version: "1.8.4"
 
   category: astrology
 
@@ -134,7 +134,7 @@ metadata:
                               ▼
   ┌─ 第 3 层 · 事实计算 ──────────────────────────────────────────┐
   │  chart.py（本命）/ forecast.py（本命+流年+次限）/ synastry.py   │
-  │  产出 _params.json、完整报告.txt、流年相位.csv、*.svg           │
+  │  产出 _params.json、完整报告.md、流年相位.csv、*.svg           │
   └───────────────────────────┬────────────────────────────────────┘
                               ▼
   ┌─ 第 4 层 · 数据可信门禁 ──────────────────────────────────────┐
@@ -377,7 +377,7 @@ $PY scripts/forecast.py \
 
 `--outdir` **必填**，产物落进你给的那个目录：
 
-- `完整报告.txt` — 本命盘 + 逐月天象 + 次限，**先读这个**（约 1000 行）
+- `完整报告.md` — 本命盘 + 逐月天象 + 次限，**先读这个**（约 1000 行）
 - `流年相位.csv` / `.json` — 全部精准相位，要精确日期时查这里
 - `流年相位_日月水金细相位.csv` — 上面那张表里「太阳/水星/金星」的子集（约 780 条）；
   报告里「（本月另有 N 条日月水金细碎相位，见 CSV）」指的就是它
@@ -408,9 +408,9 @@ $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 12:07 \
   --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN
 ```
 
-产出**五个**文件：`_params.json`（机器可读参数）、`_report.txt`（中文报告）、
+产出**五个**文件：`_params.json`（机器可读参数）、`_report.md`（中文报告）、
 
-`_context.xml`（喂 LLM 的事实性 XML，不含解读）、`_llm_report.txt`（引擎自带报告，
+`_context.xml`（喂 LLM 的事实性 XML，不含解读）、`_llm_report.md`（引擎自带报告，
 
 第三方文本、不参与中立性基线）、`_natal.svg`。
 
@@ -430,7 +430,7 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 
 `—`**——四轴没有可靠日速，宁可不给方向）、`合盘_叠宫.csv`（列：`方向, 点, 落宫,
 
-宫内偏移, 宫宽`，双向拼接）、`合盘_报告.txt`（**纯事实层，不含解读**），加 `--chart`
+宫内偏移, 宫宽`，双向拼接）、`合盘_报告.md`（**纯事实层，不含解读**），加 `--chart`
 
 再出一个双轮盘 SVG。
 
@@ -446,9 +446,9 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 
 | 产物 | 相位集合 | 容许度 | 由谁决定 |
 | --- | --- | --- | --- |
-| 本命 `_report.txt` / `_params.json` 的 `aspects` | 五种主相位（合/冲/刑/三合/六合），**无半六合/梅花** | 引擎默认；实测三盘最大 orb 分别 **7.06／7.09／6.27°**（本人／叶／张，脚本未显式覆盖） | Kerykeion `ChartDataFactory` |
+| 本命 `_report.md` / `_params.json` 的 `aspects` | 五种主相位（合/冲/刑/三合/六合），**无半六合/梅花** | 引擎默认；实测三盘最大 orb 分别 **7.06／7.09／6.27°**（本人／叶／张，脚本未显式覆盖） | Kerykeion `ChartDataFactory` |
 | 流年 `流年相位.csv` / `.json` | 引擎默认系 | 引擎按 5–6° 扫描，但**只输出残余误差 < 0.05° 的精准成相**——这里没有「在运区间」，也不能凭它判断某主题持续多久 | `forecast.py` + 引擎 |
-| 次限段（`完整报告.txt`） | 五种主相位（引擎的 `PTOLEMAIC_ASPECTS`），**无半六合/梅花** | **引擎默认 `aspect_orb=3.0`**（`compute_full()` 没传 `aspect_orb`）；报告里「误差 3° 内」就是它。次限文献主流用 1–1.5° → 解读时必须重新筛选（见 `references/04-次限.md`） | 引擎 + `forecast.py` |
+| 次限段（`完整报告.md`） | 五种主相位（引擎的 `PTOLEMAIC_ASPECTS`），**无半六合/梅花** | **引擎默认 `aspect_orb=3.0`**（`compute_full()` 没传 `aspect_orb`）；报告里「误差 3° 内」就是它。次限文献主流用 1–1.5° → 解读时必须重新筛选（见 `references/04-次限.md`） | 引擎 + `forecast.py` |
 | 合盘 `合盘_跨盘相位.csv` | 主相位 + 半六合 30° + 梅花 150° | **日月 8°、其余 6°** | `lib/contexts.py` |
 | 敏感性扫描输出 | 主相位 | 日月 8°、其余 6° | `lib/sensitivity.py` |
 
@@ -503,7 +503,7 @@ venv/Scripts/python.exe scripts/verify.py <params.json>     # 或 --all <目录>
 
 > **v1.5.0 起：断语由脚本先出**（`lib/verdicts.py`，照 `references/09` 的五段式覆盖 6 个主题：
 >
-> 自身与性情/求财/事业/感情/健康/学业与远行），`完整报告.txt` 尾部有【断语】一节，
+> 自身与性情/求财/事业/感情/健康/学业与远行），`完整报告.md` 尾部有【断语】一节，
 >
 > `06-断语与解读.md` 也是断语而非空骨架。**本层仍然是必须的**：脚本只做规则化的盘面判断
 >
@@ -625,9 +625,9 @@ $PY scripts/product_check.py "<产物目录>"            # 0 通过 / 1 不通�
 
 | 查什么 | 判据 |
 | --- | --- |
-| 文件齐全 | `完整报告.txt` / `流年相位.csv` / `流年相位.json` / `_provenance.json` 都在且非空（SVG 缺失只警告） |
+| 文件齐全 | `完整报告.md` / `流年相位.csv` / `流年相位.json` / `_provenance.json` 都在且非空（SVG 缺失只警告） |
 | 结构完整 | 本命段三个小节 + 流年段标题 + **月份小节数 = 12 × 年数** + **次限切片数 = 年数**，且每个月小节都有实质内容（防「有标题没内容」的截断） |
-| 无占位文本 | `None` / `nan` / `待补充` / `TODO` 一律不合格（第三方 `_llm_report.txt` 不扫；**v1.6.0 起用词边界正则**，不再误杀 `tainan`／`Anand` 这类合法名字） |
+| 无占位文本 | `None` / `nan` / `待补充` / `TODO` 一律不合格（第三方 `_llm_report.md` 不扫；**v1.6.0 起用词边界正则**，不再误杀 `tainan`／`Anand` 这类合法名字） |
 | 留痕自洽 | `degraded` 在报告抬头 / `_params.json` / `_provenance.json` 三处**同真同假** |
 | 事件有效 | CSV 表头 = `EVENT_COLUMNS`；残余误差 < 0.05°；年份在区间内；流年星/相位/本命点非空 |
 | 合盘 | 表头固定；**四轴行的「运动」必须是 `—`**；叠宫落宫在 1–12 |
@@ -646,7 +646,7 @@ $PY scripts/product_check.py "<产物目录>"            # 0 通过 / 1 不通�
 
 ```
 00-目录.md                  ← 层次目录：文件清单（行数/生成者/加载的 references）+ 阅读顺序 + 口径 + 未接入清单
-01-本命盘.md 02-流年天象.md 03-次限.md      ← 事实层（脚本生成，正文与 完整报告.txt 同源同函数）
+01-本命盘.md 02-流年天象.md 03-次限.md      ← 事实层（脚本生成，正文与 完整报告.md 同源同函数）
 04-宫主星与接纳互容.md 05-应期节点.md        ← 古典技法层（脚本生成）
 06-断语与解读.md             ← **断语**：脚本给底稿（P1 取用神/P2 盘面事实/P3 成色＋强度/P4 应期区间/
                                 P5 依据＋反证）与**改写槽位**；**每条主题的人话解读由 LLM 读底稿后改写**
@@ -657,7 +657,7 @@ chart-data.json              ← 机器可读汇总
 报告数据.json                ← 报告 schema 数据（meta/natal/transit/steps/md_full）——`report.html` 的唯一输入
 report.html                  ← 自包含 HTML（由 `scripts/generate_report.py` 从 报告数据.json 渲染，**不手工编辑**）；
                                 **前面部分是内嵌的星盘图**（`natal.chart.svg`，图与表格同源）
-（保留）完整报告.txt / 流年相位.csv·json / 本命盘.svg
+（保留）完整报告.md / 流年相位.csv·json / 本命盘.svg
 ```
 
 改完分步 md 之后重渲染（**不重算任何数值**）：
@@ -671,7 +671,7 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate   # 交付�
 
 **已加载 references + 关键句摘录** / 门禁自检）+ 正文 + 口径与不确定。
 
-**`完整报告.txt` 的字节不许变**——分步文件是**新增产物**，两者复用同一批小节构造函数，
+**`完整报告.md` 的字节不许变**——分步文件是**新增产物**，两者复用同一批小节构造函数，
 
 不存在两处漂移（`tests/test_layers.py` 会逐字节比对报告与基线）。
 

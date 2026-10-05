@@ -112,7 +112,7 @@ def test_release_check_changed_mapping():
 
     # ④ 只有这些才跑慢测
     for path in ("tests/baseline.json", "scripts/lib/layers.py",
-                 "tests/baseline/charts/本人/本人_report.txt"):
+                 "tests/baseline/charts/本人/本人_report.md"):
         mode, steps = rc.plan_for([path])
         assert mode.startswith("full"), (path, mode)
         assert any(s[0].startswith("4/5") for s in steps), path

@@ -3,8 +3,8 @@
 
 产出：
   tests/baseline.json                 —— 所有产物的 size + sha256（回归断言用）
-  tests/baseline/charts/<名字>/        —— 只留 _params.json 与 _report.txt（便于 diff）
-  tests/baseline/forecast/<名>_<起>_<止>/ —— 只留 完整报告.txt 与 流年相位.csv
+  tests/baseline/charts/<名字>/        —— 只留 _params.json 与 _report.md（便于 diff）
+  tests/baseline/forecast/<名>_<起>_<止>/ —— 只留 完整报告.md 与 流年相位.csv
 
 为什么不留 SVG / XML：它们每个 160 KB 上下，只作为「是否变了」的证据用，
 sha256 已经足够；需要内容对比时重跑即可。这样 fixture 能小一个数量级。
@@ -43,8 +43,8 @@ CHARTS = {
 HASH_ONLY_SUFFIX = (".svg", ".xml")
 
 # 这些文件留在 fixture 里，方便回归失败时直接 diff
-KEEP_CHART = ("{n}_params.json", "{n}_report.txt")
-KEEP_FORECAST = ("完整报告.txt", "流年相位.csv")
+KEEP_CHART = ("{n}_params.json", "{n}_report.md")
+KEEP_FORECAST = ("完整报告.md", "流年相位.csv")
 
 
 def sha256(p: Path) -> str:

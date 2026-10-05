@@ -246,7 +246,7 @@ def summary(items: list[dict]) -> dict:
 
 
 def report_block(items: list[dict], *, width: int = 66) -> list[str]:
-    """**事实层**文本块（进「完整报告.txt」与 `01-本命盘.md`）。
+    """**事实层**文本块（进「完整报告.md」与 `01-本命盘.md`）。
 
     只写结构事实与判据（谁和谁、多大 orb、什么状态），不写含义——含义属解读层，
     在 `references/格局速查.md`（本块末行给出指针）。
