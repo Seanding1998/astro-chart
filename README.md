@@ -124,7 +124,7 @@ venv\Scripts\python.exe scripts\forecast.py `
 | `流年相位_日月水金细相位.csv` | 上面那张表的太阳/水星/金星子集（约 780 条） | 看月/周级别的小节奏 |
 | `本命盘.svg` | 星盘图 | 想看图 |
 | `_provenance.json` | 生成参数、引擎与星历版本、是否降级 | 想核对这份报告靠不靠谱时 |
-| `_params.json` | 机器可读的完整参数（合盘要用它） | 只排本命盘时才产出；流年那套只在降级时写一个很小的占位 |
+| `<盘名>_params.json` | 机器可读的完整参数（合盘要用它；`--name 本人` → `本人_params.json`） | 只排本命盘时才产出；流年那套只在降级时写一个很小的占位 |
 
 **报告实际长这样**（截自一份真实报告，不是示意）：
 
@@ -172,7 +172,7 @@ venv\Scripts\python.exe scripts\chart.py --name 张三 `
   --city 彭泽 --nation CN --outdir "D:\占星\张三-本命"
 ```
 
-几秒就完，产出 `_report.md`（中文报告）、`_params.json`（机器可读，合盘要用）、`_本命盘.svg`。
+几秒就完，产出 `<盘名>_report.md`（中文报告）、`<盘名>_params.json`（机器可读，合盘要用）、`<盘名>_本命盘.svg`。
 
 **② 出生时间只记得个大概**
 

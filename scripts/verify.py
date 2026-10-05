@@ -77,6 +77,10 @@ def main() -> int:
     missing = [str(f) for f in files if not f.exists()]
     if missing:
         print("文件不存在: " + ", ".join(missing), file=sys.stderr)
+        # v1.8.6（回归子代理实测）：实际文件名带盘名前缀，照文档写裸 `_params.json` 会撞这里
+        if any(Path(m).name == "_params.json" for m in missing):
+            print("  提示：实际文件名是 `<盘名>_params.json`（如 `本人_params.json`）——"
+                  "`chart.py --name X` 产出的是 `X_params.json`。", file=sys.stderr)
         return exitcodes.INPUT
 
     results = [selfcheck.verify_one(f) for f in files]

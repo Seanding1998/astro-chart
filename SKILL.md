@@ -134,7 +134,7 @@ metadata:
                               ▼
   ┌─ 第 3 层 · 事实计算 ──────────────────────────────────────────┐
   │  chart.py（本命）/ forecast.py（本命+流年+次限）/ synastry.py   │
-  │  产出 _params.json、完整报告.md、流年相位.csv、*.svg           │
+  │  产出 <盘名>_params.json、完整报告.md、流年相位.csv、*.svg      │
   └───────────────────────────┬────────────────────────────────────┘
                               ▼
   ┌─ 第 4 层 · 数据可信门禁 ──────────────────────────────────────┐
@@ -390,7 +390,7 @@ $PY scripts/forecast.py \
   区间与取样分块、是否降级。**要引用可信度时先看这个**（它单独成文件、不写进报告抬头，
   是为了让历史报告保持逐字节可比）
 - `_params.json` — ⚠ **只有降级时才写**，而且只含 `{"degraded": ...}`：它**不是**完整参数、
-  也**不能**喂 `verify.py`（那条路要走 `chart.py` 产出的 `_params.json`）
+  也**不能**喂 `verify.py`（那条路要走 `chart.py` 产出的 `<盘名>_params.json`）
 
 耗时约 1 分钟（三年流年取样约 50 秒）。四年约 65 秒。
 
@@ -412,7 +412,7 @@ $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 12:07 \
   --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN --gender 男
 ```
 
-产出**五个**文件：`_params.json`（机器可读参数）、`_report.md`（中文报告）、
+产出**五个**文件：`<盘名>_params.json`（机器可读参数；`--name 张三` → `张三_params.json`）、`<盘名>_report.md`（中文报告）、
 
 `_context.xml`（喂 LLM 的事实性 XML，不含解读）、`_llm_report.md`（引擎自带报告，
 
@@ -480,8 +480,10 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 跑完事实计算后，**先验数据、再解读**：
 
 ```bash
-venv/Scripts/python.exe scripts/verify.py <params.json>     # 或 --all <目录>
+venv/Scripts/python.exe scripts/verify.py <盘名>_params.json   # 或 --all <目录>
 ```
+
+> 实际文件名带盘名前缀（`--name 本人` → **`本人_params.json`**，不是裸 `_params.json`；照字面写路径会 exit 3）。
 
 > ⚠ **`forecast.py` 产物目录里没有 `_params.json`**（它的自检在临时文件上做，见 `forecast.py` 的实现）。
 > 所以对 forecast 产物**不要**用 `--all <forecast 目录>`（会 exit 3）。两条替代路径：
