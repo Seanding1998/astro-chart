@@ -96,7 +96,8 @@ def test_report_section_is_a_narrative_report(ben):
     text = "\n".join(lines)
     assert "【断语 · 剖析】" in text
     assert "吉凶：" in text and "事件候选：" in text
-    assert "行业落点：" in text               # 事业/财/学业会点行业
+    assert "行业清单（" in text               # 事业/财/学业会点行业
+    assert "行业性质" in text                 # v1.8.6：清单与性质是两条独立输入
     assert "**" not in text                   # 报告是定宽纯文本，不许漏 markdown 标记
     assert "P1 取用神" not in text            # 五段式收在分层交付的附录里，不占正文
     # 每一节都要有「吉凶依据」与「限度」，否则就不像报告了

@@ -781,16 +781,27 @@ TERM_GLOSS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _plain_slot(v: Verdict, *, markdown: bool = True) -> list[str]:
-    """输出「待 LLM 改写」的槽位 + 改写要求 + 术语对照。**不生成任何解读句。**"""
-    head = f"**人话解读**：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）" if markdown         else "人话解读：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）"
+def _plain_slot(v: Verdict, *, markdown: bool = True, first: bool = True) -> list[str]:
+    """输出「待 LLM 改写」的槽位 + 改写要求 + 术语对照。**不生成任何解读句。**
+
+    v1.8.6（子代理实跑 B8）：改写要求（9 条）+ 术语对照（16 行）原来**每个主题都插一份**，
+    6 个主题就是 700 余行重复文本。现在只在**第一节**详列，其余主题给一行指针。
+    """
+    head = (f"**人话解读**：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）" if markdown
+            else "人话解读：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）")
     out = [head, ""]
-    label = "> **改写要求（LLM 必做）**" if markdown else "> 改写要求（LLM 必做）"
-    out.append(label)
-    for i, req in enumerate(PLAIN_REQUIREMENTS, 1):
-        out.append(f"> {i}. {req}")
-    out += ["", "", "> **术语对照（改写时用；不许直接抛行话）**", ">", "> | 行话 | 说人话 |", "> |---|---|"]
-    out += [f"> | {k} | {g} |" for k, g in TERM_GLOSS]
+    if first:
+        label = "> **改写要求（LLM 必做）**" if markdown else "> 改写要求（LLM 必做）"
+        out.append(label)
+        for i, req in enumerate(PLAIN_REQUIREMENTS, 1):
+            out.append(f"> {i}. {req}")
+        out += ["", "", "> **术语对照（改写时用；不许直接抛行话）**", ">",
+                "> | 行话 | 说人话 |", "> |---|---|"]
+        out += [f"> | {k} | {g} |" for k, g in TERM_GLOSS]
+    else:
+        out.append("> **改写要求与术语对照见本文件第一节**（`references/06` §3.6 口径："
+                   "结论先行 / 分层给区间 / 已触发改判必写 / 转介 / 撤回条件 / 禁语），"
+                   "本节按同一套要求改写即可。")
     out += ["", "", "#### 底稿（脚本生成：判据、强度算式与锚点，供改写与复核）" if markdown
             else "【底稿（脚本生成：判据、强度算式与锚点，供改写与复核）】", ""]
     return out
@@ -799,7 +810,7 @@ def _plain_slot(v: Verdict, *, markdown: bool = True) -> list[str]:
 def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
     """把断语渲染成行。`markdown=True` 给分层交付的 md；`False` 给定宽的报告正文。"""
     L: list[str] = []
-    for v in verdicts:
+    for _idx, v in enumerate(verdicts):
         amap = dict(v.topic.anchors)
         a_line = " · ".join(f"{k} {a}" for k, a in v.topic.anchors)
         plain = v.topic.key in PLAIN_TOPICS
@@ -807,7 +818,7 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
             L += ["", f"### {v.topic.name}", ""]
             if plain:
                 # v1.8.1：脚本只给槽位与底稿；人话层由 LLM 读底稿 + references 规则改写
-                L += _plain_slot(v, markdown=True)
+                L += _plain_slot(v, markdown=True, first=(_idx == 0))
             L += [f"**断语**：{v.reading}", ""]
             L += [f"**成色**：{v.p3}（强度：{v.strength}）"
                   + (f"（锚点 {amap['P3']}）" if amap.get("P3") else ""), ""]
@@ -837,7 +848,7 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
                 body = body[len(v.topic.name) + 1:]          # 标题已写过主题名，别重复
             L += ["", f"【{v.topic.name}】{body}"]
             if v.topic.key in PLAIN_TOPICS:
-                L += [""] + _plain_slot(v, markdown=False)
+                L += [""] + _plain_slot(v, markdown=False, first=(_idx == 0))
             L += [f"  成色：{v.p3}（强度 {v.strength}）"]
             L += [f"  · {_plain(x)}" for x in v.p1]
             L += [f"  · 事实：{_plain(x)}" for x in v.p2]

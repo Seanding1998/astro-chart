@@ -285,9 +285,13 @@ cd ~/.agents/skills/astro-chart && python scripts/setup.py
 ```bash
 PY=venv/Scripts/python.exe
 $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 12:07 \
-    --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai \
+    --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --gender 男 \
     --outdir "C:\Users\<你>\Desktop\26.10.03-张三-本命盘"
 ```
+
+**`--outdir` 的规矩**：目录**不用你预建**——三个入口都会 `mkdir(parents=True, exist_ok=True)`
+（脚本自己不往桌面乱写，但会创建你点名的目录）；**不要**把 `--outdir` 指到 skill 仓库内部或
+`tests/` 下，否则产物会混进源码与基线。
 
 三条纪律：
 
@@ -381,7 +385,7 @@ $PY scripts/forecast.py \
 - `流年相位.csv` / `.json` — 全部精准相位，要精确日期时查这里
 - `流年相位_日月水金细相位.csv` — 上面那张表里「太阳/水星/金星」的子集（约 780 条）；
   报告里「（本月另有 N 条日月水金细碎相位，见 CSV）」指的就是它
-- `本命盘.svg` — 星盘图
+- `<盘名>_本命盘.svg` — 星盘图（`--name` 是什么，前缀就是什么）
 - `_provenance.json` — 生成参数块：出生数据、宫位制/黄道、引擎版本、凯龙数据源、
   区间与取样分块、是否降级。**要引用可信度时先看这个**（它单独成文件、不写进报告抬头，
   是为了让历史报告保持逐字节可比）
@@ -405,7 +409,7 @@ $PY scripts/forecast.py \
 
 ```bash
 $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 12:07 \
-  --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN
+  --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN --gender 男
 ```
 
 产出**五个**文件：`_params.json`（机器可读参数）、`_report.md`（中文报告）、
@@ -615,6 +619,24 @@ venv/Scripts/python.exe scripts/verify.py <params.json>     # 或 --all <目录>
 - **不过怎么办**：回退到对应层修正（缺知识回第 5 层、数据不对回第 4 层），**修正必须
   落盘到产物目录**，并把「未通过项 + 修正内容」如实写进报告，不许掩盖；**一轮之后直接交付**。
 
+## 面向客户的交付说明（可选，v1.8.6）
+
+客户往往不知道 `01`–`07` 哪份该先看。允许（不强制）在产物目录放**一份**交付导览：
+
+- 文件名：`交付说明-<盘名>-<区间>.md`；放**产物目录根部**，写完后跑一次
+  `generate_report.py --republish-layers`（会顺带把它登记进 `00-目录.md`）；
+- 内容三件：**先读哪份**（通常 `report.html` 或 `06-断语与解读.md`）、**一句话结论**、
+  **这份材料不做什么**（不替你做决定／不给病名／时间误差的撤回条件）；
+- 交付说明**不是**第二份结论：结论一律以 `06` 的人话层为准，导览只做指引。
+
+### 分步 md 能不能加小节
+
+可以，但守三条：
+1. **不改脚本结论**：追加的小节只能补充解读与核对，不许改 `01`–`05` 的事实数字；
+2. **加完必须重跑**：`generate_report.py --republish-layers` → `--validate`（哈希校验会检查
+   「改了 md 没重渲染」）；新增**文件**还要跑 `product_check.py`（目录 = 磁盘是硬要求）；
+3. **加小节用 `###`**，别新开 `##`：`##` 是渲染与判据的分档边界（人话层判据按 `##` 切段）。
+
 ## 产物目录卫生（v1.8.6）
 
 - **交付目录只放交付物**（分步 md、`report.html`、`完整报告.md`、CSV/JSON 数据、星盘图、目录）；
@@ -672,7 +694,7 @@ chart-data.json              ← 机器可读汇总
 报告数据.json                ← 报告 schema 数据（meta/natal/transit/steps/md_digest）——`report.html` 的唯一输入
 report.html                  ← 自包含 HTML（由 `scripts/generate_report.py` 从 报告数据.json 渲染，**不手工编辑**）；
                                 **前面部分是内嵌的星盘图**（`natal.chart.svg`，图与表格同源）
-（保留）完整报告.md / 流年相位.csv·json / 本命盘.svg
+（保留）完整报告.md / 流年相位.csv·json / <盘名>_本命盘.svg
 ```
 
 改完分步 md 之后重渲染（**不重算任何数值**）：
@@ -857,6 +879,7 @@ venv/Scripts/python.exe scripts/release_check.py      # 发布前就这一条
 | 要**出断语 / 写解读**（含套模板） | `references/09-断语模板与判断流程.md` | 第二、三、四节 + **第七节** | 第四节（按问事类型的模板）／第五节（**已下沉**到 `examples/`，要照抄结构时才读）／第六节（失败模式） |
 | 用户问**「你会不会看 X」/ 挑盘型 / 换技法** | `references/10-盘型选择与优先级.md` | 第三节（三档总表）+ **第七节（支持现状）** | 第四、五节（逐个盘型）／第六节（马盘·时空盘·三限专题） |
 | 要给**推运的具体时点**（主星限/法达/太阳弧/ZR/主限） | `references/08-应期与断事.md`（应期）＋`references/07-宫主星与接纳互容.md`（宫主星与接纳） | 08 第三、四节；07 第三、四节 | 08 第五节已下沉（算法见 `lib/timing.py`、算例见 `tests/test_timing_knowledge.py`）／两篇的**与引擎对齐**节 |
+| 要查**某条规则的定义/编号/出处指向**（例如「硬规则 5 在哪、S3.5 是什么」） | `references/rule-index.md` | 全篇（编号索引，按关键词查） | 无（纯索引，不需要逐节读） |
 | **首次接触某主题 / 对术语或能力边界没把握**（任何一篇的触发条件命中时都适用） | 各篇 `references/NN-*.md` | 第一节（定位与使用边界：**先确认这篇管不管这件事**） | 第二节（术语表：中英对照，术语存疑时读） |
 
 > **为什么只读节**：01/02/04 各有 500–590 行，整篇吃下来很贵——按「触发条件 → 文件 → 节」加载，

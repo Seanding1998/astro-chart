@@ -182,7 +182,7 @@ def main() -> None:
     ap.add_argument("--republish-layers", action="store_true",
                     help="只重渲染 report.html 与行数登记（agent 补齐 06 后用），不重算数值")
     ap.add_argument("--gender", default=None,
-                    help="仅写入报告抬头（性别影响日/夜盘外的取舍；不给则不写）")
+                    help="只写进报告抬头与文件名后缀的提示；日/夜盘由出生时刻判定，与性别无关（不给则不写）")
     args = console.parse(ap)
 
     # v1.6.0（A7）：--republish-layers —— 只重渲染报告与行数登记，**不重算任何数值**。
