@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from lib import dignity, timing
+from lib.mdtable import table as md_table
 from lib.report import pad
 
 RULE_CHAR = "-"
@@ -46,20 +47,17 @@ def house_rulers_block(subject, *, width: int = 66, bracket: bool = False) -> li
     rows = dignity.house_rulers(subject)
     L = _head(TITLE_HOUSE, width, bracket, ANCHOR_HOUSE)
     L.append("  口径：宫主星取「宫头所在星座」的古典庙主；现代守护星仅作说明（断事以古典为准）")
-    L.append("  宫  宫头   古典主星  现代守护星  主星落座 落宫  主星尊贵/损害        主星状态")
+    body = []
     for r in rows:
         # 尊贵与损害合并一栏（终审 🟠2：原来只印尊贵，土星在白羊的「落」显示成「—」）
         dig = "+".join(r["ruler_dignity_cn"] + r["ruler_harm_cn"]) or "—"
         modern = r["modern_cn"] + ("（同）" if r["same_ruler"] else "")
         state = "、".join(r["ruler_accidental"]) or "—"
-        L.append("  " + pad(str(r["house"]), 3, ">")
-                 + "  " + pad(r["sign_cn"], 7)
-                 + "  " + pad(r["classical_cn"], 9)
-                 + "  " + pad(modern, 11)
-                 + "  " + pad(r["ruler_sign_cn"], 8)
-                 + "  " + pad(f"{r['ruler_house']}宫", 6)
-                 + "  " + pad(dig, 17)
-                 + "  " + state)
+        body.append([r["house"], r["sign_cn"], r["classical_cn"], modern,
+                     r["ruler_sign_cn"], f"{r['ruler_house']}宫", dig, state])
+    # v1.8.3：生成端直接输出 Markdown 表格（HTML 渲染成 <table>；纯文本里按显示宽度对齐）
+    L += md_table(["宫", "宫头", "古典主星", "现代守护星", "主星落座", "落宫",
+                   "主星尊贵/损害", "主星状态"], body, align=["^"] + ["<"] * 7)
     L.append("  说明：主星尊贵/损害按本质尊贵（庙5/旺4/三分性3/界2/面1，埃及界；"
              "陷/落另计并计入总分）；状态按角/续/果宫、逆行、燃烧、太阳光束内（阈值见 references/07）")
     return L
@@ -73,15 +71,20 @@ def receptions_block(subject, *, width: int = 66, bracket: bool = False) -> list
     L.append(f"  接纳与互容（互容 {len(rc['mutual'])} 条／单向接纳 {len(rc['one_way'])} 条）"
              f"（锚点 07-5.4）")
     L.append("  口径：接纳「存在」= 落在对方尊贵里；「生效」= 两星之间还有相位（Bonatti/Schoener）")
+    # v1.8.3：互容/单向接纳改成表格（原先是缩进对齐的定宽行）
+    body = []
     for i in rc["mutual"]:
-        eff = i["aspect_between"] or "无相位"
-        L.append(f"    ★互容 {i['located_cn']}（在{i['located_sign_cn']}）被 {i['receiver_cn']} "
-                 f"以 {'+'.join(i['levels_cn'])} 接纳；回敬 "
-                 f"{'+'.join(i['returned_levels_cn'])}；相位 {eff}")
+        body.append(["★互容", f"{i['located_cn']}（{i['located_sign_cn']}）", i["receiver_cn"],
+                     "+".join(i["levels_cn"]), "+".join(i["returned_levels_cn"]),
+                     i["aspect_between"] or "无相位",
+                     "生效" if i["operational"] else "只算存在"])
     for i in rc["one_way"]:
-        eff = i["aspect_between"] or "无相位"
-        L.append(f"      单向 {i['located_cn']}（在{i['located_sign_cn']}）被 {i['receiver_cn']} "
-                 f"以 {'+'.join(i['levels_cn'])} 接纳；相位 {eff}")
+        body.append(["单向", f"{i['located_cn']}（{i['located_sign_cn']}）", i["receiver_cn"],
+                     "+".join(i["levels_cn"]), "—",
+                     i["aspect_between"] or "无相位",
+                     "生效" if i["operational"] else "只算存在"])
+    if body:
+        L += md_table(["类型", "被接纳方", "接纳方", "档位", "回敬", "相位", "是否生效"], body)
     n_op = sum(1 for i in rc["mutual"] + rc["one_way"] if i["operational"])
     n_all = len(rc["mutual"]) + len(rc["one_way"])
     L.append(f"  生效统计：{n_op}/{n_all} 条有相位（生效）；其余只算存在")
@@ -107,32 +110,35 @@ def timing_block(subject, start_year: int, end_year: int, *,
     L.append("        法达=阿布·马谢尔版（交点 70–75，不分子周期）；"
              "太阳弧=真实太阳弧·黄经度量（非 1°/年、非 Naibod）；主限 rate_key=ptolemy")
     L.append(f"  ── 主星限（年界=生日，{start_year}–{end_year}）──")
+    pro_rows: list[list[object]] = []
+    fd_rows: list[list[object]] = []
     for p in nodes["profection"]:
         m = p["month_lord"]
         # v1.6.0（D10 / F-09）：第一列**直接印起止日期里的起始日**，并且本行已带
         # 「起→止」区间。v1.5.0 这里只印起始**年份**，而 06 用「该年 6 月落在哪个主星限」
         # 给标签，于是同一个主星限在 05 里叫 2025、在 06 里叫 2026 —— 客户照 06 的
         # 「可用应期窗口 2027 年」行动会漏掉窗口前 3 个月（占 25%）。
-        L.append("    " + pad(p["year_start"], 12)
-                 + pad(f"{p['age']} 岁", 7)
-                 + pad(f"{p['house']} 宫", 6)
-                 + pad(p["sign_cn"], 7)
-                 + pad(f"年主星 {p['lord_cn']}", 12)
-                 + pad(f"{p['year_start']}→{p['year_end']}", 25)
-                 + f"月限({m['month_index']:>2}) {m['sign_cn']} {m['lord_cn']}")
+        note = "—"
         if p.get("cusp_differs"):
             # 劫夺盘：整宫与 Placidus 宫头会给出不同星座 → 必须披露（终审 🔴3）
-            L.append(f"      ⚠ 本盘有劫夺：该年年宫的 Placidus 宫头在 {p['engine_cusp_sign_cn']}"
-                     f"（主星 {p['engine_cusp_lord_cn']}），与整宫口径的 {p['sign_cn']}"
-                     f"（主星 {p['lord_cn']}）不同——本条按**整宫**口径")
+            note = (f"⚠ 劫夺：Placidus 宫头 {p['engine_cusp_sign_cn']}"
+                    f"（主星 {p['engine_cusp_lord_cn']}）与整宫口径不同——本条按**整宫**")
+        pro_rows.append([p["year_start"], f"{p['age']} 岁", f"{p['house']} 宫", p["sign_cn"],
+                         f"年主星 {p['lord_cn']}", f"{p['year_start']}→{p['year_end']}",
+                         f"{m['sign_cn']} {m['lord_cn']}（第 {m['month_index']} 月）", note])
+    # v1.8.3：主星限改成表格（列：年界起始/年龄/年宫/星座/年主星/区间/月限/备注）
+    L += md_table(["年界起始", "年龄", "年宫", "星座", "年主星", "本年限区间", "月限", "备注"], pro_rows)
     L.append("  ── 法达（主周期 / 子周期）──")
     for f in nodes["firdaria"]:
-        L.append(f"    {f['year']}  主周期 {f.get('major_cn', '—')}"
-                 f"（{f.get('major_start', '')}→{f.get('major_end', '')}）"
-                 f"  子周期 {f.get('sub_cn', '—')}"
-                 f"（{f.get('sub_start', '')}→{f.get('sub_end', '')}）")
+        fd_note = "—"
         if f.get("major_lord") and "Node" in str(f["major_lord"]):
-            L.append("      ⚠ 交点段不分子周期（阿布·马谢尔：交点无庙宫，不参与行星轮值）")
+            fd_note = "⚠ 不分子周期（交点无庙宫）"
+        fd_rows.append([f["year"], f.get("major_cn", "—"),
+                        f"{f.get('major_start', '')}→{f.get('major_end', '')}",
+                        f.get("sub_cn", "—") or "—",
+                        f"{f.get('sub_start', '')}→{f.get('sub_end', '')}"
+                        if f.get("sub_cn") else "—", fd_note])
+    L += md_table(["年", "主周期", "主周期区间", "子周期", "子周期区间", "备注"], fd_rows)
     L.append("  ── 太阳弧（真实太阳弧；orb ≤ 1.0°）──")
     for y, arc in nodes["solar_arc_by_year"].items():
         hits = [c for c in nodes["solar_arc"] if c["year"] == y]
@@ -140,23 +146,26 @@ def timing_block(subject, start_year: int, end_year: int, *,
         # 静默丢了一条（orb 0.8879°），而同一文件的主限段是明写「列最近 6 条」的。
         more = f"（列最近 {min(6, len(hits))} 条，其余见 `chart-data.json#/timing/solar_arc`）" \
             if len(hits) > 6 else ""
-        L.append(f"    {y}  弧 {arc:>7.4f}°   接触 {len(hits)} 条{more}")
-        for c in hits[:6]:
-            L.append("        方向" + pad(c["directed_cn"], 7) + "→ 本命"
-                     + pad(c["natal_cn"], 7) + pad(c["aspect_cn"], 5)
-                     + f"误差 {c['orb']:.4f}°")
+        L.append(f"    {y} 年：弧 {arc:.4f}°，接触 {len(hits)} 条{more}")
+        if hits[:6]:
+            L += ["  " + x for x in md_table(
+                ["方向点", "相位", "本命点", "误差°"],
+                [[c["directed_cn"], c["aspect_cn"], c["natal_cn"], f"{c['orb']:.4f}"]
+                 for c in hits[:6]], align=["<", "<", "<", ">"])]
     zr = timing.zodiacal_releasing(subject, f"{start_year}-06-01")
     L.append(f"  ── 黄道释放 ZR（福点，2 层；本命福点 {zr['lot_sign_cn']}）──")
     L.append(f"    当期一层段落：{_zr_chain(zr['periods'], start_year)}")
     pd = nodes.get("primary_directions") or []
     L.append(f"  ── 主限（rate_key=ptolemy；区间内 {len(pd)} 条，列最近 {min(len(pd), PD_PRINT_LIMIT)} 条，"
              f"其余见 `chart-data.json#/timing/primary_directions`）──")
-    for r in pd[:PD_PRINT_LIMIT]:
-        conv = "逆向" if r["is_converse"] else "顺向"
-        # v1.6.0（F-18c）：**给出日历日期**，不再只给「出生后 N 年」（要落到日期得自己加生日）
-        L.append(f"    {r.get('date', '—')}（出生后 {r['years_after_birth']:>5.2f} 年）  "
-                 f"{r['promissor_cn']} → {r['significator_cn']}  {r['aspect_cn']}  "
-                 f"弧 {r['arc']:.4f}°  {conv}")
+    # v1.8.3：主限改成表格（日期一律给出，不给「出生后 N 年」让人自己加生日）
+    pd_rows = [[r.get("date", "—"), f"{r['years_after_birth']:.2f}",
+                r["promissor_cn"], r["significator_cn"], r["aspect_cn"],
+                f"{r['arc']:.4f}", "逆向" if r["is_converse"] else "顺向"]
+               for r in pd[:PD_PRINT_LIMIT]]
+    if pd_rows:
+        L += md_table(["日期", "出生后(年)", "推动点", "被推点", "相位", "弧°", "方向"],
+                      pd_rows, align=["<", ">", "<", "<", "<", ">", "^"])
     L.append("  说明：以上只给**候选时点**，成事/不成事与怎么取舍按 references/08 的"
              "层级与叠加规则判（主限＞主星限＞返照盘＞行运）")
     return L
@@ -194,6 +203,7 @@ def template_index_block(subject, start_year: int | None = None, *,
     rulers = {r["house"]: r for r in dignity.house_rulers(subject)}
     L = _head(TITLE_TEMPLATE, width, bracket, ANCHOR_TEMPLATE)
     L.append("  用法：下面是**本盘的关键点**；模板规则、成败判据、反证条件见 references/09")
+    ti_rows = []
     for name, houses, why in TEMPLATE_KEYS:
         parts = []
         for h in houses:
@@ -202,7 +212,9 @@ def template_index_block(subject, start_year: int | None = None, *,
                 continue
             parts.append(f"{h}宫头{r['sign_cn']}→{r['classical_cn']}"
                          f"（落{r['ruler_sign_cn']}{r['ruler_house']}宫）")
-        L.append(f"    {name}（{why}）：" + "；".join(parts))
+        ti_rows.append([name, "；".join(parts) or "—", why])
+    # v1.8.3：模板索引改成表格（主题 / 本盘该看的点 / 说明）
+    L += md_table(["主题", "本盘该看的点", "说明"], ti_rows)
     if start_year is not None:
         pro = timing.profection(subject, f"{start_year}-06-01")
         fd = timing.firdaria(subject, f"{start_year}-06-01")

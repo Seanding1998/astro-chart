@@ -43,15 +43,19 @@ def test_chart_report_has_classical_sections(chart_report):
 def test_house_ruler_table_is_complete(chart_report):
     """12 行宫主星；现代守护星只在三个星座上与古典不同（天蝎/水瓶/双鱼）。
 
-    注意按**列**解析：不能用 `"水瓶" in line` 找行——「水瓶」也会出现在「主星落座」列里。
+    v1.8.3：宫主星表由「空格对齐的定宽文本」改成 **Markdown 表格**（生成端直接输出），
+    所以这里按 `| 宫 | 宫头 | 古典主星 | 现代守护星 | … |` 解析；仍然按**列**取，
+    不能用 `"水瓶" in line` 找行——「水瓶」也会出现在「主星落座」列里。
     """
     lines = chart_report.splitlines()
-    head = next(i for i, l in enumerate(lines) if l.strip().startswith("宫  宫头"))
+    head = next(i for i, l in enumerate(lines)
+                if l.lstrip().startswith("| 宫 ") and "宫头" in l and "古典主星" in l)
     rows = []
-    for l in lines[head + 1: head + 13]:
-        m = re.match(r"^\s*(\d+)\s+(\S+)\s+(\S+)\s+(\S+)", l)
-        assert m, l
-        rows.append(m.groups())          # (宫, 宫头星座, 古典主星, 现代守护星)
+    for l in lines[head + 2: head + 14]:                 # +2：跳过表头与分隔行
+        cells = [c.strip() for c in l.strip().strip("|").split("|")]
+        assert len(cells) >= 4, l
+        assert cells[0].isdigit(), l
+        rows.append(tuple(cells[:4]))                    # (宫, 宫头星座, 古典主星, 现代守护星)
     assert len(rows) == 12, rows
     sign = {int(a): b for a, b, _c, _d in rows}
     classical = {int(a): c for a, _b, c, _d in rows}

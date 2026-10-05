@@ -181,8 +181,15 @@ def test_axis_rows_movement_is_marked_unavailable():
 def test_progression_header_claim_holds_for_baseline():
     text = (FCST / "张_2026_2028" / "完整报告.txt").read_text(encoding="utf-8")
     assert "次限与本命的关键相位（误差 3° 内" in text
-    orbs = [float(m) for m in
-            re.findall(r"^\s+次限.*?误差\s+([\d.]+)°", text, re.M)]
+    # v1.8.3：次限相位表由定宽文本改成 Markdown 表格 → 按行解析（`| 次限太阳 | 合 | 本命水星 | 0.35 |`）
+    orbs = []
+    for ln in text.splitlines():
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if len(cells) == 4 and cells[0].startswith("次限") and cells[2].startswith("本命"):
+            try:
+                orbs.append(float(cells[3]))
+            except ValueError:
+                continue
     assert orbs, "基线报告里没有找到次限相位行"
     assert max(orbs) <= 3.0, f"报告声称 3° 内，实测最大 {max(orbs)}°"
 

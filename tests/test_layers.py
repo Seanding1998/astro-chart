@@ -19,9 +19,25 @@ from lib.version import skill_version
 BASELINE = SKILL_ROOT / "tests" / "baseline"
 
 
+#: 追加段的起点标记（v1.2.0 起古典技法段是**追加**的；v1.8.0 起格局段也追加在它前面）
+_APPENDED_MARKERS = ("格局（引擎检测", "宫主星与接纳互容（古典技法）")
+
+
 def _assert_no_bytes_changed(name: str, report: Path) -> None:
-    want = BASELINE / "charts" / name / f"{name}_report.txt"
-    assert report.read_bytes() == want.read_bytes(), "分层交付不许改动本命报告一个字节"
+    """**旧段（追加段之前的部分）**必须逐字节不变（v1.2.0 的「不动旧行」硬约束）。
+
+    v1.8.3 起追加段（格局／宫主星／接纳／模板索引／断语）本身会被迭代（改成 Markdown 表格），
+    所以这里只比**最早一个追加标记之前**的前缀——那才是「不许动」的部分；
+    追加段由 `test_baseline_hashes` 的逐字节基线看守。
+    """
+    want = (BASELINE / "charts" / name / f"{name}_report.txt").read_bytes()
+
+    def prefix(raw: bytes) -> bytes:
+        text = raw.decode("utf-8")
+        cut = min((text.index(m) for m in _APPENDED_MARKERS if m in text), default=len(text))
+        return text[:cut].encode("utf-8")
+
+    assert prefix(report.read_bytes()) == prefix(want), "分层交付不许改动旧段一个字节"
 
 
 # ── 渲染器单元测试 ───────────────────────────────────────────────

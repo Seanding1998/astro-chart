@@ -257,15 +257,18 @@ def report_block(items: list[dict], *, width: int = 66) -> list[str]:
     if not items:
         lines.append("  未检测到本工具定义的格局（大三角／T 三角／上帝之指／星群／劫夺宫／"
                      "互容／合轴／孤星）")
+    # v1.8.3：生成端直接输出 Markdown 表格（HTML 渲染成 <table>）
+    rows = []
     for it in items:
-        who = "、".join(it["members_cn"]) if it["members_cn"] else ""
-        who = f"{who}（{SIGN_CN.get(it['sign'], it['sign'])}座）" if it.get("sign") and who else who
-        orb = f"（最宽 orb {it['orb_max']:.2f}°）" if it["orb_max"] is not None else ""
-        head = f"  {it['name_cn']}（{it['id']}）"
-        lines.append(f"{head} · {who}{orb} · {it['status']}" if who
-                     else f"{head} · {it['status']}")
-        if it["detail"]:
-            lines.append(f"      判据：{it['detail']}")
+        who = "、".join(it["members_cn"]) if it["members_cn"] else "—"
+        sign = f"{SIGN_CN.get(it['sign'], it['sign'])}座" if it.get("sign") else "—"
+        orb = f"{it['orb_max']:.2f}" if it["orb_max"] is not None else "—"
+        rows.append([it["id"], it["name_cn"], who, sign, orb, it["status"],
+                     it["detail"] or "—"])
+    if rows:
+        from lib.mdtable import table as md_table
+        lines += md_table(["编号", "格局", "成员", "成员星座", "最宽 orb°", "状态", "判据"],
+                          rows, align=["^", "<", "<", "^", ">", "^", "<"])
     lines.append("  注：本工具**不判** Jones 图形格局与合盘跨盘格局；格局的读法与失效条件"
                  "见 `references/格局速查.md`")
     lines.append("")

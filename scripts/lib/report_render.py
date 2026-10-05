@@ -197,15 +197,29 @@ def _fixed_block_html(lines: list[str]) -> str:
             out.append(table)
             return
         # 转不了：标题/口径行仍按段落排版，其余原样保留（不许错表）
+        if len(rows) < 3:
+            # v1.8.3：1–2 行的片段其实都是**标题/说明/散文**（实测 155 个里只有 4 个含对齐空格），
+            # 塞进定宽块只会显得"没排版" → 一律按段落渲染
+            for r in rows:
+                s = r.strip()
+                out.append(f'<p class="md-p md-note">{_inline(s)}</p>')
+            return
         pre: list[str] = []
         for r in rows:
             s = r.strip()
-            if s.startswith("【") or s.startswith(_NOTE_LEAD):
+            # v1.8.3：标题行 → 小标题；散文行（列间没有对齐空格）→ 段落；
+            # 只有真正需要等宽的行（列对齐的）才留在 <pre> 里。
+            is_prose = not _ALIGNED_RE.search(s)
+            if s.startswith("【") or (is_prose and len(s) > 24 and not s.startswith(_NOTE_LEAD)):
                 if pre:
                     out.append(f'<div class="md-table-wrap"><pre class="md-fixed">'
                                f'{_esc(chr(10).join(pre))}</pre></div>')
                     pre = []
-                out.append(f'<p class="md-p md-note">{_inline(s)}</p>')
+                if s.startswith("【") and len(s) <= 40:
+                    out.append(f'<h4 class="md-h4">{_inline(s)}</h4>')
+                else:
+                    out.append(f'<p class="md-p{" md-note" if s.startswith(_NOTE_LEAD) else ""}">'
+                               f'{_inline(s)}</p>')
             else:
                 pre.append(_strip_inline_marks(r))
         if pre:

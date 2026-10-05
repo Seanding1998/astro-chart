@@ -30,6 +30,7 @@ from lib.engine import house_of as lib_house_of  # noqa: E402
 from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门
 from lib import inputs  # noqa: E402  —— 参数校验（输入错误一律 INPUT=3）
 from lib import render_classical  # noqa: E402  —— v1.2.0 古典技法段（宫主星/接纳互容/应期/模板）
+from lib.mdtable import table as md_table
 from lib.report import ASPECT_CN  # noqa: E402  —— 相位中文名唯一权威在 lib/report.py
 
 from kerykeion import (
@@ -151,36 +152,34 @@ def natal_section(birth: dict, label: str, degraded: dict | None = None) -> str:
     if degraded:
         L.append(f"  ⚠ 数据降级: {', '.join(degraded['affected_points'])}"
                  f"（{degraded['reason']}）")
-    L += ["",
-          "-" * 72, "  【行星与虚点】", "-" * 72,
-          "  " + pad("天体", 10) + pad("星座", 6) + pad("度数", 9, ">")
-          + "  " + pad("宫位", 10) + pad("逆行", 6) + pad("速度", 10, ">")]
-
+    L += ["", "-" * 72, "  【行星与虚点】", "-" * 72]
+    # v1.8.3：生成端直接输出 Markdown 表格（HTML 渲染成 <table>，纯文本里按显示宽度对齐）
+    planet_rows = []
     for key in NATAL_MAIN:
         p = n[key]
-        L.append("  " + pad(cn_point(p["name"]), 10)
-                 + pad(SIGN_CN.get(p["sign"], p["sign"]), 6)
-                 + pad(f"{p['position']:.2f}", 9, ">") + "  "
-                 + pad(f"第{HOUSE_CN[house_of(p['abs_pos'], NATAL_CUSPS) - 1]}宫", 10)
-                 + pad("逆" if p["retrograde"] else "", 6)
-                 + pad(f"{p['speed']:.4f}", 10, ">"))
+        planet_rows.append([
+            cn_point(p["name"]), SIGN_CN.get(p["sign"], p["sign"]), f"{p['position']:.2f}",
+            f"第{HOUSE_CN[house_of(p['abs_pos'], NATAL_CUSPS) - 1]}宫",
+            "逆" if p["retrograde"] else "—", f"{p['speed']:.4f}"])
+    L += md_table(["天体", "星座", "度数", "宫位", "逆行", "速度"], planet_rows,
+                  align=["<", "<", ">", "<", "^", ">"])
 
     L += ["", "-" * 72, "  【宫位 / 四轴】", "-" * 72]
+    cusp_rows = []
     for i, key in enumerate(CUSP_KEYS):
         c = n[key]
-        axis = {1: " ← 上升 ASC", 4: " ← 天底 IC",
-                7: " ← 下降 DSC", 10: " ← 天顶 MC"}.get(i + 1, "")
-        L.append("  " + pad(f"第{HOUSE_CN[i]}宫", 10)
-                 + pad(SIGN_CN.get(c["sign"], c["sign"]), 6)
-                 + pad(f"{c['abs_pos']:.2f}°", 10, ">") + axis)
+        axis = {1: "上升 ASC", 4: "天底 IC", 7: "下降 DSC",
+                10: "天顶 MC"}.get(i + 1, "—")
+        cusp_rows.append([f"第{HOUSE_CN[i]}宫", SIGN_CN.get(c["sign"], c["sign"]),
+                          f"{c['abs_pos']:.2f}°", axis])
+    L += md_table(["宫", "宫头星座", "宫头黄经", "四轴"], cusp_rows, align=["<", "<", ">", "<"])
 
     L += ["", "-" * 72, "  【本命相位】", "-" * 72]
     data = ChartDataFactory.create_natal_chart_data(NATAL)
-    for a in sorted(data.aspects, key=lambda x: x.orbit):
-        L.append("  " + pad(cn_point(a.p1_name), 8)
-                 + pad(cn_aspect(a.aspect), 6)
-                 + pad(cn_point(a.p2_name), 8)
-                 + pad(f"误差 {a.orbit:.2f}°", 14, ">"))
+    aspect_rows = [[cn_point(a.p1_name), cn_aspect(a.aspect), cn_point(a.p2_name),
+                    f"{a.orbit:.2f}"]
+                   for a in sorted(data.aspects, key=lambda x: x.orbit)]
+    L += md_table(["天体", "相位", "天体", "误差°"], aspect_rows, align=["<", "<", "<", ">"])
     return "\n".join(L)
 
 
@@ -291,15 +290,18 @@ def monthly_section(events: list, start_year: int, end_year: int,
         )
         if year_slow:
             L += ["", f"  ── {year} 年主线（慢行星精准过运，全年就这几条）──"]
-            for dt, e in year_slow:
-                L.append(f"     {dt.strftime('%m/%d')}  "
-                         f"流年{cn_point(e.p1_name)}{cn_aspect(e.aspect)}"
-                         f"本命{cn_point(e.p2_name)}")
+            # v1.8.3：生成端直接输出 Markdown 表格
+            L += ["  " + x for x in md_table(
+                ["日期", "流年点", "相位", "本命点"],
+                [[dt.strftime("%m/%d"), f"流年{cn_point(e.p1_name)}",
+                  cn_aspect(e.aspect), f"本命{cn_point(e.p2_name)}"]
+                 for dt, e in year_slow])]
 
         if ecl_by_year.get(year):
             L += ["", f"  ── {year} 年日月食 ──"]
-            for dt, txt in sorted(ecl_by_year[year]):
-                L.append(f"     {dt.strftime('%m/%d %H:%M')}  {txt}")
+            L += ["  " + x for x in md_table(
+                ["时刻", "说明"],
+                [[dt.strftime("%m/%d %H:%M"), txt] for dt, txt in sorted(ecl_by_year[year])])]
 
         for month in range(1, 13):
             items = sorted(buckets.get((year, month), []), key=_row_key)
@@ -312,22 +314,20 @@ def monthly_section(events: list, start_year: int, end_year: int,
 
             if luns:
                 L.append("    ◆ 月相（看该月主题落在哪个生活领域）:")
-                for dt, l in luns:
-                    h = house_of(l.moon.abs_pos, NATAL_CUSPS)
-                    L.append(f"       {dt.strftime('%m/%d %H:%M')}  "
-                             f"{pad(PHASE_CN.get(l.phase, l.phase), 6)}"
-                             f"{pad(SIGN_CN.get(l.moon.sign, l.moon.sign), 6)}"
-                             f"{pad(f'{l.moon.position:.1f}°', 8, '>')}"
-                             f"  落本命第{HOUSE_CN[h - 1]}宫")
+                L += ["  " + x for x in md_table(
+                    ["时刻", "月相", "星座", "度数", "落本命宫"],
+                    [[dt.strftime("%m/%d %H:%M"), PHASE_CN.get(l.phase, l.phase),
+                      SIGN_CN.get(l.moon.sign, l.moon.sign), f"{l.moon.position:.1f}°",
+                      f"第{HOUSE_CN[house_of(l.moon.abs_pos, NATAL_CUSPS) - 1]}宫"]
+                     for dt, l in luns], align=["<", "<", "<", ">", "<"])]
 
             if ings:
                 L.append("    ◆ 换座:")
-                for dt, i in ings:
-                    L.append(f"       {dt.strftime('%m/%d %H:%M')}  "
-                             f"{pad(cn_point(i.planet), 8)}"
-                             f"{SIGN_CN.get(i.from_sign, i.from_sign)} → "
-                             f"{SIGN_CN.get(i.sign, i.sign)}"
-                             f"{'（逆行退回）' if i.retrograde else ''}")
+                L += ["  " + x for x in md_table(
+                    ["时刻", "天体", "换座", "备注"],
+                    [[dt.strftime("%m/%d %H:%M"), cn_point(i.planet),
+                      f"{SIGN_CN.get(i.from_sign, i.from_sign)} → {SIGN_CN.get(i.sign, i.sign)}",
+                      "逆行退回" if i.retrograde else "—"] for dt, i in ings])]
 
             slow = [(dt, e) for dt, e in items if e.p1_name in SLOW]
             mars = [(dt, e) for dt, e in items if e.p1_name == "Mars"]
@@ -340,10 +340,11 @@ def monthly_section(events: list, start_year: int, end_year: int,
                 if not group:
                     continue
                 L.append(f"    ◆ {title}:")
-                for dt, e in group:
-                    L.append(f"       {dt.strftime('%m/%d %H:%M')}  "
-                             f"流年{cn_point(e.p1_name)}{cn_aspect(e.aspect)}"
-                             f"本命{cn_point(e.p2_name)}")
+                L += ["  " + x for x in md_table(
+                    ["时刻", "行运", "相位", "本命"],
+                    [[dt.strftime("%m/%d %H:%M"), f"流年{cn_point(e.p1_name)}",
+                      cn_aspect(e.aspect), f"本命{cn_point(e.p2_name)}"]
+                     for dt, e in group])]
 
             fast = [e for _, e in items if e.p1_name in FAST]
             if fast:
@@ -367,20 +368,18 @@ def progression_section(start_year: int, end_year: int, birth_year: int) -> str:
         L += ["-" * 72,
               f"  【{year} 年次限盘】 （对应出生后第 {year - birth_year} 天 = "
               f"{ps.iso_formatted_local_datetime[:10]}）",
-              "-" * 72,
-              "  " + pad("天体", 10) + pad("星座", 6) + pad("度数", 9, ">")
-              + "  " + pad("落本命宫位", 12)]
-
+              "-" * 72]
+        prog_rows = []
         for key in ("sun", "moon", "mercury", "venus", "mars",
                     "ascendant", "medium_coeli"):
             p = getattr(ps, key)
             name = {"ascendant": "上升", "medium_coeli": "天顶"}.get(key, "")
             if not name:
                 name = cn_point(getattr(p, "name", None) or key.capitalize())
-            L.append("  " + pad(name, 10)
-                     + pad(SIGN_CN.get(p.sign, p.sign), 6)
-                     + pad(f"{p.position:.2f}", 9, ">") + "  "
-                     + pad(f"第{HOUSE_CN[house_of(p.abs_pos, NATAL_CUSPS) - 1]}宫", 12))
+            prog_rows.append([name, SIGN_CN.get(p.sign, p.sign), f"{p.position:.2f}",
+                              f"第{HOUSE_CN[house_of(p.abs_pos, NATAL_CUSPS) - 1]}宫"])
+        L += md_table(["天体", "星座", "度数", "落本命宫位"], prog_rows,
+                      align=["<", "<", ">", "<"])
 
         L += ["", "  ◆ 次限与本命的关键相位（误差 3° 内，按紧密程度排序）:",
           "      ⚠ 上表 3° 是**事实筛选阈值**，不是解读阈值：照 `references/04` §7.1 的硬规定，",
@@ -388,11 +387,11 @@ def progression_section(start_year: int, end_year: int, birth_year: int) -> str:
           "        （v1.6.0 起本行显式声明；v1.5.0 只说「关键相位」，会诱导直接引用全表。）"]
         asp = res.progressed_to_natal_aspects
         if asp:
-            for a in sorted(asp, key=lambda x: x.orb):
-                L.append("     次限" + pad(cn_point(a.progressed_point), 8)
-                         + pad(cn_aspect(a.aspect), 6)
-                         + "本命" + pad(cn_point(a.natal_point), 8)
-                         + pad(f"误差 {a.orb:.2f}°", 13, ">"))
+            L += ["  " + x for x in md_table(
+                ["次限点", "相位", "本命点", "误差°"],
+                [[f"次限{cn_point(a.progressed_point)}", cn_aspect(a.aspect),
+                  f"本命{cn_point(a.natal_point)}", f"{a.orb:.2f}"]
+                 for a in sorted(asp, key=lambda x: x.orb)], align=["<", "<", "<", ">"])]
         else:
             L.append("     （无）")
         L.append("")
