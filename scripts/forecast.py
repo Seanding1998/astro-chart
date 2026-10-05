@@ -356,6 +356,50 @@ def monthly_section(events: list, start_year: int, end_year: int,
 
 # ────────────────────────────  次限推运  ────────────────────────────
 
+
+def annual_mainline(events: list, start_year: int, end_year: int) -> str:
+    """02 顶部的**年度主线**（v1.8.6 / 子代理实跑 B7）。
+
+    子代理实跑：1020 条精准成相平铺在逐月段里，慢行星只占 9%，读者看不出「哪几条是主线」。
+    这里把**慢行星（木土天海冥 + 凯龙）的精准过运**与**换座**提到 02 最前面，逐年成表；
+    逐月段保持原样（一个字节不改），只是读者不必自己从 1020 条里筛。
+    """
+    slow_ev: dict[int, list] = defaultdict(list)
+    for e in events:
+        if e.p1_name not in SLOW:
+            continue
+        dt = to_cst(e.exact_moment)
+        slow_ev[dt.year].append((dt, e))
+    ing: dict[int, list] = defaultdict(list)
+    for i in SignIngressFactory.from_iso_range(
+            f"{start_year}-01-01", f"{end_year}-12-31").ingresses:
+        if i.planet not in SLOW:
+            continue
+        dt = to_cst(i.iso_utc)
+        ing[dt.year].append((dt, i))
+
+    L = ["", "", "=" * 72,
+         f"          年 度 主 线  (慢行星 · {start_year} - {end_year})", "=" * 72,
+         "  先看这一节：慢行星（木/土/天/海/冥）的精准过运与换座 = 全年的长期主题，",
+         "  一年通常只有几条；下面的逐月段是同一批数据的展开（含日水金与月亮细节）。", ""]
+    for year in range(start_year, end_year + 1):
+        evs = sorted(slow_ev.get(year, []), key=lambda t: t[0])
+        ings = sorted(ing.get(year, []), key=lambda t: t[0])
+        L += [f"  【{year} 年】慢行星精准过运 {len(evs)} 条 / 换座 {len(ings)} 次"]
+        if not evs and not ings:
+            L += ["    （这一年没有慢行星精准过运或换座）"]
+        for dt, e in evs[:12]:
+            _min_orb = getattr(e, "min_orb", None)
+            _orb = f"（最近误差 {abs(float(_min_orb)):.2f}°）" if _min_orb is not None else ""
+            L.append(f"    {dt:%Y-%m-%d}  流年{cn_point(e.p1_name)} {cn_aspect(e.aspect)} "
+                     f"本命{cn_point(e.p2_name)}{_orb}")
+        if len(evs) > 12:
+            L.append(f"    …另有 {len(evs) - 12} 条，见逐月段与 `流年相位.csv`")
+        for dt, i in ings[:8]:
+            L.append(f"    {dt:%Y-%m-%d}  流年{cn_point(i.planet)} 换座 → "
+                     f"{SIGN_CN.get(i.from_sign, i.from_sign)} → {SIGN_CN.get(i.sign, i.sign)}")
+    return "\n".join(L)
+
 def progression_section(start_year: int, end_year: int, birth_year: int) -> str:
     L = ["", "", "=" * 72,
          "              次 限 推 运  (Secondary Progressions)", "=" * 72,
@@ -461,6 +505,37 @@ def export_events(events: list, outdir: Path) -> None:
 
 
 # ────────────────────────────────  main  ────────────────────────────────
+
+
+def progression_verdict_block(start_year: int, end_year: int) -> list[str]:
+    """06 用的**次限证据**（≤1.5° 重筛）（v1.8.6 / 子代理实跑 C5）。
+
+    子代理实跑：次限一直在算、`references/04` 也加载了，但 06 里 **0 条次限结论**。
+    这里把 03 的 3° 事实表按 `references/04` 的重筛口径收紧到 **≤1.5°**，交给 LLM 写解读
+    （脚本只给证据与口径，不替它下结论）。
+    """
+    rows: list[tuple[int, str, str, str, float]] = []
+    for year in range(start_year, end_year + 1):
+        try:
+            res = SecondaryProgressionFactory.compute_full(NATAL, target_year=year)
+        except Exception:                                    # noqa: BLE001
+            continue
+        for a in (getattr(res, "progressed_to_natal_aspects", None) or []):
+            orb = abs(float(getattr(a, "orb", 99.0)))
+            if orb <= 1.5:
+                rows.append((year, cn_point(a.progressed_point), cn_aspect(a.aspect),
+                             cn_point(a.natal_point), orb))
+    L = ["", "## 次限证据（1–1.5° 重筛 · 供人话层解读用）", "",
+         "> 口径：次限按「出生后 1 天 = 1 年」推进，每年 1 月 1 日切片；本表只留 **≤1.5°** 的",
+         "> 次限→本命相位（`references/04` 的重筛口径；03 的 3° 表是事实层全集）。",
+         "> 解读写「这段时间在推进什么」时**引用本表**；表里没有的年份就不要替次限编结论。", ""]
+    if not rows:
+        L += ["- 本区间没有 ≤1.5° 的次限→本命相位（次限只作背景，不单独出结论）。"]
+        return L
+    L += ["| 年 | 次限点 | 相位 | 本命点 | 误差° |", "|---|---|---|---|---|"]
+    L += [f"| {y} | 次限{p} | {asp} | 本命{n} | {orb:.2f} |"
+          for y, p, asp, n, orb in rows]
+    return L
 
 def main() -> None:
     global NATAL, NATAL_CUSPS
@@ -712,7 +787,9 @@ def main() -> None:
                    "selfcheck": ["数据已过 `verify.py` 五项自检"
                                  if ver_res["ok"] else
                                  "⚠ verify.py 未通过：" + str(ver_res.get("failed"))]},
-            "02": {"body": monthly_text.splitlines() + sens_lines,
+            "02": {"body": annual_mainline(events, args.start_year,
+                                    args.end_year).splitlines()
+                            + monthly_text.splitlines() + sens_lines,
                    "summary": f"流年天象 {args.start_year}–{args.end_year}：逐月月相/换座/"
                               f"慢行星过运/火星触发 + 日月食",
                    "data_source": "流年相位.csv / .json + 完整报告.md",
@@ -737,7 +814,8 @@ def main() -> None:
                    "selfcheck": ["口径已印在正文（整宫主星限 / 月限年÷12 等分 / 真实太阳弧）",
                                  "劫夺盘会逐行披露「整宫 vs 引擎宫头」的差异"]},
             "06": {"body": tpl_lines + narrative_mod.verdict_body(
-                    NATAL, start_year=args.start_year, end_year=args.end_year),
+                    NATAL, start_year=args.start_year, end_year=args.end_year)
+                    + progression_verdict_block(args.start_year, args.end_year),
                 "summary": "断语：按 references/09 五段式生成（含成色/强度/应期区间/反证）；"
                            "agent 补 references 摘录",
                 "data_source": "chart-data.json#/timing + references/08、09",

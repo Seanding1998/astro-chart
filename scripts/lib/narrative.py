@@ -261,15 +261,33 @@ def _para_layout(subject, topic, states, v, grade: str) -> list[str]:
         tail += "；" + v.reading.split("关系上：", 1)[1].rstrip("。")
     if v.p3 not in ("本条按宫主自身状态断",) and "成" in v.p3:
         tail += f"；与问事人的关系判定为「{v.p3}」"
+    # v1.8.6（子代理实跑 C6）：陷/落只提示「要靠外部条件与相位补足」，**不是吉凶判决**
+    # （`references/01` §3.4 明写；旧输出里多个主题只因主象征星落陷就从「中上」掉到「下」）。
+    harm_note = ""
+    if any(p.startswith(("陷", "落")) for p in parts):
+        harm_note = "；「陷/落」只说明这条线要借外部条件与相位补足，不等于判决，别当结论看"
     return [head + body + tail + "。",
-            f"（盘面依据：{' '.join(parts) if parts else '无尊贵/损害加减项'} → {total:+d}）"]
-    if v.reading and "关系上：" in v.reading:
-        tail += "；" + v.reading.split("关系上：", 1)[1].rstrip("。")
-    if v.p3 not in ("本条按宫主自身状态断",) and "成" in v.p3:
-        tail += f"；与问事人的关系判定为「{v.p3}」"
-    return [head + body + tail + "。",
-            f"（盘面依据：{' '.join(parts) if parts else '无尊贵/损害加减项'} → {total:+d}）"]
+            f"（盘面依据：{' '.join(parts) if parts else '无尊贵/损害加减项'} → {total:+d}{harm_note}）"]
 
+
+
+#: v1.8.6（子代理实跑 C2）：Lilly 的行业表是 **1647 年**的行当名，直接甩给现代读者用不上。
+#: 这里给一层**折算参考**（只对表里真出现过的词），并在正文里声明「不要逐字对号」。
+MODERN_HINT = {
+    "蜡烛": "照明/能源/耗材", "客栈": "酒店/餐饮", "马医": "兽医/宠物医疗",
+    "珠宝": "珠宝/奢侈品", "羊毛": "纺织/服装", "伶人": "文娱/演出", "歌者": "音乐/内容",
+    "酿酒": "食品饮料", "鱼商": "水产/贸易", "药剂": "医药/化工", "铁匠": "金属加工/制造",
+    "造船": "船舶/海洋工程", "航海": "航运/物流", "仆人": "家政/服务", "仆役": "家政/服务",
+    "会计": "财会/金融", "印刷": "出版/传媒", "绘画": "设计/视觉", "钟表": "精密制造",
+    "化学": "化工/材料", "牧畜": "农业/畜牧", "谷物": "农业/食品", "丝绸麻布": "纺织/服装",
+    "外科": "医疗/器械", "诗人": "写作/内容", "演说": "传播/公关", "测量": "测绘/工程",
+}
+
+
+def _modern_hint(text: str) -> str:
+    """把 Lilly 表里的旧行当折成现代行业（命中才给，不硬凑）。"""
+    hits = [f"{k}→{v}" for k, v in MODERN_HINT.items() if k in text]
+    return ("；现代折算参考：" + "、".join(hits[:5])) if hits else ""
 
 def _para_industry(subject, topic, states) -> list[str]:
     if topic.key not in ("career", "wealth", "study") or not states:
@@ -285,22 +303,27 @@ def _para_industry(subject, topic, states) -> list[str]:
     # v1.5.0 硬造了一个「火金相当所主的行当」并配上三组行业词，在求财/事业/学业三条线里
     # 逐字重复三次；而这正是「不许给无依据断语」的反面——`references/09 §4.2` 的决断条件
     # （取较有力的一颗）在相等时**不成立**，那就该如实说「不成立」，而不是编一个。
+    # v1.8.6（子代理实跑 C2）：这里其实是**两条独立输入**，旧文案把它们混成一条，
+    # 于是「照 Lilly 表是蜡烛/客栈/马医」被当成「按火金规则定的方向」（方法链断裂）。
+    # 现在分开写清：① 星座 → 行业清单（Lilly 1647 表）；② 火/金强度 → 行业**性质**。
+    line_sign = (f"行业清单（**只看宫主星座**，与火金无关）：{st['sign_cn']} → 照 Lilly 的"
+                 f"星座行业表是「{ind}」{_modern_hint(ind)}"
+                 "——那是 1647 年的行当名，**不要逐字对号**，跟下面「性质」合起来看。")
     if mt == vt:
-        return [f"行业落点：宫主在{st['sign_cn']}——照 Lilly 的表是「{ind}」；"
-                f"它落第 {st['house'] or '—'} 宫，场域偏「{field}」。",
-                f"→ **本盘火金相当（火星 {mt:+d}、金星 {vt:+d}）："
-                f"`references/09 §4.2` 的决断条件不成立，因此**不作行业定性**。"
-                f"上面那句「{ind.split('（')[0]}」只是该星座的 Lilly 表值，"
-                f"不能替客户选定方向；请结合现实履历与技能判断。"]
+        return [line_sign,
+                f"行业性质：本盘火金相当（火星 {mt:+d}、金星 {vt:+d}）——"
+                f"`references/09 §4.2` 的决断条件（取较有力的一颗）**不成立**，"
+                "因此**不作行业定性**；宫主落第 "
+                f"{st['house'] or '—'} 宫，场域偏「{field}」可作参考，"
+                "最终方向请结合现实履历与技能判断。"]
     stronger = "火星" if mt > vt else "金星"
-    return [f"行业落点：宫主在{st['sign_cn']}——照 Lilly 的表是「{ind}」；"
-            f"它落第 {st['house'] or '—'} 宫，场域偏「{field}」；"
-            f"§4.2 要求「取火星与金星里较有力的一颗定行业性质」，本盘"
-            f"火星 {mt:+d}、金星 {vt:+d}，所以取**{stronger}**为先。",
-            f"→ 可点名的方向：{ind.split('（')[0]}；{field.split('（')[0]}；"
-            f"{stronger}所主的行当（"
+    return [line_sign,
+            f"行业性质（按 `references/09 §4.2` 取火/金较有力的一颗）："
+            f"火星 {mt:+d}、金星 {vt:+d} → 取**{stronger}**为先，性质偏"
             + ("金融、美学、材料、服务类" if stronger == "金星" else "工程、器械、纪律性、竞争性")
-            + "）。"
+            + "。",
+            f"→ 三条合起来看的可点名方向：星座表「{ind.split('（')[0]}」× 场域「"
+            f"{field.split('（')[0]}」× 性质「{'金星类' if stronger == '金星' else '火星类'}」。"
             + ("十宫主落十二宫，出头靠外部触发，平时更适合研究与后台。" if st["house"] == 12 else "")]
 
 
