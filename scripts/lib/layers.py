@@ -295,20 +295,40 @@ def refresh_toc(outdir: str | Path, *, kind: str = "forecast") -> str:
     if cut >= 0:
         text = text[:cut].rstrip() + "\n"
     known = _registered(text)
-    rows = [(p.name, _toc_type(p.name), _toc_note(p.name))
-            for p in sorted(outdir.iterdir()) if p.is_file()]
+    rows: list[tuple[str, str, str]] = []
+    for p in sorted(outdir.iterdir()):
+        if p.is_file():
+            # v1.8.6（子代理实跑）：`*.bak`/`*.tmp`/`~$*` 是**交付目录不该出现的东西**——
+            # 这里**故意不登记**，让 `product_check` 的反向判据把它拦下来（并提示移入 `_scratch\`）。
+            if _is_scratch_name(p.name):
+                continue
+            rows.append((p.name, _toc_type(p.name), _toc_note(p.name)))
+        elif p.is_dir():
+            # 子目录也要登记（`_scratch\` 例外：它是本地产物区，不参与交付）
+            if p.name.startswith("_"):
+                continue
+            rows.append((f"{p.name}/", "子目录", "该子目录内的文件属于内部复核件（不参与交付清单）"))
     missing = [r for r in rows if r[0] not in known and r[0] != TOC_FILE]
     if not missing:
         toc_path.write_text(text, encoding="utf-8")
         return TOC_FILE
     L = [text.rstrip(), "", TOC_OTHER_HEADING, "",
          "> 上面「文件清单」是**分步交付物**；下面是同一目录里其余产物——交付物、数据表与内部复核件，",
-         "> 都在这里登记，避免「目录里看不出还有哪些文件」。", "",
+         "> 都在这里登记，避免「目录里看不出还有哪些文件」。",
+         "> 规则：**交付目录只放交付物**；agent 的临时脚本与备份放 `_scratch/`（不参与交付）。", "",
          "| 文件 | 类型 | 说明 |", "|---|---|---|"]
     L += [f"| `{n}` | {t} | {d} |" for n, t, d in missing]
     L += [""]
     toc_path.write_text("\n".join(L), encoding="utf-8")
     return TOC_FILE
+
+
+#: 交付目录里**不该出现**的文件名（备份/临时）——发现即拦，提示移入 `_scratch\`
+_SCRATCH_SUFFIXES = (".bak", ".tmp", ".orig", ".rej", ".swp")
+
+
+def _is_scratch_name(name: str) -> bool:
+    return name.endswith(_SCRATCH_SUFFIXES) or name.startswith("~$")
 
 
 def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str, str],

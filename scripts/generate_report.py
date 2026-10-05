@@ -57,6 +57,12 @@ def main() -> None:
         sys.exit(exitcodes.INPUT)
 
     strict_look = not args.no_look_check
+
+    if args.republish_layers:
+        # v1.8.6（子代理实跑 B3）：重渲染时顺带刷新目录——agent 加了文件就不必记得手改目录
+        from lib import layers as _layers
+        _layers.refresh_toc(outdir)
+
     try:
         if args.validate:
             # 校验**磁盘上那份**（report.html 的实际输入），而不是现算一份——

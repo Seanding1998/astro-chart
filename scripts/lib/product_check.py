@@ -149,9 +149,21 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
             if name.endswith(".md") and not (d / name).is_file():
                 rep.bad(f"{TOC_FILE} 登记了不存在的文件: {name}")
         # v1.8.4：反向也要查——磁盘上的**每个**产物都要在目录里登记（漏登记是结构问题的高发项）
+        # v1.8.6：加上目录卫生——备份/临时文件必须清走；子目录必须声明（`_scratch\` 例外）
+        from lib.layers import _is_scratch_name
         for p in sorted(d.iterdir()):
-            if p.is_file() and p.name != TOC_FILE and p.name not in rows:
-                rep.bad(f"{TOC_FILE} 没有登记产物文件: {p.name}（分层交付要求「目录 = 磁盘」）")
+            if p.is_file():
+                if p.name == TOC_FILE:
+                    continue
+                if _is_scratch_name(p.name):
+                    rep.bad(f"交付目录里有临时/备份文件：{p.name}"
+                            "——请删掉，或移入 `_scratch/`（该目录不参与交付）")
+                elif p.name not in rows:
+                    rep.bad(f"{TOC_FILE} 没有登记产物文件: {p.name}（分层交付要求「目录 = 磁盘」）")
+            elif p.is_dir() and not p.name.startswith("_"):
+                if f"{p.name}/" not in rows:
+                    rep.bad(f"{TOC_FILE} 没有登记子目录: {p.name}/"
+                            "（内部工作目录请用 `_` 前缀，如 `_scratch/`）")
 
     for k in keys:
         f = step_filename(k, kind)

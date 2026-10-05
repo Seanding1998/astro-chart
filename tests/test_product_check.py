@@ -461,3 +461,47 @@ def test_scripts_refuse_to_run_without_outdir(tmp_path):
     after = {p.name for p in desktop.iterdir()} if desktop.is_dir() else set()
     assert after == before, f"不给 --outdir 居然在桌面建了东西: {after - before}"
     assert "参数错误" in (r.stderr or "") + (r.stdout or "")
+
+
+# ── v1.8.6（子代理实跑）：交付目录卫生 ─────────────────────────────────────
+
+def test_backup_file_in_product_dir_is_rejected(tmp_path):
+    """交付目录里不许留 `*.bak`——要提示移入 `_scratch\\`。"""
+    d = make_forecast_dir(tmp_path)
+    (d / "06-断语与解读.md.bak").write_text("备份", encoding="utf-8")
+    rep = product_check.check_products(d)
+    assert not rep.ok
+    assert any("临时/备份文件" in m and "_scratch" in m for m in rep.problems), rep.problems
+
+
+def test_unregistered_subdirectory_is_rejected(tmp_path):
+    """子目录必须在目录里声明（内部工作目录用 `_` 前缀）。"""
+    d = make_forecast_dir(tmp_path)
+    (d / "本命盘-独立复核").mkdir()
+    (d / "本命盘-独立复核" / "x_params.json").write_text("{}", encoding="utf-8")
+    rep = product_check.check_products(d)
+    assert not rep.ok
+    assert any("没有登记子目录" in m for m in rep.problems), rep.problems
+
+
+def test_scratch_dir_is_not_registered_and_not_rejected(tmp_path):
+    """`_scratch\\` 是本地产物区：不登记、也不判失败。"""
+    from lib import layers
+    d = make_forecast_dir(tmp_path)
+    (d / "_scratch").mkdir()
+    (d / "_scratch" / "_rewrite.py").write_text("# 临时脚本", encoding="utf-8")
+    layers.refresh_toc(d, kind="forecast")
+    tail = (d / "00-目录.md").read_text(encoding="utf-8").split("## 其他产出")[-1]
+    assert "| `_scratch/` |" not in tail, "`_scratch/` 不该被登记成产物行"
+    assert product_check.check_products(d).ok
+
+
+def test_refresh_toc_registers_declared_subdirectory(tmp_path):
+    """声明的子目录被登记后，闸门应放行。"""
+    from lib import layers
+    d = make_forecast_dir(tmp_path)
+    (d / "本命盘-独立复核").mkdir()
+    (d / "本命盘-独立复核" / "x_params.json").write_text("{}", encoding="utf-8")
+    layers.refresh_toc(d, kind="forecast")
+    assert "| `本命盘-独立复核/` |" in (d / "00-目录.md").read_text(encoding="utf-8")
+    assert product_check.check_products(d).ok
