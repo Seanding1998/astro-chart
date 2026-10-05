@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.8.5"
+  version: "1.8.6"
 
   category: astrology
 
@@ -618,6 +618,21 @@ venv/Scripts/python.exe scripts/verify.py <params.json>     # 或 --all <目录>
 
 - **不过怎么办**：回退到对应层修正（缺知识回第 5 层、数据不对回第 4 层），**修正必须
   落盘到产物目录**，并把「未通过项 + 修正内容」如实写进报告，不许掩盖；**一轮之后直接交付**。
+
+### 填人话层用工具，不要自己造脚本（v1.8.6）
+
+```bash
+# 看槽位状态（哪些主题还没改写）
+$PY scripts/fill_plain_layer.py --outdir "<产物目录>" --list
+# 写入某一主题的改写（自动备份到 _scratch/ 并重渲染 report.html）
+$PY scripts/fill_plain_layer.py --outdir "<产物目录>" --topic 求财 --from 改写-求财.md
+```
+
+它做四件事：① 只替换该主题的「**人话解读**」槽位，**底稿一字不动**；
+② 备份进 `<产物目录>/_scratch/`（**不在交付目录留 `.bak`**）；③ 立刻回显人话层判据
+（结论/窗口/已触发改判/转介/撤回条件/禁语）；④ 自动跑 `--republish-layers`。
+**不要**为了改 06 自己写临时脚本（子代理实跑时正是这么做的，结果在交付目录留下
+`_分析/_rewrite06.py` 与 `06-断语与解读.md.bak`）。
 
 ## 面向客户的交付说明（可选，v1.8.6）
 
