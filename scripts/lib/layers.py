@@ -461,6 +461,9 @@ def appendix_md(*, params: dict, kind: str, version: str,
          f"（纬 {birth.get('latitude') if birth.get('latitude') is not None else '—'}，"
          f"经 {birth.get('longitude') if birth.get('longitude') is not None else '—'}） |",
          chiron_row,
+         # v1.8.6（子代理实跑 Q2）：速度字段的来源要说清，否则与裸 swisseph 的末位差会被当成错
+         "| 星体速度 | 取自引擎（`libephemeris`／se1 口径），本表**不另算**；"
+         "与裸 swisseph 可能有末位差（实测 ~0.0001°/日，不影响相位判定） |",
          f"| 时区 | {birth.get('timezone', '—')}"
          + (f"（来源：{TZ_SOURCE_CN.get(tz_source, tz_source)}）" if tz_source else "")
          + " |",

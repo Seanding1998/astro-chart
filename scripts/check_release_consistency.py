@@ -172,6 +172,62 @@ def routing_coverage(skill: str) -> dict:
     return {"region_chars": len(region), "total": total, "uncovered": uncovered}
 
 
+
+def section_refs_valid() -> dict:
+    """v1.8.6（子代理实跑 A3）：**反向**核对「第 N 节」引用。
+
+    路由表与篇内自述里写到的每个「第 N 节」，在被引文件里都必须真的存在。
+    与 `routing_coverage()` 互补：那一条查「有节漏没漏覆盖」，这一条查「引了不存在的节」。
+    """
+    skill = _read("SKILL.md")
+    region_m = re.search(r"(?ms)^## 参考资料加载条件表（唯一源点）.*?(?=^## |\Z)", skill)
+    region = region_m.group(0) if region_m else ""
+    have: dict[str, set[int]] = {}
+    # 覆盖 references 下**所有** md（含 00-知识库总则、格局速查、独立审查协议等）——
+    # 这些文件也在路由表里被引用，`_ref_files()` 只含 01–10，不够。
+    all_refs = sorted((SKILL_ROOT / "references").glob("*.md"))
+    for rf in all_refs:
+        nums: set[int] = set()
+        for ln in rf.read_text(encoding="utf-8").splitlines():
+            m = re.match(r"^#{2,3}\s*第([一二三四五六七八九十]+)节", ln.strip())
+            if m:
+                o = _ordinal(m.group(1))
+                if o:
+                    nums.add(o)
+        have[rf.name] = nums
+
+    bad: list[str] = []
+    total = 0
+    # ① 路由表：同一行里出现的 references/xx-*.md 与「第 N 节」必须对得上
+    for ln in region.splitlines():
+        if not ln.startswith("|"):
+            continue
+        files = {name for name in re.findall(r"references/([^`|\s]+\.md)", ln)}
+        for tok in re.findall(r"第([一二三四五六七八九十]+)节", ln):
+            n = _ordinal(tok)
+            total += 1
+            for f in files:
+                if f in have and n and n not in have[f]:
+                    bad.append(f"SKILL 路由表：引用 {f} 第{tok}节，但该篇没有这一节")
+    # ② 篇内自述：只扫**自指**句子（本文件/本篇/最小必读/本文件共），避免误判跨篇引用
+    for rf in all_refs:
+        nums = have[rf.name]
+        for i, ln in enumerate(rf.read_text(encoding="utf-8").splitlines(), 1):
+            if not any(k in ln for k in ("本文件", "本篇", "最小必读", "本文件共")):
+                continue
+            stripped = re.sub(r"`?references/[^`\s，。]+`?", "", ln)
+            # 否定句不算引用（「本文件没有第八节」这类更正说明）
+            if any(k in ln for k in ("没有第", "不存在第", "无第", "曾写成", "多写了")):
+                continue
+            for tok in re.findall(r"第([一二三四五六七八九十]+)节", stripped):
+                n = _ordinal(tok)
+                total += 1
+                if n and n not in nums:
+                    bad.append(f"{rf.name}:{i} 自述引用第{tok}节，但该篇没有这一节")
+    return {"total": total, "bad": bad}
+
+
+
 def references_hygiene() -> dict:
     """v1.8.0：知识库自立化体检。
 
@@ -879,6 +935,14 @@ def collect() -> list[Check]:
         "、".join(cov["uncovered"][:6]) if cov["uncovered"] else f"0 / {cov['total']} 节未覆盖",
         "SKILL.md 第 5 层路由表 ↔ references/NN-*.md 的 ## 节",
         not cov["uncovered"] and cov["total"] >= 70))
+    # ‥ 1b) 反查：写到的「第 N 节」必须真的存在（v1.8.6 / 子代理实跑 A3）
+    srv = section_refs_valid()
+    checks.append(_bool(
+        "结构 / 引用的「第 N 节」都存在（0 处引用不存在）",
+        "0 处引用不存在的节",
+        "、".join(srv["bad"][:4]) if srv["bad"] else "0 处引用不存在的节",
+        "SKILL.md 路由表 + references 各篇的自指句",
+        not srv["bad"]))
     checks.append(_bool(
         "结构 / 加载条件只有一处源点（文末），且没有第二份重复清单",
         "文末「参考资料加载条件表（唯一源点）」+ 第 5 层只有指针",

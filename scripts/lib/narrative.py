@@ -186,7 +186,8 @@ def narrative(subject, *, start_year: int | None = None, end_year: int | None = 
         out += _para_layout(subject, topic, states, v, grade)
         out += _para_industry(subject, topic, states)
         out += _para_timeline(subject, topic, v)
-        out += _para_events(subject, topic, v, grade, as_of_year=start_year)
+        out += _para_events(subject, topic, v, grade, as_of_year=start_year,
+                            end_year=end_year)
         out += [f"吉凶依据：{'；'.join(why)}。"]
         out += [f"限度：{_limits(subject, topic, v)}"]
         out += [f"证据：{'；'.join(v.p2[:2])}"]
@@ -326,17 +327,44 @@ def _subject_age(subject, as_of_year: int | None = None) -> int | None:
     return (as_of_year or _date.today().year) - birth_year
 
 
-def _para_events(subject, topic, v, grade, as_of_year: int | None = None) -> list[str]:
-    age = _subject_age(subject, as_of_year)
-    ev = _events_for(topic.key, age)
-    if not ev:
-        return []
+#: 年龄档的中文名（给读者看）
+_BAND_CN = {"young": "≤35 岁档", "mid": "36–59 岁档", "senior": "≥60 岁档"}
+
+
+def _para_events(subject, topic, v, grade, as_of_year: int | None = None,
+                 end_year: int | None = None) -> list[str]:
+    """事件候选：按**各段实际年龄**取档（v1.8.6 / 子代理实跑 C3）。
+
+    旧实现只按 `start_year` 的年龄取一次档：34→37 岁的区间里，2028 年那几段仍在说
+    「第一份稳定收入」「入职、转正、签约」——对 36–37 岁不适用。现在跨档时**分段给**。
+    """
+    age0 = _subject_age(subject, as_of_year)
+    age1 = _subject_age(subject, end_year) if end_year else age0
+    band0, band1 = _age_band(age0), _age_band(age1)
     tone = ("最可能发生的是" if grade in ("中上", "上", "中") else "更可能先遇到的是")
     if v.p3 in ("不成", "无成事机制"):
         tone = "先别指望成事，这段时间更可能出现"
     cond = "（若主象征星继续逆行/落弱宫，则偏向后一类）" if any(
         "逆行" in x or "落" in x for x in v.p2[:1]) else ""
-    return [f"事件候选：{tone}——" + "；".join(ev[:3]) + f"。{cond}"]
+    early = _events_for(topic.key, age0)
+    if not early:
+        return []
+    if band0 == band1 or age0 is None or age1 is None:
+        return [f"事件候选：{tone}——" + "；".join(early[:3]) + f"。{cond}"]
+    # 跨档：分段（young→mid 的分界年是「满 36 岁」那一年）
+    birth_year = (as_of_year - age0) if (as_of_year is not None and age0 is not None) else None
+    late = _events_for(topic.key, age1)
+    if birth_year is None or not late:
+        return [f"事件候选：{tone}——" + "；".join(early[:3]) + f"。{cond}"]
+    boundary = birth_year + 36
+    if as_of_year is None or not (as_of_year < boundary <= (end_year or boundary)):
+        return [f"事件候选：{tone}——" + "；".join(early[:3]) + f"。{cond}"]
+    return [
+        f"事件候选（**{as_of_year}–{boundary - 1} 年**，{_BAND_CN[band0]}）：{tone}——"
+        + "；".join(early[:3]) + f"。{cond}",
+        f"事件候选（**{boundary}–{end_year} 年**，{_BAND_CN[band1]}）："
+        + "；".join(late[:3]) + f"。{cond}",
+    ]
 
 
 def _limits(subject, topic, v) -> str:
@@ -372,7 +400,15 @@ def verdict_body(subject, *, start_year: int | None = None,
     现在 06 的正文是**给人看的人话解读**（每主题一张卡，由 LLM 按 `references/` 规则改写），
     脚本写的评分、强度算式与五段式底稿收在后面的「复核」段里，供核对用。
     """
-    return ([f"## 解读（人话层：每题一卡，由 LLM 读底稿后改写）", ""]
+    _scope = "／".join(t.name for t in vd.TOPICS)
+    return ([f"## 解读（人话层：每题一卡，由 LLM 读底稿后改写）", "",
+             # v1.8.6（子代理实跑 C4）：索引列的是模板全集，必须声明本版实际出了哪些主题
+             f"> **本版出断语的主题共 {len(vd.TOPICS)} 个**：{_scope}。"
+             "`references/09` 的模板全集里其余条目（搬迁/出行/词讼/失物 等）本版**未逐条出断语**。",
+             # v1.8.6（子代理实跑 C1）：同一结论在三处出现，得说清读哪份
+             "> 同一结论在本产物里出现三次：**本节人话层**（给人读的权威版本）、"
+             "下面复核区的五段式底稿（机器可核对）、`完整报告.md` 尾部的【断语】汇总（同源）。"
+             "引用以**人话层**为准。", ""]
             + _render_verdicts(subject, start_year=start_year, end_year=end_year)
             + [f"## 复核（评分与依据 · 五段式底稿）", ""]
             + narrative(subject, start_year=start_year, end_year=end_year)
