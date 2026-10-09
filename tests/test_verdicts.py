@@ -250,3 +250,38 @@ def test_draft_marks_triggered_conditions_with_their_key():
         if line.lstrip().startswith("- （已触发）"):
             raise AssertionError(f"还有不带条件键的旧写法：{line}")
     assert "（已触发〔" in text, "底稿里应有带条件键的已触发行"
+
+
+# ── v1.8.7（回归遗留）：同一星座的行业清单只印一次 ─────────────────────────
+
+def test_industry_list_printed_once_per_sign(ben):
+    """求财/事业/学业常同宫主同星座——同一份 Lilly 表不许逐字印三遍。"""
+    from lib import narrative
+
+    text = "\n".join(narrative.report_section(ben.subject, start_year=2026, end_year=2028))
+    full = text.count("照 Lilly 的星座行业表是")
+    pointer = text.count("照的是同一份 Lilly 星座表")
+    blocks = text.count("行业清单（")
+    assert blocks == 3, f"三条线各要有一次「行业清单」字样（实得 {blocks}）"
+    assert full + pointer == 3, f"清单 = 完整 {full} + 指路 {pointer}"
+    import re
+    signs = re.findall(r"行业清单（[^）]*只[^）]*）：(\S+?) →", text)
+    assert full == len(set(signs)), f"只有**不同星座**才印完整清单（完整 {full}，星座 {signs}）"
+    assert pointer >= 1, "至少有一条线要指路（本盘同星座）"
+
+
+def test_jargon_must_be_glossed_inline():
+    """行话首次出现要就地解释——没解释给 warning，解释了不报。"""
+    from lib import report_render as rr
+
+    def warns(human: str) -> list[str]:
+        md = ("### 求财\n\n**人话解读**：" + human
+              + "\n\n#### 底稿（脚本生成：判据、强度算式与锚点）\n")
+        return [w for w in rr._validate_plain_layer({"md_full": {"06": md}})[1]
+                if "就地解释" in w]
+
+    bare = "这一年年主星走到互容的位置，土星接纳木星，主星限也指向它。" * 3
+    glossed = ("这一年主星限（按年推进的推运法）走到互容"
+               "（两颗星互相落在对方家里）的位置，土星接纳木星（木星落在土星家里）。" * 3)
+    assert warns(bare), "没解释必须报"
+    assert warns(glossed) == [], warns(glossed)

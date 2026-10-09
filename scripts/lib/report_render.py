@@ -1308,6 +1308,17 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
         if not any(w in plain for w in _WITHDRAW):
             errors.append(f"「{topic}」的人话解读没交代不确定性（出生时间误差 → 本条撤回 之类）"
                           "——这是 references/06 §3.5 自检第 7 项")
+        # v1.8.7（回归遗留）：行话首次出现要就地解释——文风类问题只给 warning（不阻断）
+        from lib.verdicts import JARGON_NEEDS_GLOSS
+        _GLOSS = ("就是", "意思是", "即", "指的是", "（", "(")
+        for _term in JARGON_NEEDS_GLOSS:
+            _k = plain.find(_term)
+            if _k < 0:
+                continue
+            _win = plain[_k + len(_term): _k + len(_term) + 28]
+            if not any(m in _win for m in _GLOSS):
+                warnings.append(f"「{topic}」的人话解读里「{_term}」首次出现没就地解释"
+                                "（改写要求 6：普通读者第一眼就该懂——加个括号或「就是」即可）")
         # v1.8.1：独立「证据」段不强制——紧随其后的底稿就是证据来源（用户认可的那版没有独立证据段）
         for _bad in ("底稿", "判据", "白话就是", "是方向，不是命令", "本库", "综上所述",
                      "值得一提的是", "成色"):

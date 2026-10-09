@@ -177,6 +177,7 @@ def narrative(subject, *, start_year: int | None = None, end_year: int | None = 
               topics=None) -> list[str]:
     """产出剖析报告正文（纯文本，段落式）。"""
     out: list[str] = []
+    _seen_industry: dict[str, str] = {}
     for topic in (topics or vd.TOPICS):
         v = vd.build_topic(subject, topic, start_year=start_year, end_year=end_year)
         states = _states(subject, topic)
@@ -184,7 +185,7 @@ def narrative(subject, *, start_year: int | None = None, end_year: int | None = 
                             bool(_recs(subject, topic, states)), v.triggered)
         out += ["", f"══ {topic.name} · 吉凶：{grade} ══", ""]
         out += _para_layout(subject, topic, states, v, grade)
-        out += _para_industry(subject, topic, states)
+        out += _para_industry(subject, topic, states, seen=_seen_industry)
         out += _para_timeline(subject, topic, v)
         out += _para_events(subject, topic, v, grade, as_of_year=start_year,
                             end_year=end_year)
@@ -289,7 +290,7 @@ def _modern_hint(text: str) -> str:
     hits = [f"{k}→{v}" for k, v in MODERN_HINT.items() if k in text]
     return ("；现代折算参考：" + "、".join(hits[:5])) if hits else ""
 
-def _para_industry(subject, topic, states) -> list[str]:
+def _para_industry(subject, topic, states, *, seen: dict[str, str] | None = None) -> list[str]:
     if topic.key not in ("career", "wealth", "study") or not states:
         return []
     _p, st, _why = states[0]
@@ -306,9 +307,19 @@ def _para_industry(subject, topic, states) -> list[str]:
     # v1.8.6（子代理实跑 C2）：这里其实是**两条独立输入**，旧文案把它们混成一条，
     # 于是「照 Lilly 表是蜡烛/客栈/马医」被当成「按火金规则定的方向」（方法链断裂）。
     # 现在分开写清：① 星座 → 行业清单（Lilly 1647 表）；② 火/金强度 → 行业**性质**。
-    line_sign = (f"行业清单（**只看宫主星座**，与火金无关）：{st['sign_cn']} → 照 Lilly 的"
-                 f"星座行业表是「{ind}」{_modern_hint(ind)}"
-                 "——那是 1647 年的行当名，**不要逐字对号**，跟下面「性质」合起来看。")
+    # v1.8.7（回归遗留）：同一星座的清单**只印一次**——求财/事业/学业常同宫主同星座，
+    # 旧输出把同一份 1647 行当表逐字印三遍。第二次起改成指路，不再重复。
+    owner = (seen or {}).get(st["sign"])
+    if owner:
+        line_sign = (f"行业清单（**{st['sign_cn']}**）：与「{owner}」一节同一个星座，"
+                     "照的是同一份 Lilly 星座表——**不重复印**，去那一节看，"
+                     "下面的「性质」与「场域」按本题另算。")
+    else:
+        line_sign = (f"行业清单（**只看宫主星座**，与火金无关）：{st['sign_cn']} → 照 Lilly 的"
+                     f"星座行业表是「{ind}」{_modern_hint(ind)}"
+                     "——那是 1647 年的行当名，**不要逐字对号**，跟下面「性质」合起来看。")
+        if seen is not None:
+            seen[st["sign"]] = topic.name
     if mt == vt:
         return [line_sign,
                 f"行业性质：本盘火金相当（火星 {mt:+d}、金星 {vt:+d}）——"
