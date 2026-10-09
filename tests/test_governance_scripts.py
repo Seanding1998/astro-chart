@@ -65,7 +65,7 @@ def test_consistency_detects_a_deliberately_broken_number(monkeypatch):
 
     monkeypatch.setattr(contexts, "ORB_LUM", 3.0, raising=True)
     failed = [c for c in crc.collect() if not c.ok]
-    assert failed, "把 ORB_LUM 改成 3.0，一致性检查却全绿"
+    assert failed, "把 ORB_LUM 改成 3.0，一致性检查却认为一切正常"
     assert any("容许度" in c.name for c in failed), [c.name for c in failed]
 
     # 还原后（monkeypatch 自动，这里显式 undo 以便当场断言）必须又能过

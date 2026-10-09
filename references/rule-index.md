@@ -45,7 +45,7 @@
 | WF-07 | 加载条件与关键句摘录 | 门控 | `SKILL.md § 参考资料加载条件表（唯一源点）` | `scripts/lib/layers.py`（`REF_GUIDE_*`） | 防止该读的没读、读了没摘 | 改条件只改源点表 |
 | WF-08 | 独立审查（第 6 层，单轮制） | 审查协议 | `SKILL.md § 第 6 层 · 独立审查门禁（④ 审查不可代）` | `references/独立审查协议.md` | 防止自查放水 | A 项＝锚点真实性 |
 | WF-09 | 产物完整性闸门（第 7 层） | 门控 | `SKILL.md § 第 7 层 · 交付（产物完整性闸门）` | `scripts/product_check.py` | 防止半成品交付 | 与 AR-11 配套 |
-| WF-10 | 基线重录程序 | 运行协议 | `tests/_capture_baseline.py` | `tests/baseline.json`、`docs/maintenance.md` | 防止基线漂移被忽略 | 重录后必须人工核对 diff |
+| WF-10 | 基线重录程序（把历史输出重新录成参照） | 运行协议 | `tests/_capture_baseline.py` | `tests/baseline.json`、`docs/maintenance.md` | 防止基线漂移被忽略 | 重录后必须人工核对差异 |
 | WF-11 | tag 纪律（创建后不得移动） | 治理 | `docs/maintenance.md` | `scripts/check_release_consistency.py` | 防止发布标记被悄悄改指 | `v1.6.0` 冻结在 `3db7152` |
 | WF-12 | 锚点纪律（产物结论必须带锚点） | 契约 | `references/00-知识库总则.md § 5` | `scripts/lib/anchors.py` | 防止结论无据、指到空房子 | 锚点必须可解析，判据机器校验 |
 

@@ -210,7 +210,7 @@ venv\Scripts\python.exe tests\_capture_baseline.py
    - `tests/test_output_stability.py` 的 `CHIRON_LINES`（各盘报告里的凯龙行数）与
      `CHART_CHIRON_LINES`；
    - `test_chiron_moved_to_ephemeris_grade` 的对照物必须是 **`tests/frozen/`** 的旧产物
-     （基线重录后自己就是 se1 产物，拿它比会得到 0 漂移）；
+     （重新采集之后它自己就是 se1 产物，拿它比会得到「没有差异」）；
    - `verify.py` 对现行基线应当 **PASS**，对 `tests/frozen/` 的旧产物应当 FAIL。
 3. **先存冻结快照**：重录前把旧产物复制到 `tests/frozen/`（含报告与 `*_params.keplerian.json`），
    它是「新增段落只许追加」与「凯龙阈值有鉴别力」的唯一证据；`.gitignore` 里靠
