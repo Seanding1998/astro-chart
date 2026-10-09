@@ -403,8 +403,10 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
 _VERIFY_ROUTE_NO_PARAMS = (
     "- 数据自检：本产物**没有** `*_params.json`，所以 `scripts/verify.py --all <本目录>` 会 exit 3。"
     "两条可行路线：① 直接看 `chart-data.json#/validation`（脚本已把自检结论写进去）；"
-    "② 另跑 `scripts/chart.py … --verify --outdir <子目录>` 取得 `<盘名>_params.json`，"
-    "再 `scripts/verify.py <盘名>_params.json`")
+    "② 另跑 `scripts/chart.py … --verify --outdir <本目录>/_scratch/chart_verify` "
+    "取得 `<盘名>_params.json`，再 `scripts/verify.py "
+    "<本目录>/_scratch/chart_verify/<盘名>_params.json`——**路径要带子目录**"
+    "（v1.8.8：验收跑盘照裸文件名跑过，exit 3）")
 
 def appendix_md(*, params: dict, kind: str, version: str,
                 degraded: dict | None = None,
@@ -488,7 +490,7 @@ def appendix_md(*, params: dict, kind: str, version: str,
          f"| 接纳 | 「存在」= 落在对方尊贵里；「生效」= 两星之间还有相位；五档（庙/旺/三分性/界/面） |",
          f"| 互容计分 | Lilly：庙 +5、旺 +4；陷 −5、落 −4（只对古典七曜判尊贵） |",
          # v1.6.0（独立终审 S3）：分值口径必须声明，否则两套计分混用会翻结论
-         f"| 偶然状态计分 | **引擎简化分**：角宫 +2 / 续宫 +1 / 果宫 0；逆行 −2；太阳光束内 −1"
+         f"| 偶然状态计分 | **引擎简化分**：角宫 +2 / 续宫 +1 / 果宫 0；逆行 −2；燃烧 −2 / 太阳光束内 −1"
          f"（`scripts/lib/verdicts.py`）。⚠ 与 `references/07` 引的 Lilly《CA》p.115（7/4/11 宫 +4、"
          f"2/5 宫 +3、6/8 宫 −2、光束内 −4）**不是同一套**——本报告一律用前者，比较时别混用 |", ""]
 

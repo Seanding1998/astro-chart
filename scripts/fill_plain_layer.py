@@ -181,7 +181,9 @@ def main(argv: list[str] | None = None) -> int:
         tail = [x for x in (r.stdout or "").splitlines() if x.strip()][-1:] or [""]
         print(f"  重渲染 exit={r.returncode}：{tail[0].strip()[:100]}")
         if r.returncode != 0:
-            return exitcodes.VERIFY
+            # v1.8.8（验收跑盘实测）：`exitcodes` 只有 OK/FAIL/ENV/INPUT，
+            # 原来写 `exitcodes.VERIFY` → AttributeError，工具有时崩在最后一步
+            return exitcodes.FAIL
     return 0
 
 

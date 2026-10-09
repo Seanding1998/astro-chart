@@ -1085,7 +1085,10 @@ def _validate_step_text(rd: dict) -> tuple[list[str], list[str]]:
     for key, md in sorted(md_full.items()):
         total += len(md)
         lower = MIN_STEP_CHARS.get(key, MIN_STEP_CHARS_DEFAULT)
-        skeleton = any(re.search(p, md) for p in SKELETON_PATTERNS)
+        # v1.8.8（验收跑盘实测）：07 里**引用**旧占位行（blockquote）不算骨架未填
+        _scan = "\n".join(x for x in md.splitlines()
+                           if not x.lstrip().startswith(">"))
+        skeleton = any(re.search(p, _scan) for p in SKELETON_PATTERNS)
         if len(md) < lower:
             msg = (f"md_full[{key}] 只有 {len(md)} 字符（下限 {lower}）——"
                    f"疑似被压缩/截断，报告不许只贴文件名")
@@ -1215,6 +1218,24 @@ def _validate_anchors(rd: dict) -> tuple[list[str], list[str]]:
             "（锚点必须能在 `references/` 里解析，见 `lib/anchors.py`）"], []
 
 
+def _card_human(tail: str) -> str:
+    """卡片里的**人写正文**（v1.8.8 验收跑盘实测的阻断项）。
+
+    旧实现只按 `#### 底稿` 切，于是脚本自己写在卡片里的「> **改写要求**」与「> 术语对照」
+    样板块被当成**人写正文**去查禁语 → 一次报 9 条假 error（「底稿」「判据」「成色」都在样板里），
+    `--validate` exit 1 把交付拦死。真正的正文止于下一个标题，且不含引用块/表格/样板。
+    """
+    out: list[str] = []
+    for ln in tail.splitlines():
+        s = ln.strip()
+        if s.startswith(("#### ", "### ", "## ")):
+            break
+        if s.startswith((">", "|")) or s.startswith("**改写要求"):
+            continue
+        out.append(ln)
+    return "\n".join(out)
+
+
 def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
     """v1.8.1：**人话层**（由 LLM 改写）的要素完整性判据。
 
@@ -1245,15 +1266,12 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
             continue
         if "人话解读" in blk:
             head, _, tail = blk.partition("人话解读")
-            human = tail.split("#### 底稿")[0]
+            human = _card_human(tail)
             draft = tail.split("#### 底稿", 1)[1] if "#### 底稿" in tail else ""
         else:
-            # 卡片正文没有字段标记（手工改过 / 早期工具写的）→ 取标题到 `#### 底稿` 之间，
-            # 并剥掉脚手架行（引用块与标题），只留下真正的正文
-            body = blk.split("#### 底稿")[0]
-            lines_b = body.splitlines()[1:]                       # 去掉标题行
-            human = "\n".join(x for x in lines_b
-                              if not x.lstrip().startswith((">", "**改写要求", "|")))
+            # 卡片正文没有字段标记（手工改过 / 早期工具写的）→ 取标题之后的部分
+            body = "\n".join(blk.splitlines()[1:])                # 去掉标题行
+            human = _card_human(body)
             head, draft = "", blk.split("#### 底稿", 1)[1] if "#### 底稿" in blk else ""
         if "⛔" in human:
             warnings.append(f"「{topic}」的**底稿已生成**；人话解读仍待 LLM 改写"
@@ -1310,12 +1328,14 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
                           "——这是 references/06 §3.5 自检第 7 项")
         # v1.8.7（回归遗留）：行话首次出现要就地解释——文风类问题只给 warning（不阻断）
         from lib.verdicts import JARGON_NEEDS_GLOSS
-        _GLOSS = ("就是", "意思是", "即", "指的是", "（", "(")
+        # v1.8.8（验收跑盘实测）：解释也可能写在**术语前面**（「（接纳）指的是…」更自然），
+        # 或写成「也就是」——判据两边都看，别逼人写倒装句。
+        _GLOSS = ("就是", "也就是", "意思是", "即", "指的是", "（", "(")
         for _term in JARGON_NEEDS_GLOSS:
             _k = plain.find(_term)
             if _k < 0:
                 continue
-            _win = plain[_k + len(_term): _k + len(_term) + 28]
+            _win = plain[max(0, _k - 28): _k + len(_term) + 28]
             if not any(m in _win for m in _GLOSS):
                 warnings.append(f"「{topic}」的人话解读里「{_term}」首次出现没就地解释"
                                 "（改写要求 6：普通读者第一眼就该懂——加个括号或「就是」即可）")

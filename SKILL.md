@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.8.7"
+  version: "1.8.8"
 
   category: astrology
 
@@ -690,7 +690,7 @@ $PY scripts/product_check.py "<产物目录>"            # 0 通过 / 1 不通�
 | 留痕自洽 | `degraded` 在报告抬头 / `_params.json` / `_provenance.json` 三处**同真同假** |
 | 事件有效 | CSV 表头 = `EVENT_COLUMNS`；残余误差 < 0.05°；年份在区间内；流年星/相位/本命点非空 |
 | 合盘 | 表头固定；**四轴行的「运动」必须是 `—`**；叠宫落宫在 1–12 |
-| **分层交付（v1.3.0）** | `00-目录.md` / `附论-精度与不确定性.md` / `chart-data.json` / `report.html` 齐全；**目录里登记的每个分步文件都真实存在、反之每个分步文件都被目录登记**；每个分步 md 必须有 `【本节·输出】` 块且含四键（`本步：`／`数据来源：`／`已加载 references：`／`门禁自检：`）；`chart-data.json` 合法且含 `schema/skill_version/kind/params/classical/validation/files/layered`；`report.html` 必须有目录锚点与可渲染内容 |
+| **分层交付（v1.3.0）** | `00-目录.md` / `附论-精度与不确定性.md` / `chart-data.json` / `report.html` 齐全；**目录里登记的每个分步文件都真实存在、反之每个分步文件都被目录登记**；每个分步 md（**`01`–`07`**）必须有 `【本节·输出】` 块且含四键（`本步：`／`数据来源：`／`已加载 references：`／`门禁自检：`）——**`附论-精度与不确定性.md` 例外**（它只有 `数据来源：` 一键，闸门不查它，v1.8.8 验收跑盘实测文档与闸门口径不一致，已按闸门口径写清）；`chart-data.json` 合法且含 `schema/skill_version/kind/params/classical/validation/files/layered`；`report.html` 必须有目录锚点与可渲染内容 |
 | **报告 schema（v1.6.0）** | 新增产物 `报告数据.json` 必须存在、合法、`schema = astro-chart/report/1`，且五个顶层域（`meta`/`natal`/`transit`/`steps`/`md_full`）齐全；`md_full` 每步过长度下限（防压缩）、无占位文本；数值范围 `0≤度<360`、`1≤宫≤12`、`orb≥0`；**口径串与实际相位种类一致**（附论写「7 种」而正文只有 5 种 → 报错）；`报告数据.json` 与磁盘分步 md 不同步（agent 补齐 06 后没重渲染）→ 报错 |
 | **星盘图（v1.7.0）** | `报告数据.json#/natal/chart` 必须存在且类型正确；有图时 `svg` 必须是 `<svg>`、无 `script`/事件属性/`foreignObject`，且 `report.html` 里**必须真的渲染出 `<svg`**（JSON 有图而 HTML 没有 = 陈旧副本 → 报错）；「本产物没有图」只给**警告**（文字报告仍完整） |
 | **审查落盘（v1.6.0）** | `07-独立校验.md` 必须有 `## 独立审查结论` 小节且 `verdict` 非空；`verdict: 未审查` 给警告 |

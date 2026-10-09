@@ -351,14 +351,28 @@ def _para_timeline(subject, topic, v) -> list[str]:
     return lines
 
 
+def _birth_date(subject) -> tuple[int, int, int] | None:
+    """出生年月日（取不到返回 None）。v1.8.8：年龄必须按**真实生日**算，不能只减年份。"""
+    try:
+        s = str(subject.iso_formatted_local_datetime)[:10]
+        return int(s[:4]), int(s[5:7]), int(s[8:10])
+    except (AttributeError, ValueError, TypeError, IndexError):
+        return None
+
+
+def _age_on(subject, year: int | None, month: int = 1, day: int = 1) -> int | None:
+    """主体在 `<year>-<month>-<day>` 当天的**实岁**（没过生日就还没长一岁）。"""
+    bd = _birth_date(subject)
+    if bd is None or year is None:
+        return None
+    by, bm, bday = bd
+    return year - by - (1 if (month, day) < (bm, bday) else 0)
+
+
 def _subject_age(subject, as_of_year: int | None = None) -> int | None:
     """主体在某年的年龄（`as_of_year` 为空时按今年）。取不到就返回 None → 用 mid 档兜底。"""
     from datetime import date as _date
-    try:
-        birth_year = int(str(subject.iso_formatted_local_datetime)[:4])
-    except (AttributeError, ValueError, TypeError):
-        return None
-    return (as_of_year or _date.today().year) - birth_year
+    return _age_on(subject, as_of_year or _date.today().year, 7, 1)
 
 
 #: 年龄档的中文名（给读者看）
@@ -372,8 +386,10 @@ def _para_events(subject, topic, v, grade, as_of_year: int | None = None,
     旧实现只按 `start_year` 的年龄取一次档：34→37 岁的区间里，2028 年那几段仍在说
     「第一份稳定收入」「入职、转正、签约」——对 36–37 岁不适用。现在跨档时**分段给**。
     """
-    age0 = _subject_age(subject, as_of_year)
-    age1 = _subject_age(subject, end_year) if end_year else age0
+    # v1.8.8（验收跑盘实测）：区间起点/终点各按真实生日算年龄——「日历年相减」会整体早一岁
+    # （1991-11-23 出生的人在 2027 年仍 35 岁，直到 2027-11-23 才满 36）。
+    age0 = _age_on(subject, as_of_year, 1, 1)
+    age1 = _age_on(subject, end_year, 12, 31) if end_year else _subject_age(subject, as_of_year)
     band0, band1 = _age_band(age0), _age_band(age1)
     tone = ("最可能发生的是" if grade in ("中上", "上", "中") else "更可能先遇到的是")
     if v.p3 in ("不成", "无成事机制"):
@@ -385,18 +401,22 @@ def _para_events(subject, topic, v, grade, as_of_year: int | None = None,
         return []
     if band0 == band1 or age0 is None or age1 is None:
         return [f"事件候选：{tone}——" + "；".join(early[:3]) + f"。{cond}"]
-    # 跨档：分段（young→mid 的分界年是「满 36 岁」那一年）
-    birth_year = (as_of_year - age0) if (as_of_year is not None and age0 is not None) else None
+    # 跨档：边界取**生日当天**（满 36 岁那年），两段都给出准确日期
     late = _events_for(topic.key, age1)
-    if birth_year is None or not late:
+    bd = _birth_date(subject)
+    if bd is None or not late or as_of_year is None or end_year is None:
         return [f"事件候选：{tone}——" + "；".join(early[:3]) + f"。{cond}"]
-    boundary = birth_year + 36
-    if as_of_year is None or not (as_of_year < boundary <= (end_year or boundary)):
+    from datetime import date as _date, timedelta as _td
+    by, bm, bday = bd
+    boundary_year = by + 36 if band0 == "young" else by + 60
+    boundary = _date(boundary_year, bm, bday)
+    if not (_date(as_of_year, 1, 1) < boundary <= _date(end_year, 12, 31)):
         return [f"事件候选：{tone}——" + "；".join(early[:3]) + f"。{cond}"]
+    prev_day = boundary - _td(days=1)
     return [
-        f"事件候选（**{as_of_year}–{boundary - 1} 年**，{_BAND_CN[band0]}）：{tone}——"
-        + "；".join(early[:3]) + f"。{cond}",
-        f"事件候选（**{boundary}–{end_year} 年**，{_BAND_CN[band1]}）："
+        f"事件候选（**{as_of_year}-01-01 – {prev_day.isoformat()}**，{_BAND_CN[band0]}）："
+        f"{tone}——" + "；".join(early[:3]) + f"。{cond}",
+        f"事件候选（**{boundary.isoformat()} – {end_year}-12-31**，{_BAND_CN[band1]}）："
         + "；".join(late[:3]) + f"。{cond}",
     ]
 
