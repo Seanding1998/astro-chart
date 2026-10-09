@@ -266,6 +266,7 @@ venv\Scripts\python.exe scripts\forecast.py ... --outdir "C:\Users\你\Desktop\2
 | **完整范例**（按需读，不参与加载） | `examples/`（求财／健康／感情三个走完整五段式的范例） |
 | 历史来源清单（**不参与加载**，仅供回查） | `_archive/sources/`（v1.8.0 从知识库移出；正文不再引用它） |
 | 引擎 API 的坑、安装与运行报错 | `docs/api-notes.md`、`docs/troubleshooting.md` |
+| **这套东西是怎么被验证的**（三轮「请外人照着文档做一遍」的经过、逐版交付说明、早期审计报告、跑盘原始记录） | **`docs/audit/`** ← 先读 `工程与验证说明.md` |
 | 测试与逐字节基线 | `tests/`；回录规则见 `docs/maintenance.md` |
 
 > 一句话原则：**会腐烂的数字交给机器看管**。凡是文档里写死的数字，尽量进
