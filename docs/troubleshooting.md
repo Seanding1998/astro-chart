@@ -165,7 +165,7 @@ factory.get_transit_events(refine_exact_moments=True)
 
 ```powershell
 # 看星历实际落在哪
-Get-ChildItem -Recurse -Filter seas_18.se1 C:\Users\<你>\AppData\Local\Programs\Python
+Get-ChildItem -Recurse -Filter seas_18.se1 "<Python 安装目录>"
 # 该在的位置
 <skill>\venv\Lib\site-packages\swisseph\ephe\
 ```

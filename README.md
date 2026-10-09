@@ -206,7 +206,7 @@ venv\Scripts\python.exe scripts\synastry.py `
 **⑤ 产物放哪儿**：`--outdir` 是必填参数，想放哪儿就写哪儿（比如把两个人的盘放同一个目录）：
 
 ```powershell
-venv\Scripts\python.exe scripts\forecast.py ... --outdir "C:\Users\你\Desktop\26.10.03-张三-流年2026-2028"
+venv\Scripts\python.exe scripts\forecast.py ... --outdir "D:\占星\张三-流年2026-2028"
 ```
 
 脚本不会替你在桌面建文件夹，也不会给目录改名——目录名由你（或你的 AI 助手）决定。

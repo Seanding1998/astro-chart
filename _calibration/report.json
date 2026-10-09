@@ -9,7 +9,7 @@
     "start": 2027,
     "end": 2027
   },
-  "outdir": "C:\\Users\\Cyrux\\.agents\\skills\\astro-chart\\_calibration\\sweep-20261004",
+  "outdir": "_calibration\\sweep-20261004",
   "charts": [
     {
       "name": "校准01",

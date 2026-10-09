@@ -286,7 +286,7 @@ cd ~/.agents/skills/astro-chart && python scripts/setup.py
 PY=venv/Scripts/python.exe
 $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 12:07 \
     --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --gender 男 \
-    --outdir "C:\Users\<你>\Desktop\26.10.03-张三-本命盘"
+    --outdir "D:\占星\张三-本命盘"
 ```
 
 **`--outdir` 的规矩**：目录**不用你预建**——三个入口都会 `mkdir(parents=True, exist_ok=True)`

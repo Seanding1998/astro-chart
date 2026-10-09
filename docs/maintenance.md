@@ -140,10 +140,10 @@ $PY scripts\release_check.py
 Test-Path "<你的备份 venv>\Scripts\python.exe"   # 先确认备份 venv 可用，别把绝对路径写死进文档
 
 # 1) 删掉现有 venv（可恢复）
-Remove-Item "C:\Users\Cyrux\.agents\skills\astro-chart\venv" -Recurse -Force
+Remove-Item "<skill 目录>\venv" -Recurse -Force
 
 # 2) 用**系统 Python** 重建（这一步必须系统 Python，它负责建 venv）
-C:\Users\Cyrux\AppData\Local\Programs\Python\Python314\python.exe scripts\setup.py
+<系统 Python 的安装路径>\python.exe scripts\setup.py
 
 # 3) 首检必须 exit 0，且星历落在 venv 里
 venv\Scripts\python.exe scripts\preflight.py
