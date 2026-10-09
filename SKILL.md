@@ -376,8 +376,12 @@ $PY scripts/forecast.py \
   --lat 34.7466 --lng 113.6254 \
   --tz Asia/Shanghai --city 彭泽 --nation CN \
   --gender 男 \
-  --start-year 2026 --end-year 2028
+  --start-year 2026 --end-year 2028 \
+  --outdir "<产物目录>"
 ```
+
+> ⚠ **v1.8.7（验收跑盘实测）**：`--outdir` **必填**却曾漏在这个示例里——照抄示例会 exit 3（INPUT）。
+> 三个入口（`chart.py` / `forecast.py` / `synastry.py`）都要求显式给 `--outdir`。
 
 `--outdir` **必填**，产物落进你给的那个目录：
 
