@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.8.8"
+  version: "1.8.9"
 
   category: astrology
 

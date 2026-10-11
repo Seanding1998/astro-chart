@@ -264,6 +264,49 @@ venv\Scripts\python.exe tests\_capture_baseline.py
   「从未发布、未被引用」，那种做法也不再有下次：打错了就发新版本。
   `v1.6.0` 现**冻结**在 `3db7152`，由 `check_release_consistency.py` 看守。
 
+## 9.1 下一版改动目标（v1.8.9 登记，待办）
+
+> 这三件是 v1.8.9 **只登记、未动手**的遗留项。之所以留到下一版：它们都会改动
+> `tests/baseline/**`（参照输出），而 §7 规定「重录基线前必须先写清为什么可以变」。
+> **动其中任何一件之前，先回来读这一节。**
+
+| # | 事项 | 为什么现在不动 / 依赖什么 | 下一版怎么做 |
+|---|---|---|---|
+| ① | **案例库换合成数据（隐私）** | 三个参照盘用的是真实个人出生资料，同时是**测试套件的基线参照物**（回归/中立性/数值期望全锚在它们身上），直接删会让测试集失效 | 三张盘一次性换成合成资料（虚构姓名＋偏移过的日期时间＋大城市坐标）→ 跑 `tests/_capture_baseline.py` 重录 → 同步 `conftest.py::CHART_CMDS`｜`_capture_baseline.py::CHARTS`｜`baseline.json`｜`frozen/`｜`SKILL.md`／`README.md` 示例｜`docs/`｜`examples/` 里的期望值；**并连同 git 历史一起清**（历史自 `ed9e5fd` 起含真实资料，旧 tag 也指着它） |
+| ② | **多核并行 + 换星历后端（性能）** | 依赖 ① 的基线重录窗口——换后端会改变凯龙数值 | 见 §9.2 的实测结论与执行步骤 |
+| ③ | **说清 Python 版本与 `sxtwl` 安装问题** | 纯文档，但归到下一版一次性做 | 见 §9.3 |
+
+## 9.2 流年性能：多核并行与星历后端（实测记录）
+
+**实测（7 年流年 ≈88 s，本机 24 逻辑核）**：逐日采样 ≈23 s、**成相细化 ≈63 s**、其余 ≈2 s。
+
+**根因两条**：① kerykeion 默认走**纯 Python** 的 `libephemeris` 后端；② **凯龙星**在该后端
+没有数据、退化成近似计算，单次取位置约 3700 µs，是其它行星的约 14 倍。
+
+**关键收益——换 C 后端**：设 `KERYKEION_BACKEND=swisseph`，并令 `KERYKEION_EPHE_PATH`
+指向 venv 里的 `Lib/site-packages/swisseph/ephe`（那里已有 `seas_18.se1` 等）。同一段两年流年
+**≈30 s → 2.1 s**；主行星结果只差 0.0001°，凯龙改用真实 `seas_18.se1` 反而更准。
+
+**执行时必须同时改的一处**：`lib/selfcheck.py::check_engines` 现在**故意**在后端为 `swisseph`
+时判 FAIL——因为那时「两引擎交叉校验」变成同一个库自比、没有鉴别力。换后端就要把交叉校验
+改由 `libephemeris` 在**独立子进程**里跑，才能既提速又保住这条门禁。改完逐行比对输出一致，
+再按 §7 重录基线。
+
+**备选（保留 `libephemeris`，纯多核）**：细化的逐事件三元搜索与逐日采样都天然可并行，
+理论 88 s → 6 s 左右；代价是要重写 kerykeion 的成相循环并逐行验证一致性，风险高于换后端。
+
+## 9.3 Python 版本与两个 C 扩展的安装（待写进文档）
+
+本机安装时踩的坑，下一版要写进 `README.md` 第 1 节与 `docs/troubleshooting.md`：
+
+- 系统 `python` 可能是 **3.11**，而 kerykeion 6.0.2 要求 **≥3.12**（用 `uv python install 3.12`
+  或自装 3.12+）。
+- `pyswisseph==2.10.3.2` 与 `sxtwl==2.0.7` 在 PyPI 上**没有 Windows 的 cp312+ 预编译包**
+  （Windows 轮子只到 cp311）→ 必须源码编译，需要 C++ 构建工具。
+- `sxtwl` 的旧式 `setup.py` 编译前要在 venv 里先装 `setuptools`／`wheel`，再在解压目录内
+  `uv pip install --no-build-isolation .`。
+- `sxtwl` 只是**软依赖**（仅 `verify.py` 的四柱复核用），编不出来可跳过。
+
 ## 10. 这套结构为什么这么排（四条设计原则）
 
 1. **谁看什么**：使用者只看 `README.md`；AI 助手只看 `SKILL.md`；解读知识只在 `references/`；
