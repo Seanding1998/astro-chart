@@ -60,12 +60,12 @@ def test_house_ruler_table_is_complete(chart_report):
     sign = {int(a): b for a, b, _c, _d in rows}
     classical = {int(a): c for a, _b, c, _d in rows}
     modern = {int(a): d.replace("（同）", "") for a, _b, _c, d in rows}
-    assert sign[1] == "金牛" and classical[1] == modern[1] == "金星"
-    assert sign[7] == "天蝎" and classical[7] == "火星" and modern[7] == "冥王星"
-    assert sign[10] == "水瓶" and classical[10] == "土星" and modern[10] == "天王星"
-    assert sign[11] == "双鱼" and classical[11] == "木星" and modern[11] == "海王星"
+    assert sign[1] == "双鱼" and classical[1] == "木星" and modern[1] == "海王星"
+    assert sign[7] == "处女" and classical[7] == modern[7] == "水星"
+    assert sign[9] == "天蝎" and classical[9] == "火星" and modern[9] == "冥王星"
+    assert sign[12] == "水瓶" and classical[12] == "土星" and modern[12] == "天王星"
     differ = [h for h in range(1, 13) if classical[h] != modern[h]]
-    assert differ == [7, 10, 11], differ
+    assert differ == [1, 9, 12], differ
 
 
 def test_report_prints_declared_methods(chart_report):

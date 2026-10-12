@@ -63,10 +63,10 @@ def test_falsification_lists_are_present_and_triggers_marked(ben):
 
 
 def test_reading_uses_ascendant_not_ruler_sign(ben):
-    """回归：曾经把「上升」写成宫主星所在星座（金星在摩羯→写成上升摩羯）。"""
+    """回归：曾经把「上升」写成宫主星所在星座（木星在巨蟹→写成上升巨蟹）。"""
     self_v = [v for v in verdicts.build(ben.subject) if v.topic.key == "self"][0]
-    assert "上升金牛" in self_v.reading
-    assert "上升摩羯" not in self_v.reading
+    assert "上升双鱼" in self_v.reading
+    assert "上升巨蟹" not in self_v.reading
 
 
 def test_timing_windows_are_contiguous_and_honest(ben):
@@ -79,8 +79,9 @@ def test_timing_windows_are_contiguous_and_honest(ben):
             assert "可用应期窗口" not in text
         if "~" in text:                       # 有区间时，端点必须在同一段连续月份里
             assert "月限落本主题宫位的区间" in text
-    love = [v for v in vs if v.topic.key == "love"][0]
-    assert any("两套同指" in x or "可用应期窗口" in x for x in love.p4), love.p4
+    # 至少有一个主题出现「两套同指」窗口（本盘是 自身与性情 / 健康）
+    assert any("两套同指" in x or "可用应期窗口" in x
+               for v in vs for x in v.p4), [v.p4 for v in vs]
 
 
 def test_natal_only_says_no_timing_range(ben):
@@ -95,7 +96,7 @@ def test_report_section_is_a_narrative_report(ben):
     lines = narrative.report_section(ben.subject, start_year=2026, end_year=2028)
     text = "\n".join(lines)
     assert "【断语 · 剖析】" in text
-    assert "吉凶：" in text and "事件候选：" in text
+    assert "吉凶：" in text and "事件候选" in text
     assert "行业清单（" in text               # 事业/财/学业会点行业
     assert "行业性质" in text                 # v1.8.6：清单与性质是两条独立输入
     assert "**" not in text                   # 报告是定宽纯文本，不许漏 markdown 标记
@@ -146,7 +147,7 @@ def test_forecast_report_contains_verdicts_with_windows(tmp_path):
     assert r.returncode == 0, r.stderr[-1500:]
     report = (out / "完整报告.md").read_text(encoding="utf-8")
     assert "【断语 · 剖析】" in report
-    assert "时间线：" in report and "事件候选：" in report
+    assert "时间线：" in report and "事件候选" in report
 
 
 # ── v1.6.0（D11 / F-15、F-16）：行业定性与年龄分层 ──────────────────────

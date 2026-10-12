@@ -248,7 +248,7 @@ def boundary_checks() -> list[dict]:
         with tempfile.TemporaryDirectory() as td:
             r = subprocess.run(
                 [sys.executable, "scripts/chart.py", "--name", "冒烟",
-                 "--date", "2000-04-22", "--time", "12:00",
+                 "--date", "1990-01-20", "--time", "12:00",
                  "--lat", "30", "--lng", "120", "--tz", "Asia/Shanghai"],
                 cwd=SKILL_ROOT, capture_output=True, text=True,
                 encoding="utf-8", errors="replace")
@@ -259,7 +259,7 @@ def boundary_checks() -> list[dict]:
             out = Path(td) / "ok"
             r2 = subprocess.run(
                 [sys.executable, "scripts/chart.py", "--name", "冒烟",
-                 "--date", "2000-04-22", "--time", "12:00",
+                 "--date", "1990-01-20", "--time", "12:00",
                  "--lat", "30", "--lng", "120", "--tz", "Asia/Shanghai",
                  "--outdir", str(out)],
                 cwd=SKILL_ROOT, capture_output=True, text=True,

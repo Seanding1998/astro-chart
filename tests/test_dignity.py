@@ -35,12 +35,12 @@ def test_house_rulers_have_twelve_rows(ben):
 def test_classical_vs_modern_rulers(ben):
     """只有天蝎/水瓶/双鱼两套不同（火↔冥、土↔天、木↔海）。"""
     rows = {r["house"]: r for r in dignity.house_rulers(ben.subject)}
-    assert rows[1]["classical"] == "Venus" and rows[1]["same_ruler"] is True   # 1宫头金牛
-    assert rows[7]["classical"] == "Mars" and rows[7]["modern"] == "Pluto"     # 7宫头天蝎
-    assert rows[10]["classical"] == "Saturn" and rows[10]["modern"] == "Uranus"  # 10宫头水瓶
-    assert rows[11]["classical"] == "Jupiter" and rows[11]["modern"] == "Neptune"  # 11宫头双鱼
+    assert rows[1]["classical"] == "Jupiter" and rows[1]["modern"] == "Neptune"  # 1宫头双鱼
+    assert rows[7]["classical"] == "Mercury" and rows[7]["same_ruler"] is True    # 7宫头处女
+    assert rows[9]["classical"] == "Mars" and rows[9]["modern"] == "Pluto"        # 9宫头天蝎
+    assert rows[12]["classical"] == "Saturn" and rows[12]["modern"] == "Uranus"   # 12宫头水瓶
     diff = [h for h, r in rows.items() if not r["same_ruler"]]
-    assert sorted(diff) == [7, 10, 11]
+    assert sorted(diff) == [1, 9, 12]
 
 
 def test_house_ruler_is_whole_sign_cusp_ruler(ben):
@@ -57,14 +57,13 @@ def test_house_ruler_is_whole_sign_cusp_ruler(ben):
 # ── 2. 本质尊贵与损害 ─────────────────────────────────────────────
 def test_essential_dignity_and_harm(ben):
     rows = {e["planet"]: e for e in dignity.essential_rows(ben.subject)}
-    assert rows["Sun"]["sign_cn"] == "水瓶" and rows["Sun"]["harm"] == ["陷"]
-    assert rows["Saturn"]["sign_cn"] == "白羊" and rows["Saturn"]["harm"] == ["落"]
+    assert rows["Moon"]["sign_cn"] == "天蝎" and rows["Moon"]["harm"] == ["落"]
+    assert rows["Saturn"]["sign_cn"] == "摩羯" and rows["Saturn"]["levels"] == ["domicile"]
     venus = rows["Venus"]
     assert venus["sign_cn"] == "摩羯"
-    assert "triplicity" in venus["levels"] and "term" in venus["levels"]
-    # 本质分只算尊贵档位；总分 = 本质分 + Lilly 的互容加分（金星是旺级互容 → +4）
-    assert venus["score_essential_only"] == (
-        dignity.LEVEL_WEIGHT["triplicity"] + dignity.LEVEL_WEIGHT["term"])
+    assert "triplicity" in venus["levels"]
+    # 本质分只算尊贵档位；总分 = 本质分 + Lilly 的互容加分
+    assert venus["score_essential_only"] == dignity.LEVEL_WEIGHT["triplicity"]
     assert venus["score"] == venus["score_essential_only"] + venus["mutual_reception_bonus"]
 
 
@@ -110,7 +109,6 @@ def test_accidental_tags(ben):
     sun_tags = dignity.accidental_tags(ben.subject, "Sun")
     assert not any("太阳光束" in t or "燃烧" in t for t in sun_tags)  # 太阳自己不算
 
-
 def test_angularity_mapping():
     assert dignity.angularity(1) == "角宫" and dignity.angularity(10) == "角宫"
     assert dignity.angularity(5) == "续宫"
@@ -118,30 +116,31 @@ def test_angularity_mapping():
 
 
 def test_combust_uses_absolute_longitude_not_degree_in_sign(ben):
-    """回归测试（真实 bug）：初版把「宫内度数」当黄经，导致火星/土星被误判为燃烧。
+    """回归测试（真实 bug）：初版把「宫内度数」当黄经，导致火星被误判为燃烧。
 
-    本人盘：太阳绝对 309.04°；火星绝对 332.98°（相差 23.94°）、土星绝对 15.23°
-    （相差 66.19°）——按宫内度数看却是 2.98 与 15.23，于是被误判成「燃烧」。
+    本人盘：太阳绝对 299.72°；火星绝对 263.16°（相差 36.56°）、土星绝对 287.85°
+    （相差 11.87°，落在光束内但不燃烧）。按宫内度数看火星是 23.16、土星是 17.85，
+    与太阳的 29.72 看似很近，于是会被误判成「燃烧」。
     """
     assert "燃烧（combust）" not in dignity.accidental_tags(ben.subject, "Mars")
     assert "燃烧（combust）" not in dignity.accidental_tags(ben.subject, "Saturn")
-    assert dignity._abs_lon(ben.subject.mars) == pytest.approx(332.98, abs=0.05)
-    assert dignity._pos_in_sign(ben.subject.mars) == pytest.approx(2.98, abs=0.05)
-    # 月亮绝对 321.46° → 距太阳 12.42°：在光束内（≤15）但不燃烧（>8.5）
-    moon_tags = dignity.accidental_tags(ben.subject, "Moon")
-    assert "太阳光束内" in moon_tags and "燃烧（combust）" not in moon_tags
+    assert dignity._abs_lon(ben.subject.mars) == pytest.approx(263.16, abs=0.05)
+    assert dignity._pos_in_sign(ben.subject.mars) == pytest.approx(23.16, abs=0.05)
+    # 土星绝对 287.85° → 距太阳 11.87°：在光束内（≤15）但不燃烧（>8.5）
+    saturn_tags = dignity.accidental_tags(ben.subject, "Saturn")
+    assert "太阳光束内" in saturn_tags and "燃烧（combust）" not in saturn_tags
 
 
 def test_aspect_between_defers_to_engine_aspect_table(ben):
     """回归测试（真实 bug）：相位判定必须与报告印的那张表同源。
 
-    本人盘引擎相位表里有「月亮 合 木星」，没有「水星—土星」；初版自算 8° 口径会把
-    水星—土星判成「刑/合」（因用宫内度数），与报告自相矛盾。
+    本人盘引擎相位表里有「月亮 六合 土星」，没有「水星—木星」；初版自算 8° 口径会把
+    它们判成别的相位（因用宫内度数），与报告自相矛盾。
     """
-    assert dignity._aspect_between(ben.subject, "Moon", "Jupiter") == "合"
-    assert dignity._aspect_between(ben.subject, "Mercury", "Saturn") is None
+    assert dignity._aspect_between(ben.subject, "Moon", "Saturn") == "六合"
+    assert dignity._aspect_between(ben.subject, "Mercury", "Jupiter") is None
     engine_pairs = dignity._engine_aspects(ben.subject)
-    assert frozenset({"Moon", "Jupiter"}) in engine_pairs
+    assert frozenset({"Moon", "Saturn"}) in engine_pairs
 
 
 def test_reception_operational_matches_engine_aspects(ben):
@@ -157,35 +156,35 @@ def test_reception_direction_is_located_then_receiver(ben):
     """金星在摩羯（土星的庙、火星的旺）→ 被土星与火星接纳。"""
     assert "domicile" in dignity.reception_levels(ben.subject, located="Venus", receiver="Saturn")
     assert "exaltation" in dignity.reception_levels(ben.subject, located="Venus", receiver="Mars")
-    # 反向也成立（火星在双鱼，金星在双鱼是旺）——所以这对是互容，不是单向
-    assert dignity.reception_levels(ben.subject, located="Mars", receiver="Venus") != []
+    # 反向也成立（土星在摩羯，是金星的... ？不是；这里验证金星—土星确为双向接纳）
+    assert dignity.reception_levels(ben.subject, located="Saturn", receiver="Venus") != []
 
 
 def test_harm_penalty_is_included_in_score(ben):
     """陷 −5 / 落 −4 必须计入总分（终审 🟡：原实现只算尊贵、不扣损害）。"""
     rows = {e["planet"]: e for e in dignity.essential_rows(ben.subject)}
-    # 本人盘：太阳在水瓶＝陷且无尊贵档位 → 本质分 −5
-    assert rows["Sun"]["harm"] == ["陷"]
-    assert rows["Sun"]["score_essential_only"] == -5
-    # 土星在白羊＝落 → −4（且无档位）
-    assert rows["Saturn"]["harm"] == ["落"]
-    assert rows["Saturn"]["score_essential_only"] == -4
+    # 本人盘：月亮在天蝎＝落（且无尊贵档位）→ 本质分 −4
+    assert rows["Moon"]["harm"] == ["落"]
+    assert rows["Moon"]["score_essential_only"] == -4
+    # 陷的口径由独立函数钉住（本人盘无「陷」的星）
+    assert dignity.harm_of("Sun", "Aqu") == ["陷"]
     assert dignity.LILLY_HARM_PENALTY == {"陷": -5, "落": -4}
     # 总分 = 本质分（含扣分）＋ 互容加分
     for r in rows.values():
         assert r["score"] == r["score_essential_only"] + r["mutual_reception_bonus"], r
 
 
-def test_mutual_receptions_include_engine_result(ben):
-    """与引擎交叉核对：引擎判出的庙/旺互容，本模块必须全覆盖。"""
+def test_mutual_receptions_include_engine_result():
+    """与引擎交叉核对：引擎判出的庙/旺互容，本模块必须全覆盖（张盘有这种互容）。"""
     from kerykeion.receptions import MutualReceptionsFactory
 
+    c = NatalChart.from_params(CHARTS["张"])
     ours = {frozenset((r["located"], r["receiver"]))
-            for r in dignity.receptions(ben.subject)["mutual"]}
+            for r in dignity.receptions(c.subject)["mutual"]}
     engine = {frozenset((r.first_planet, r.second_planet))
-              for r in MutualReceptionsFactory.from_subject(ben.subject).receptions}
+              for r in MutualReceptionsFactory.from_subject(c.subject).receptions}
     assert engine <= ours, f"漏掉引擎判出的互容: {engine - ours}"
-    assert engine, "引擎应有互容（本人盘金星↔火星）"
+    assert engine, "引擎应有互容（张盘金星↔火星）"
 
 
 def test_receptions_are_five_levels_and_one_way_exists(ben):
@@ -214,12 +213,12 @@ def test_reception_exists_vs_operational_split(ben):
 def test_lilly_mutual_reception_bonus(ben):
     """Lilly 的互容计分：庙互容 +5、旺互容 +4（只庙/旺级加），并计入总分。"""
     rows = {e["planet"]: e for e in dignity.essential_rows(ben.subject)}
-    # 本人盘 太阳(水瓶)↔土星(白羊) 是庙+三分性互容 → 双方各 +5
-    assert rows["Sun"]["mutual_reception_bonus"] == 5
+    # 本人盘 金星(摩羯)↔土星(摩羯) 是庙级互容 → 双方各 +5
+    assert rows["Venus"]["mutual_reception_bonus"] == 5
     assert rows["Saturn"]["mutual_reception_bonus"] == 5
-    assert rows["Sun"]["score"] == rows["Sun"]["score_essential_only"] + 5
-    # 金星是旺+面互容 → 不算庙/旺级？旺级算：+4（金星被火星以旺接纳，火星也被金星以旺接纳）
-    assert rows["Venus"]["mutual_reception_bonus"] >= 4
+    assert rows["Venus"]["score"] == rows["Venus"]["score_essential_only"] + 5
+    # 太阳是旺级互容（+4）——正好覆盖另一档
+    assert rows["Sun"]["mutual_reception_bonus"] == 4
     assert dignity.LILLY_MR_BONUS == {"domicile": 5, "exaltation": 4}
 
 

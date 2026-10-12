@@ -18,7 +18,7 @@ from conftest import SKILL_ROOT
 
 SCRIPTS = SKILL_ROOT / "scripts"
 PY = sys.executable
-BASE = ["--name", "mx", "--date", "1990-01-20", "--time", "12:07",
+BASE = ["--name", "mx", "--date", "1990-01-20", "--time", "09:20",
         "--lat", "34.7466", "--lng", "113.6254", "--tz", "Asia/Shanghai"]
 
 CHART_LAYERS = ("00-目录.md", "01-本命盘.md", "04-宫主星与接纳互容.md",
@@ -132,7 +132,7 @@ def test_row5_bad_inputs_are_input_errors(tmp_path):
 @pytest.mark.parametrize("name", ["tainan", "Anand", "Fernando"])
 def test_row6_legit_names_are_not_killed_by_placeholder_scan(name, tmp_path):
     d = tmp_path / name
-    r = _run(["scripts/chart.py", "--name", name, "--date", "1990-01-20", "--time", "12:07",
+    r = _run(["scripts/chart.py", "--name", name, "--date", "1990-01-20", "--time", "09:20",
               "--lat", "34.7466", "--lng", "113.6254", "--tz", "Asia/Shanghai",
               "--outdir", str(d)])
     assert r.returncode == 0, f"{name} 被占位串黑名单误杀: {r.stderr[-800:]}"
@@ -145,7 +145,7 @@ def test_row7_name_cannot_escape_outdir(tmp_path):
     sub = tmp_path / "esc" / "sub"
     sub.mkdir(parents=True, exist_ok=True)
     r = _run(["scripts/chart.py", "--name", "../escaped", "--date", "1990-01-20",
-              "--time", "12:07", "--lat", "34.7466", "--lng", "113.6254",
+              "--time", "09:20", "--lat", "34.7466", "--lng", "113.6254",
               "--tz", "Asia/Shanghai", "--outdir", str(sub)])
     assert r.returncode == 3, f"应判 INPUT(3)，实际 {r.returncode}"
     outside = list((tmp_path / "esc").glob("escaped*"))

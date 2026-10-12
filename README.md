@@ -15,7 +15,7 @@
   **解读层**（按 `references/` 里那几篇领域知识的规则整理，含流派分歧与不确定项）。
   报告本身只印事实层，解读由使用它的 AI 助手按规则生成，不是凭记忆瞎说。
 
-当前版本 **v1.8.9**。
+当前版本 **v1.9.0**。
 
 ---
 
@@ -31,6 +31,16 @@ python scripts\setup.py
 它会依次做四件事：建一个独立的运行环境 → 装依赖 → 下载星历表 → 跑一次自检。
 看到最后的 `结论：PASS` 就算装好了。
 
+> **装不上时先看这里**（Windows 上最容易卡在两处）：
+> - **必须是 Python 3.12 或更新**。kerykeion 6.0.2 要求 ≥3.12；系统里那个 3.11 不行。
+> - **`pyswisseph` 与 `sxtwl` 在 Windows 上要现编**。这两个包在 PyPI 上**没有**
+>   Python 3.12/3.13 的 Windows 预编译包（Windows 轮子只到 3.11），所以 `pip install`
+>   会去编源码，**需要 C++ 构建工具**（Visual Studio Build Tools）。
+>   - `pyswisseph` 一般能编过；`sxtwl` 的旧式 `setup.py` 若报错，先在 venv 里装
+>     `setuptools wheel`，再到解压目录里 `uv pip install --no-build-isolation .`。
+>   - `sxtwl` 是**软依赖**（只给 `verify.py` 的四柱复核用）——编不出来可以跳过，其余功能照常。
+> - 详见 `docs/troubleshooting.md`。
+
 ## 二、每次用之前：花 1 秒确认环境没坏
 
 ```powershell
@@ -45,8 +55,8 @@ venv\Scripts\python.exe scripts\preflight.py
 ```powershell
 venv\Scripts\python.exe scripts\forecast.py `
   --name 张三 `
-  --date 1990-01-20 --time 12:07 `
-  --city 彭泽 --nation CN `
+  --date 1990-01-20 --time 09:20 `
+  --city 郑州 --nation CN `
   --gender 男 `
   --start-year 2026 --end-year 2028
 ```
@@ -56,8 +66,8 @@ venv\Scripts\python.exe scripts\forecast.py `
 | 参数 | 填什么 | 例子 |
 |---|---|---|
 | `--name` | 随便起个名字，只用来命名文件、写在报告抬头 | `张三` |
-| `--date` / `--time` | **出生地当地钟表时间**，24 小时制 | `1990-01-20` / `12:07` |
-| `--city` | **出生城市**——脚本自己查经纬度和时区（内置 4000 个中国城市/县与全球主要城市） | `彭泽` |
+| `--date` / `--time` | **出生地当地钟表时间**，24 小时制 | `1990-01-20` / `09:20` |
+| `--city` | **出生城市**——脚本自己查经纬度和时区（内置 4000 个中国城市/县与全球主要城市） | `郑州` |
 | `--nation` | 只写进报告抬头 | `CN` |
 | `--lat` / `--lng` / `--tz` | 想手动指定时才给；**给了就以你为准，不再查表** | `34.7466` / `113.6254` / `Asia/Shanghai` |
 | `--gender` | 只写在报告抬头，**不影响任何计算** | `男` |
@@ -130,8 +140,8 @@ venv\Scripts\python.exe scripts\forecast.py `
 
 ```
                     本 命 盘
-  出生: 2000-04-22 21:18   男
-  地点: 鄱阳 29.005°N, 116.7°E
+  出生: 2000-04-22 21:30   女
+  地点: 广州 23.129°N, 113.264°E
   黄道: Tropical   宫位制: Placidus
   【行星与虚点】
   天体      星座       度数  宫位      逆行        速度
@@ -168,8 +178,8 @@ venv\Scripts\python.exe scripts\forecast.py `
 
 ```powershell
 venv\Scripts\python.exe scripts\chart.py --name 张三 `
-  --date 1990-01-20 --time 12:07 `
-  --city 彭泽 --nation CN --outdir "D:\占星\张三-本命"
+  --date 1990-01-20 --time 09:20 `
+  --city 郑州 --nation CN --outdir "D:\占星\张三-本命"
 ```
 
 几秒就完，产出 `<盘名>_report.md`（中文报告）、`<盘名>_params.json`（机器可读，合盘要用）、`<盘名>_本命盘.svg`。
@@ -178,7 +188,7 @@ venv\Scripts\python.exe scripts\chart.py --name 张三 `
 
 ```powershell
 venv\Scripts\python.exe scripts\chart.py --name 叶 `
-  --date 1985-11-03 --time 20:15 --city 鄱阳 `
+  --date 1985-11-03 --time 22:45 --city 成都 `
   --time-sensitive 30 --step 10 --outdir "D:\占星\叶-时间敏感"
 ```
 

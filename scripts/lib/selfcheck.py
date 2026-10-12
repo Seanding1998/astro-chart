@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -240,8 +241,148 @@ def check_timezone(params: dict) -> dict:
             "notes": notes}
 
 
+def _active_backend() -> str | None:
+    """本进程的主引擎名（`libephemeris` / `swisseph`）。
+
+    判定顺序：先看环境变量 `KERYKEION_BACKEND`（入口脚本会 `install_default_backend()`
+    设成 `swisseph`，这也是本 skill 的默认），再看 kerykeion 已加载的 `BACKEND_NAME`，
+    最后默认 `swisseph`。**不能只看 kerykeion**——它反映的是「谁先 import」，
+    同一份参数在 chart.py 与 verify.py 两个进程里会得到不同答案。
+    """
+    env = os.environ.get("KERYKEION_BACKEND", "").strip().lower()
+    if env in ("swisseph", "libephemeris"):
+        return env
+    try:
+        import kerykeion
+        b = getattr(kerykeion, "BACKEND_NAME", None)
+        if b:
+            return b
+    except Exception:                                # noqa: BLE001
+        pass
+    return "swisseph"                                # 本 skill 默认后端
+
+
 def check_engines(params: dict) -> dict:
-    """检查 4：与 swisseph 逐项比较。
+    """检查 4：两引擎交叉校验——拿**另一个引擎**独立复算，逐项比被测产物。
+
+    v1.9.0：本 skill 默认走 `swisseph`（C 后端，快约 50 倍）。所以参照引擎必须跟着
+    换：主引擎是 `swisseph` 时用 `libephemeris`（纯 Python，完全不同的代码与数据源）
+    复算；主引擎是 `libephemeris` 时用 `swisseph`（pyswisseph）复算。
+
+    历史教训（v1.6.0）：早期的「两引擎交叉校验」其实是**环境属性**——把主后端设成
+    `swisseph` 后，它拿 `swe.calc_ut` 去比 `swe` 算出来的产物，成了自己跟自己比、
+    偏差恒为 0，没有鉴别力。所以这里必须**按当前后端挑另一个引擎**，而不是写死一个。
+
+    凯龙的例外：`libephemeris` 没有凯龙数据（联网才会退化下载），所以主引擎为
+    `swisseph` 时凯龙**没有独立的第二来源**——它的可用性由首检 `verify_ephemeris()`
+    的功能校验看守（真的用 se1 算一次凯龙），不在这里重复自比。
+    """
+    if _active_backend() == "swisseph":
+        return _check_engines_vs_libephemeris(params)
+    return _check_engines_vs_swisseph(params)
+
+
+def _check_engines_vs_libephemeris(params: dict) -> dict:
+    """主引擎 = swisseph 时的交叉校验：用 libephemeris 独立复算行星与宫头。
+
+    libephemeris 用自带 LEB（JPL DE440）；实测与 swisseph 的差异：主行星 max ≈0.003′、
+    宫头 max ≈0.009′、真交点 ≈0.002′ —— 都远在 0.05′ 阈值内，但确实来自两套独立实现，
+    所以这条门禁对「主引擎算错」仍有鉴别力。
+    """
+    import libephemeris as le
+    from lib import ephemeris as em
+
+    b = params["birth"]
+    lat, lng = b["latitude"], b["longitude"]
+    utc = datetime.fromisoformat(b["utc_datetime"])
+    ut = utc.hour + utc.minute / 60 + utc.second / 3600
+    jd = le.julday(utc.year, utc.month, utc.day, ut, le.GREG_CAL)
+
+    def diff(a: float, c: float) -> float:
+        return ((a - c + 180) % 360 - 180) * 60        # 角分
+
+    worst_main = 0.0
+    rows = []
+    for cn, swe_name, key in SWE_BODIES:
+        pid = getattr(le, swe_name.upper())
+        val = le.calc_ut(jd, pid)[0][0]
+        d = diff(val, params["planets"][key]["absolute_degree"])
+        worst_main = max(worst_main, abs(d))
+        rows.append((cn, d))
+    # 北交点（真交点）
+    try:
+        d = diff(le.calc_ut(jd, le.TRUE_NODE)[0][0],
+                 params["planets"]["true_north_lunar_node"]["absolute_degree"])
+        worst_main = max(worst_main, abs(d))
+        rows.append(("北交点", d))
+    except Exception:                                # noqa: BLE001
+        pass
+
+    hs = house_system_byte(params)
+    try:
+        cusps = le.houses_ex2(jd, lat, lng, hs[0])[0]
+    except Exception as exc:                      # 极区/引擎异常要判 FAIL
+        return {"ok": False, "worst_main": worst_main, "worst_cusp": None,
+                "chiron": 0.0, "source": "se1（主引擎；无独立对照）",
+                "house_system": hs.decode("ascii", "replace"), "rows": rows,
+                "detail": f"宫头复算失败（宫位制 {hs.decode('ascii', 'replace')}，"
+                          f"lat={lat}）：{exc}——引擎在高纬可能没有良定义宫头系统"}
+    worst_cusp = 0.0
+    for i in range(12):
+        d = diff(cusps[i], params["houses"][f"{i + 1}宫"]["cusp_absolute_degree"])
+        worst_cusp = max(worst_cusp, abs(d))
+
+    silent = []
+    if worst_cusp > MAIN_TOL_ARCMIN:
+        silent = _suspect_silent_switch(params, jd, lat, lng, hs, diff)
+
+    # 凯龙：无独立的第二来源（libephemeris 没有凯龙数据），所以统一拿
+    # **swisseph + se1** 比一次——它不是「另一套独立实现」，而是「凯龙数据源是否真
+    # 生效」的看守：se1 未加载时凯龙会退化成近似，偏差会明显变大（v1.5.0 实测
+    # 0.56~3.59′），正好被 0.5′ 阈值抓住。
+    import swisseph as swe
+    use_se1 = em.ephemeris_status()[0]
+    swe.set_ephe_path(str(em.ephe_dir()) if use_se1 else None)
+    chiron_d = None
+    try:
+        xx, _ = swe.calc_ut(jd, swe.CHIRON, swe.FLG_SWIEPH | swe.FLG_SPEED)
+        chiron_d = diff(xx[0], params["planets"]["chiron"]["absolute_degree"])
+    except Exception as exc:                         # noqa: BLE001
+        return {"ok": False, "detail": f"凯龙计算失败: {exc}"}
+
+    ok_main = worst_main <= MAIN_TOL_ARCMIN
+    ok_cusp = worst_cusp <= MAIN_TOL_ARCMIN
+    ok_chiron = abs(chiron_d) <= CHIRON_TOL_ARCMIN
+    src = "se1" if use_se1 else "Moshier 回退"
+    detail = (f"主行星 max {worst_main:.3f}′（≤{MAIN_TOL_ARCMIN}）、"
+              f"宫头 max {worst_cusp:.3f}′（≤{MAIN_TOL_ARCMIN}）、"
+              f"凯龙 {abs(chiron_d):.3f}′（≤{CHIRON_TOL_ARCMIN}，{src}）；"
+              f"参照引擎 libephemeris")
+    if not (ok_main and ok_cusp and ok_chiron):
+        bad = []
+        if not ok_main:
+            bad.append("主行星 " + ", ".join(f"{n}={d:+.3f}′"
+                                            for n, d in rows
+                                            if abs(d) > MAIN_TOL_ARCMIN))
+        if not ok_cusp:
+            bad.append(f"宫头 {worst_cusp:.3f}′"
+                       + (f"（宫位制 {hs.decode('ascii', 'replace')}）"))
+        if not ok_chiron:
+            bad.append(f"凯龙 {abs(chiron_d):.3f}′ > {CHIRON_TOL_ARCMIN}′"
+                       + ("（se1 未生效，凯龙退化成 Keplerian 近似）"
+                          if not use_se1 else ""))
+        if silent:
+            bad.append("**疑似引擎静默换宫位制**：" + "；".join(silent))
+        detail += " ← 超阈值：" + "；".join(bad)
+    return {"ok": ok_main and ok_cusp and ok_chiron, "detail": detail,
+            "worst_main": worst_main, "worst_cusp": worst_cusp,
+            "chiron": chiron_d, "source": src, "rows": rows,
+            "house_system": hs.decode("ascii", "replace"),
+            "silent_switch": silent}
+
+
+def _check_engines_vs_swisseph(params: dict) -> dict:
+    """主引擎 = libephemeris 时的交叉校验：用 swisseph 独立复算（原 v1.5.0 逻辑）。
 
     凯龙比较时把星历路径指向落盘的 se1，若环境没装 se1 就退回 Moshier，
     此时凯龙偏差会明显变大 —— 这正好是「星历没生效」的信号。
@@ -249,23 +390,6 @@ def check_engines(params: dict) -> dict:
     import swisseph as swe
 
     from lib import ephemeris as em
-
-    # v1.6.0（P1-3 / 审计）：**先把「这到底是不是两套引擎」查清楚**。
-    # v1.5.0 的「两引擎交叉校验」其实是个**环境属性**：设 `KERYKEION_BACKEND=swisseph` 后，
-    # kerykeion 与 `swe.calc_ut` 出自同一个库，偏差正好 0.000000′，而 verify.py 照旧 PASS
-    # ——脚本全库 0 处引用后端名，等于在拿自己跟自己比。
-    backend = None
-    try:
-        import kerykeion
-        backend = getattr(kerykeion, "BACKEND_NAME", None)
-    except Exception:                                # noqa: BLE001
-        backend = None
-    if backend and backend == "swisseph":
-        return {"ok": False, "skipped": False,
-                "detail": ("⚠ kerykeion 的活动后端是 `swisseph`（`KERYKEION_BACKEND=swisseph`）——"
-                           "此时「两引擎偏差」是**同一个库自比**，偏差必然 ≈0，没有鉴别力。"
-                           "要做真交叉校验：`unset KERYKEION_BACKEND`（或设为 `libephemeris`）后重跑。"),
-                "backend": backend}
 
     b = params["birth"]
     lat, lng, tz = b["latitude"], b["longitude"], b["timezone"]

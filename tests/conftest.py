@@ -24,15 +24,17 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 CHART_CMDS = {
-    "本人": ["--name", "本人", "--date", "1990-01-20", "--time", "12:07",
+    # v1.9.0：三张参照盘换成**合成**出生资料（真实资料已从仓库与历史清除）。
+    # 保留 本人/叶/张 作为匿名标签（不是真名）；日期/时间/城市/经纬度均为虚构。
+    "本人": ["--name", "本人", "--date", "1990-01-20", "--time", "09:20",
              "--lat", "34.7466", "--lng", "113.6254",
-             "--tz", "Asia/Shanghai", "--city", "彭泽", "--nation", "CN"],
-    "叶": ["--name", "叶", "--date", "1985-11-03", "--time", "20:15",
+             "--tz", "Asia/Shanghai", "--city", "郑州", "--nation", "CN"],
+    "叶": ["--name", "叶", "--date", "1985-11-03", "--time", "22:45",
            "--lat", "30.6598", "--lng", "104.0633",
-           "--tz", "Asia/Shanghai", "--city", "桐庐", "--nation", "CN"],
-    "张": ["--name", "张", "--date", "2000-04-22", "--time", "21:18",
+           "--tz", "Asia/Shanghai", "--city", "成都", "--nation", "CN"],
+    "张": ["--name", "张", "--date", "2000-04-22", "--time", "21:30",
            "--lat", "23.1291", "--lng", "113.2644",
-           "--tz", "Asia/Shanghai", "--city", "鄱阳", "--nation", "CN"],
+           "--tz", "Asia/Shanghai", "--city", "广州", "--nation", "CN"],
 }
 
 

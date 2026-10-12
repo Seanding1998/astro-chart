@@ -25,7 +25,7 @@ def test_profection_matches_manual_formula(ben):
     from kerykeion.dignities.rulers import get_domicile_ruler
 
     for age in range(0, 12):
-        p = timing.profection(ben.subject, f"{1998 + age}-06-01")
+        p = timing.profection(ben.subject, f"{1990 + age}-06-01")
         assert p["age"] == age
         assert p["house"] == (age % 12) + 1, p
         sign = str(getattr(ben.subject, CUSP_KEYS[p["house"] - 1]).sign)
@@ -34,27 +34,27 @@ def test_profection_matches_manual_formula(ben):
 
 def test_profection_year_bounds_are_birthday(ben):
     p = timing.profection(ben.subject, "2026-06-01")
-    assert p["age"] == 28 and p["house"] == 5
-    assert p["lord"] == "Mercury" and p["lord_cn"] == "水星"
-    assert p["year_start"] == "2026-01-29" and p["year_end"] == "2027-01-29"
+    assert p["age"] == 36 and p["house"] == 1
+    assert p["lord"] == "Jupiter" and p["lord_cn"] == "木星"
+    assert p["year_start"] == "2026-01-20" and p["year_end"] == "2027-01-20"
 
 
 def test_month_lord_uses_equal_twelfths_from_birthday(ben):
     """月限口径（R4 调研定案）：生日为起点、整宫推进、**年 ÷ 12 等分**。
 
-    生日 1990-01-20 → 2026 年界 2026-01-29 起：offset 0/31/62/92 天分别落在
-    第 1/2/3/4 个月（每月长 ≈ 30.4 天），宫位逐年宫顺推。
+    生日 1990-01-20 → 2026 年界 2026-01-20 起：offset 0/30/61/92 天分别落在
+    第 1/1/2/3 个月（每月长 ≈ 30.4 天），宫位逐年宫顺推。
     """
     year_house = timing.profection(ben.subject, "2026-06-01")["house"]
-    cases = [("2026-01-29", 1, year_house), ("2026-02-28", 1, year_house),
-             ("2026-03-01", 2, year_house % 12 + 1),
-             ("2026-04-01", 3, (year_house + 1) % 12 + 1)]
+    cases = [("2026-01-20", 1, year_house), ("2026-02-19", 1, year_house),
+             ("2026-02-20", 2, year_house % 12 + 1),
+             ("2026-03-23", 3, (year_house + 1) % 12 + 1)]
     for day, idx, house in cases:
         m = timing.month_lord(ben.subject, day)
         assert m["month_index"] == idx, (day, m)
         assert m["house"] == house, (day, m)
         assert m["policy"] == "equal_twelfths"
-    assert timing.month_lord(ben.subject, "2026-01-29")["month_index0"] == 0  # 与 Moira 对表
+    assert timing.month_lord(ben.subject, "2026-01-20")["month_index0"] == 0  # 与 Moira 对表
 
 
 def test_month_lord_calendar_policy_is_available_as_contrast(ben):
@@ -97,7 +97,9 @@ def test_month_lord_uses_whole_sign_chain(ben):
     asc = str(ben.subject.first_house.sign)
     m = timing.month_lord(ben.subject, "2026-03-01")
     assert m["method"] == "whole_sign"
-    assert m["sign"] == sign_order[(sign_order.index(asc) + 28 + m["month_index0"]) % 12]
+    # 年宫偏移 = 该年年宫 − 1；2026 年为第 1 宫（36 岁），故偏移 0。写成 36（age）以
+    # 与旧写法同构（36 ≡ 0 mod 12），避免硬编码「第几宫」。
+    assert m["sign"] == sign_order[(sign_order.index(asc) + 36 + m["month_index0"]) % 12]
 
 
 # ── 法达 ─────────────────────────────────────────────────────────
@@ -116,7 +118,7 @@ def test_firdaria_matches_classical_day_table(ben):
 
 def test_firdaria_current_period(ben):
     f = timing.firdaria(ben.subject, "2026-06-01")
-    assert f["major_lord"] == "Mercury" and f["major_cn"] == "水星"   # 18–31 岁
+    assert f["major_lord"] == "Moon" and f["major_cn"] == "月亮"      # 36–45 岁
     assert f["major_start"] <= "2026-06-01" < f["major_end"]
     assert f["sub_lord"] and f["sub_start"] <= "2026-06-01" < f["sub_end"]
 
@@ -156,10 +158,10 @@ def test_firdaria_node_periods_have_no_sub_periods(ben):
 
 # ── 太阳弧 ───────────────────────────────────────────────────────
 def test_solar_arc_is_true_solar_arc_not_one_degree(ben):
-    """真实太阳弧略大于 1°/年（实测 1.005–1.009），且明显大于 Naibod(0.9856)。"""
+    """真实太阳弧略大于 1°/年（实测 1.005–1.012），且明显大于 Naibod(0.9856)。"""
     arc_2026 = timing.solar_arc(ben.subject, 2026)["arc"]
-    age = 2026 - 1998
-    assert 27.5 < arc_2026 < 29.0, arc_2026
+    age = 2026 - 1990
+    assert 35.5 < arc_2026 < 37.0, arc_2026
     assert 1.0 <= arc_2026 / age <= 1.03, arc_2026 / age
     assert timing.solar_arc(ben.subject, 2026)["method"] == "真实太阳弧"
 
@@ -177,8 +179,8 @@ def test_solar_arc_contacts_within_orb(ben):
 def test_zodiacal_releasing_passthrough(ben):
     zr = timing.zodiacal_releasing(ben.subject, "2026-06-01", lot="fortune", levels=2)
     assert zr["lot"] == "fortune" and zr["periods"]
-    assert zr["lot_sign_cn"] == "双子"        # 本人福点在双子（基线事实）
-    assert zr["periods"][0]["start"].startswith("1998")
+    assert zr["lot_sign_cn"] == "射手"        # 本人福点在射手（基线事实）
+    assert zr["periods"][0]["start"].startswith("1990")
 
 
 def test_primary_directions_engine_passthrough(ben):

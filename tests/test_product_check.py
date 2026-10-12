@@ -93,7 +93,7 @@ def _report_text(y0: int = 2026, y1: int = 2026) -> str:
 def _prov(y0: int = 2026, y1: int = 2026, degraded=None) -> dict:
     return {
         "generated_at": "2026-10-03T04:44:32+00:00",
-        "birth": {"date": "2000-04-22", "time": "21:18"},
+        "birth": {"date": "2000-04-22", "time": "21:30"},
         "config": {"zodiac_type": "Tropical", "house_system": "Placidus",
                    "start_year": y0, "end_year": y1,
                    "transit_points": ["Sun", "Saturn"], "event_count": 2,
@@ -155,8 +155,8 @@ def _layered(d: Path, *, kind: str, y0: int = 2026, y1: int = 2026) -> None:
     layers.write_layered(
         d, kind=kind, version="test",
         command='pytest 桩 --outdir "<产物目录>"', steps=steps,
-        data={"params": {"birth": {"date": "2000-04-22", "time": "21:18",
-                                   "timezone": "Asia/Shanghai", "city": "鄱阳",
+        data={"params": {"birth": {"date": "2000-04-22", "time": "21:30",
+                                   "timezone": "Asia/Shanghai", "city": "广州",
                                    "latitude": 29.0, "longitude": 116.7},
                          "config": {"house_system": "Placidus", "zodiac_type": "Tropical"}},
               "classical": {"house_rulers": [], "essential": [], "receptions": {},

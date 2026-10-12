@@ -30,6 +30,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 from lib import ephemeris as em            # noqa: E402
+em.install_default_backend()               # v1.9.0：与排盘入口同一后端，交叉校验才一致
 from lib import selfcheck                  # noqa: E402
 
 

@@ -234,7 +234,7 @@ pos = swe.calc_ut(JD, swe.SUN, swe.FLG_SWIEPH)[0][0]
 cusps, ascmc = swe.houses(JD, lat, lng, b"P")        # 注意 cusps 从下标 0 开始
 ```
 
-已实测：1990-01-20 12:07 彭泽县，两套引擎**主行星与宫头**最大偏差
+已实测：一张参照盘（见 tests/conftest.py::CHART_CMDS），两套引擎**主行星与宫头**最大偏差
 **0.0065 角分**（宫位与四轴 0 角分）。
 
 **凯龙是例外，必须单独换源**：libephemeris 随包只有 `base_core.leb2`，没有

@@ -2,7 +2,7 @@
 
 起因：这次审计发现**同一份产物、同一个 orb 概念，在四个地方口径不同**，而且文档曾经写错：
 
-- 本命相位用的是引擎默认 orb（三盘实测 本人 7.0575 / 叶 7.0888 / 张 6.2690°），**不是**合盘那套 8°/6°
+- 本命相位用的是引擎默认 orb（三盘实测 本人 5.8599 / 叶 7.1619 / 张 4.6892°），**不是**合盘那套 8°/6°
 - 合盘的半六合/梅花与主相位共用 6° 上限，比现代惯例（1–3°）宽 3–6 倍
 - 流年 CSV 没有本命宫位/逆行/入相出相列，而 README 曾宣称「含入相/出相」
 - 四轴的「运动」列是假值（占位速度 360°/天）；而且曾因 `abs()` 之后判 `< 0`，
@@ -89,11 +89,10 @@ def test_natal_aspects_are_five_majors_only():
 def test_natal_aspect_orbs_are_wider_than_the_synastry_regime():
     """逐盘钉住实测最大 orb——这条把「本命不是 6°，也不是 8°」这件事钉死。
 
-    实测值（基线三盘）：本人 7.0575、叶 7.0888、张 6.2690。
+    实测值（基线三盘）：本人 5.8599、叶 7.1619、张 4.6892。
     如果哪天引擎换了默认口径，这里会红——那时必须同步 SKILL.md 的口径总表。
-    （终审抓到过一版文档写成「三盘 7.06–7.09°」，把张盘的 6.27 漏掉了。）
     """
-    expected = {"本人": 7.0575, "叶": 7.0888, "张": 6.2690}
+    expected = {"本人": 5.8599, "叶": 7.1619, "张": 4.6892}
     for who, want in expected.items():
         mx = max(a["orb"] for a in _params(who)["aspects"])
         assert abs(mx - want) < 0.01, f"{who}: 最大 orb {mx} != 实测 {want}"
@@ -131,9 +130,9 @@ def test_sensitivity_aspects_equal_engine_natal_aspects():
     from lib import dignity, sensitivity
     from lib.engine import NatalChart
 
-    chart = NatalChart.from_birth(name="本人", date="1990-01-20", time="12:07",
+    chart = NatalChart.from_birth(name="本人", date="1990-01-20", time="09:20",
                                   lat=34.7466, lng=113.6254, tz="Asia/Shanghai",
-                                  city="彭泽", nation="CN", house_system="P")
+                                  city="郑州", nation="CN", house_system="P")
     engine_pairs = {frozenset(p) for p in dignity._engine_aspects(chart.subject)}
     # 只比「行星×行星」（四轴相位随出生时间移动，敏感性扫描显式排掉它们）
     planet_pairs = {p for p in engine_pairs

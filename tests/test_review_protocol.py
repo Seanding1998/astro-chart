@@ -160,7 +160,7 @@ def test_fill_tool_uses_an_existing_exit_code():
 
 
 def test_age_band_uses_the_real_birthday():
-    """1991-11-23 出生：2027-01-01 仍 35 岁，2027-11-23 才 36——分档边界取生日当天。"""
+    """生日在一月下旬：该年生日前仍算上一岁，生日当天才进位——分档边界取生日当天。"""
     from conftest import SKILL_ROOT
     from lib import narrative as n
     from lib.engine import NatalChart
@@ -168,6 +168,6 @@ def test_age_band_uses_the_real_birthday():
     ch = NatalChart.from_params(SKILL_ROOT / "tests" / "baseline" / "charts" / "本人"
                                 / "本人_params.json")
     # 基线盘是 1990-01-20：用同一颗 subject 换算出「生日在年内之后」的语义即可
-    assert n._age_on(ch.subject, 2027, 1, 1) == 2027 - 1998 - 1      # 生日还没到
-    assert n._age_on(ch.subject, 2027, 1, 29) == 2027 - 1998         # 生日当天
-    assert n._age_on(ch.subject, 2027, 12, 31) == 2027 - 1998
+    assert n._age_on(ch.subject, 2027, 1, 1) == 2027 - 1990 - 1      # 生日还没到
+    assert n._age_on(ch.subject, 2027, 1, 20) == 2027 - 1990         # 生日当天
+    assert n._age_on(ch.subject, 2027, 12, 31) == 2027 - 1990

@@ -17,6 +17,10 @@ from lib import exitcodes
 __all__ = ["date_tuple", "time_tuple", "year_range", "timezone_name", "step_minutes",
            "name_token"]
 
+#: 星历可算区间（se1 文件实测覆盖）：超出即 INPUT(3)，与「数据没过自检(FAIL)」分开。
+EPHE_MIN_DATE = date(1850, 1, 2)
+EPHE_MAX_DATE = date(2149, 12, 31)
+
 
 def _bad(message: str) -> None:
     print(message, file=sys.stderr)
@@ -26,11 +30,17 @@ def _bad(message: str) -> None:
 
 
 def date_tuple(text: str) -> tuple[int, int, int]:
-    """`YYYY-MM-DD` → (年, 月, 日)。格式不对或日期不存在 → INPUT。"""
+    """`YYYY-MM-DD` → (年, 月, 日)。格式不对、日期不存在、或**超出星历覆盖区间** → INPUT。"""
     try:
         d = datetime.strptime(str(text), "%Y-%m-%d").date()
     except (ValueError, TypeError):
         _bad(f"出生日期格式不对：{text!r}（要 YYYY-MM-DD，例如 1990-01-20）")
+    # v1.9.0：显式做星历覆盖边界检查。旧版靠引擎抛异常来触发 INPUT——但主引擎换成
+    # swisseph（C 库）后，1850 这类边界它用 Moshier 也算得出来，旧的兜底不再触发，
+    # 一路写到自检才在 libephemeris 里崩成 traceback。边界只能显式判，不能赌引擎。
+    if not (EPHE_MIN_DATE <= d <= EPHE_MAX_DATE):
+        _bad(f"出生日期 {d} 超出星历覆盖区间（实测可用 {EPHE_MIN_DATE} … {EPHE_MAX_DATE}）。"
+             f"区间外无法用星历文件算出行星位置。")
     return d.year, d.month, d.day
 
 

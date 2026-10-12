@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import sys
 import urllib.request
 from datetime import datetime
@@ -177,6 +178,31 @@ def ephe_dir() -> Path:
     """
     sub = "Lib/site-packages" if sys.platform == "win32" else "lib/site-packages"
     return venv_dir() / sub / "swisseph" / "ephe"
+
+
+# ── 默认星历后端（v1.9.0）────────────────────────────────────────────
+# kerykeion 支持两个后端，它在 **import 时**读 `KERYKEION_BACKEND` 决定用哪个：
+#   - `libephemeris`（库自带默认）：纯 Python，慢；凯龙无数据、退化成近似。
+#   - `swisseph`：C 库，实测快约 50 倍；凯龙用 se1（真星历）。
+# 实测一次 7 年流年：libephemeris ≈88 s、swisseph ≈2–3 s，所以本 skill 默认改走
+# swisseph。必须**先于** `import kerykeion` 执行；三入口都在 import kerykeion 之前
+# 先 `from lib import ephemeris`，所以在这里设最稳。任何显式设置都优先（setdefault）。
+def install_default_backend() -> str:
+    """把默认后端设成 swisseph（C 库），并给 KERYKEION_EPHE_PATH 指到有 se1 的目录。
+
+    找不到任何含 `.se1` 的目录时**不设路径**：kerykeion 会退回自带的
+    Moshier 解析星历（精度略低但能跑），此时 `selfcheck.check_engines` 会如实报出。
+    """
+    os.environ.setdefault("KERYKEION_BACKEND", "swisseph")
+    if os.environ.get("KERYKEION_BACKEND", "").strip().lower() == "swisseph":
+        for cand in (ephe_dir(), pkg_dir() / "swisseph" / "ephe"):
+            try:
+                if cand.is_dir() and any(cand.glob("*.se1")):
+                    os.environ.setdefault("KERYKEION_EPHE_PATH", str(cand))
+                    break
+            except OSError:
+                continue
+    return os.environ.get("KERYKEION_BACKEND", "")
 
 
 def sha256_file(p: Path) -> str:

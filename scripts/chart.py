@@ -3,8 +3,8 @@
 排单张本命盘，输出结构化参数 + 文本报告 + XML + SVG 图。
 
 用法:
-  python chart.py --name 张三 --date 1990-01-20 --time 12:07 \
-      --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN
+  python chart.py --name 张三 --date 1990-01-20 --time 09:20 \
+      --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 郑州 --nation CN
 
 产出（**必须**用 `--outdir` 指定目录；脚本不自己建目录、不改名）:
   <名字>_params.json   机器可读的完整参数
@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402
+eph_mod.install_default_backend()     # v1.9.0：默认 C 后端（须先于 import kerykeion）
 from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门
 from lib import inputs  # noqa: E402  —— 参数校验（输入错误一律 INPUT=3）
 from lib import render_classical  # noqa: E402  —— v1.2.0 古典技法段（宫主星/接纳互容/模板索引）

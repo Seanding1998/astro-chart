@@ -28,6 +28,7 @@ sys.path.insert(0, str(SCRIPTS))
 from lib import exitcodes, product_check        # noqa: E402  ⑧ 产物闸门
 from lib import contexts                        # noqa: E402
 from lib import ephemeris as em                 # noqa: E402
+em.install_default_backend()                    # v1.9.0：默认 C 后端（须先于 import kerykeion）
 from lib.report import write_csv                # noqa: E402
 
 # 参考脚本的计数口径：14 点 × 14 点、单向

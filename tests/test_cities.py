@@ -115,17 +115,17 @@ def test_chart_with_city_only(tmp_path):
     """只给 --city：脚本自己查表拿经纬度与时区（这正是用户要的用法）。"""
     out = tmp_path / "c"
     r = run(["scripts/chart.py", "--name", "张三", "--date", "1990-01-20",
-             "--time", "12:07", "--city", "彭泽", "--outdir", str(out)])
+             "--time", "09:20", "--city", "郑州", "--outdir", str(out)])
     assert r.returncode == 0, r.stderr[-2000:]
     assert "定位来自城市表" in r.stdout and "标准经线" in r.stdout
     params = json.loads((out / "张三_params.json").read_text(encoding="utf-8"))
     b = params["params"]["birth"]
-    assert abs(b["latitude"] - 29.90) < 0.3 and abs(b["longitude"] - 116.56) < 0.3
+    assert abs(b["latitude"] - 34.75) < 0.3 and abs(b["longitude"] - 113.63) < 0.3
     assert b["timezone"] == "Asia/Shanghai"
 
 
 def test_chart_unknown_city_is_input_not_traceback(tmp_path):
-    r = run(["scripts/chart.py", "--name", "t", "--date", "1990-01-20", "--time", "12:07",
+    r = run(["scripts/chart.py", "--name", "t", "--date", "1990-01-20", "--time", "09:20",
              "--city", "瓦坎达", "--outdir", str(tmp_path / "x")])
     assert r.returncode == 3, (r.returncode, r.stderr[-400:])
     assert "Traceback" not in (r.stderr or "")
@@ -134,7 +134,7 @@ def test_chart_unknown_city_is_input_not_traceback(tmp_path):
 
 
 def test_chart_without_any_location_is_input(tmp_path):
-    r = run(["scripts/chart.py", "--name", "t", "--date", "1990-01-20", "--time", "12:07",
+    r = run(["scripts/chart.py", "--name", "t", "--date", "1990-01-20", "--time", "09:20",
              "--outdir", str(tmp_path / "y")])
     assert r.returncode == 3, (r.returncode, r.stderr[-400:])
 

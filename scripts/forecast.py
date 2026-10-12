@@ -3,9 +3,9 @@
 本命盘 + 逐年逐月流年天象 + 次限推运，一次生成全部。
 
 用法:
-  python forecast.py --name 张三 --date 1990-01-20 --time 12:07 \
+  python forecast.py --name 张三 --date 1990-01-20 --time 09:20 \
       --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai \
-      --city Pengze --nation CN --start-year 2026 --end-year 2028
+      --city Zhengzhou --nation CN --start-year 2026 --end-year 2028
 
 产出到 --outdir （不给就在**桌面**建一个任务文件夹，见下）:
   完整报告.md          本命盘 + 逐月天象 + 次限，直接读这个
@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib import ephemeris as eph_mod  # noqa: E402  (见下方 quiet/分块)
+eph_mod.install_default_backend()     # v1.9.0：默认 C 后端（须先于 import kerykeion）
 from lib import report as report_mod  # noqa: E402
 from lib.engine import house_of as lib_house_of  # noqa: E402
 from lib import exitcodes, product_check  # noqa: E402  —— ⑧ 产物闸门

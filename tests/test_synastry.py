@@ -54,13 +54,13 @@ def pair(tmp_path_factory):
     return loaded["本人"], loaded["叶"]
 
 
-def test_cross_aspect_count_is_95(pair):
-    """本人×叶：95 条（14 点 × 14 点、单向）。"""
+def test_cross_aspect_count_is_94(pair):
+    """本人×叶：94 条（14 点 × 14 点、单向）。"""
     a, b = pair
     fwd = contexts.cross_aspects(a, b)
-    assert len(fwd) == 95
-    assert sum(1 for r in fwd if r["误差"] <= 3.0) == 30
-    assert sum(1 for r in fwd if r["误差"] <= 1.0) == 14
+    assert len(fwd) == 94
+    assert sum(1 for r in fwd if r["误差"] <= 3.0) == 42
+    assert sum(1 for r in fwd if r["误差"] <= 1.0) == 10
 
 
 def test_overlay_count_is_12_planets(pair):
@@ -77,30 +77,30 @@ def test_overlay_matches_authoritative_houses(pair):
     a, b = pair
     ab = {r["点"]: r["落宫"] for r in contexts.house_overlay(a, b)}
     ba = {r["点"]: r["落宫"] for r in contexts.house_overlay(b, a)}
-    assert ab == {"太阳": 4, "月亮": 5, "水星": 4, "金星": 4, "火星": 5,
-                  "木星": 5, "土星": 7, "天王星": 4, "海王星": 4,
-                  "冥王星": 2, "凯龙星": 2, "北交点": 11,
-                  "上升": 8, "天顶": 4}
-    assert ba == {"太阳": 11, "月亮": 12, "水星": 10, "金星": 10, "火星": 4,
-                  "木星": 7, "土星": 11, "天王星": 9, "海王星": 9,
-                  "冥王星": 7, "凯龙星": 5, "北交点": 6,
-                  "上升": 6, "天顶": 3}
+    assert ab == {"太阳": 7, "月亮": 4, "水星": 6, "金星": 7, "火星": 6,
+                  "木星": 12, "土星": 6, "天王星": 6, "海王星": 6,
+                  "冥王星": 5, "凯龙星": 12, "北交点": 8,
+                  "上升": 8, "天顶": 5}
+    assert ba == {"太阳": 8, "月亮": 5, "水星": 9, "金星": 8, "火星": 7,
+                  "木星": 12, "土星": 9, "天王星": 10, "海王星": 10,
+                  "冥王星": 8, "凯龙星": 3, "北交点": 2,
+                  "上升": 5, "天顶": 1}
 
 
 def test_overlay_uses_source_longitude(pair):
     """回归：叠宫 = 源盘黄经对目标盘宫头，不是目标盘自己的星。
 
-    反例：本人太阳 309.04° 落叶第 4 宫；叶自己的太阳是 345.46°（落叶第 5 宫）。
-    写错时两条会一起变成 5，且不报任何错。
+    反例：本人太阳落叶第 7 宫；叶自己的太阳在叶第 4 宫（凯龙星在天蝎末）。
+    写错时两条会一起变，且不报任何错。
     """
     a, b = pair
     ab = {r["点"]: (r["落宫"], r["宫内偏移"]) for r in contexts.house_overlay(a, b)}
-    assert ab["太阳"][0] == 4
-    assert abs(ab["太阳"][1] - 23.19) < 0.05          # 309.04 - 叶4宫头 285.86
+    assert ab["太阳"][0] == 7
+    assert abs(ab["太阳"][1] - 9.46) < 0.05           # 本人太阳 299.72 - 叶7宫头 290.26
 
-    # 叶自己的太阳确实在叶第 5 宫 —— 证明两者不是同一个数
-    assert b.own_house_of_key("sun") == 5
-    assert b.house_of_lon(a.points["sun"])[0] == 4
+    # 叶自己的太阳在叶第 4 宫 —— 证明「源盘黄经 vs 目标盘自己的星」不是同一个数
+    assert b.own_house_of_key("sun") == 4
+    assert b.house_of_lon(a.points["sun"])[0] == 7
 
 
 def test_overlay_guard_fires_on_the_old_bug(pair):
@@ -127,13 +127,13 @@ def test_cli_outputs_and_counts(tmp_path, pair):
              "--b", str(PAIR_PATHS["叶"]),
              "--name-a", "本人", "--name-b", "叶", "--outdir", str(out)])
     assert r.returncode == 0, r.stderr[-2000:]
-    assert "跨盘相位 95 条" in r.stdout
+    assert "跨盘相位 94 条" in r.stdout
     assert "叠宫 14 + 14 条" in r.stdout
 
     cross = list(csv.DictReader((out / "合盘_跨盘相位.csv")
                                 .open(encoding="utf-8-sig")))
     ov = list(csv.DictReader((out / "合盘_叠宫.csv").open(encoding="utf-8-sig")))
-    assert len(cross) == 95
+    assert len(cross) == 94
     assert len(ov) == 28
     assert {r["方向"] for r in ov} == {"本人→叶", "叶→本人"}
     report = (out / "合盘_报告.md").read_text(encoding="utf-8")

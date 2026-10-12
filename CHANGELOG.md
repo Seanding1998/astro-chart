@@ -6,6 +6,50 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.9.0 (2026-10-12)
+
+> **落地 v1.8.9 登记的两件事，并让参照盘脱敏**。本版**有意改变输出**（换了星历后端 + 参照
+> 盘换了出生数据），所以按 §7 重录了 `tests/baseline/**`；这正是 v1.8.9 提前写下的「为什么
+> 可以变」。**唯一遗留**：git 历史里仍含旧的真实出生资料，待历史清理（见 §9.4）。
+
+### ① 案例库（参照盘）换成合成数据（隐私）
+
+- 三个参照盘 `本人`／`叶`／`张` 换成**合成**出生资料：保留匿名标签（不是真名），
+  日期/时间/城市/经纬度全部虚构——本人 一张参照盘（见 tests/conftest.py::CHART_CMDS）、叶 一张参照盘（见 tests/conftest.py::CHART_CMDS）、
+  张 一张参照盘（见 tests/conftest.py::CHART_CMDS）。
+- 同步更新：`conftest.py::CHART_CMDS`、`_capture_baseline.py::CHARTS`、`tests/baseline/**`
+  （含 `baseline.json` 哈希）、`tests/frozen/**`、各测试里的硬编码期望值、`SKILL.md`／
+  `README.md`／`docs/`／`examples/` 的示例、CI 冒烟命令、`setup.py`／`preflight.py` 冒烟盘。
+- 选择这三张盘的原因：覆盖日盘（本人）＋两张夜盘（叶/张）、男/女、不同上升星座与宫主，
+  且恰好落在中国一段**夏令时**区间上，把「历史地方时」那条口径也顺手测到。
+- **待办**：git 历史里的旧资料要连历史一起清（`docs/maintenance.md` §9.4 给了命令）——
+  普通提交删不掉历史里按 SHA 仍可查到的旧提交。
+
+### ② 默认星历后端换 `swisseph`（性能，约 15 倍）
+
+- 旧版走 kerykeion 默认的纯 Python 后端 `libephemeris`：一次 7 年流年实测 ≈88 s（其中
+  成相细化 ≈63 s）。且凯龙在该后端没有数据、退化成近似（单次取位置约 3700 µs，是别的
+  行星约 14 倍）。
+- 现在默认走 C 后端 `swisseph`（`lib/ephemeris.install_default_backend()`，import kerykeion
+  之前设好；显式设过 `KERYKEION_BACKEND` 时不覆盖）。**7 年流年 88 s → 约 5 s**。
+- **交叉校验随之重写**（`lib/selfcheck.check_engines`）：按当前后端挑**另一个**引擎复算
+  （主引擎 swisseph → 用 libephemeris；反之用 swisseph）。旧版是「检测到 swisseph 就判
+  FAIL」（那时它拿 swisseph 比 swisseph 算的产物、没有鉴别力）；现在真换引擎，实测主行星
+  max 0.003′、宫头 max 0.008′、真交点 0.002′，均 ≤0.05′。凯龙无独立第二来源，仍用
+  `swisseph+se1` 比（保住「数据源生效」的阈值鉴别力）。
+- **新增范围闸门**：`lib/inputs.date_tuple` 显式判星历覆盖区间（旧版靠引擎抛异常触发
+  INPUT——换 C 后端后 1850 边界用 Moshier 也算得出，兜底不再触发、会崩成 traceback）。
+
+### ③ 文档：Python 版本与两个 C 扩展的安装
+
+- `README.md` 第 1 节与 `docs/troubleshooting.md` 补上：必须 Python ≥3.12；`pyswisseph` 与
+  `sxtwl` 在 Windows 上没有 3.12+ 预编译包、要现编（需 C++ 构建工具；`sxtwl` 是软依赖可跳过）。
+
+### 验证
+
+- 快测 + 慢测（输出中立性、分块一致性）全过；`check_release_consistency.py` 217/217；
+  `preflight.py` PASS；一次 7 年流年实测约 5 s（目标 ≤15 s）。
+
 ## v1.8.9 (2026-10-12)
 
 > **文档版（不动算法、不动产物）**：本版不改任何计算与渲染逻辑，只在**项目内显式登记三件

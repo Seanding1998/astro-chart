@@ -49,7 +49,7 @@ jobs:
 
       - name: 2) 报告 schema 冒烟（生成 → 校验）
         run: |
-          python scripts/chart.py --name ci --date 1990-01-20 --time 12:07 `
+          python scripts/chart.py --name ci --date 1990-01-20 --time 09:20 `
             --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --outdir "$env:TEMP\ci-chart"
           python scripts/generate_report.py --outdir "$env:TEMP\ci-chart" --validate
 

@@ -10,7 +10,7 @@
   2. 依赖      kerykeion / pyswisseph / sxtwl 能导入
   3. 星历文件  venv/.../swisseph/ephe/{seas_18,sepl_18,semo_18}.se1 齐且大小对
   4. 星历功能  真的用 se1 算一次凯龙（文件在但读不出来也算失败）
-  5. 冒烟      kerykeion 算一个已知盘（太阳应为 Aqu 9.04°）
+  5. 冒烟      kerykeion 算一个已知盘（太阳应为 Cap 29.72°）
   6. 落盘凭证  <skill>/.preflight.json
 
 用法:
@@ -47,7 +47,7 @@ MIN_PY = (3, 12)
 DEPS = {"kerykeion": "核心计算", "swisseph": "凯龙星历（pyswisseph）",
         "sxtwl": "四柱复核（verify.py 用）"}
 SMOKE = ("from kerykeion import AstrologicalSubjectFactory;"
-         "s=AstrologicalSubjectFactory.from_birth_data('T',1998,1,29,12,7,"
+         "s=AstrologicalSubjectFactory.from_birth_data('T',1990,1,20,9,20,"
          "lng=113.6254,lat=34.7466,tz_str='Asia/Shanghai',online=False);"
          "print(s.sun.sign, round(s.sun.position,2))")
 
@@ -117,9 +117,9 @@ def check(fetch: bool = False) -> dict:
         import subprocess
         r = subprocess.run([sys.executable, "-c", SMOKE],
                            capture_output=True, text=True)
-        smoke_ok = r.returncode == 0 and "Aqu" in r.stdout
+        smoke_ok = r.returncode == 0 and "Cap" in r.stdout
         smoke_detail = (r.stdout.strip() or r.stderr.strip())[:200]
-    add("冒烟", smoke_ok, smoke_detail + "（期望 Aqu 9.04）")
+    add("冒烟", smoke_ok, smoke_detail + "（期望 Cap 29.72）")
 
     ok = all(s["ok"] for s in steps if s["fatal"])
     # 6 落盘凭证

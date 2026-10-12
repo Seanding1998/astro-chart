@@ -32,9 +32,9 @@ MIRROR = "https://pypi.tuna.tsinghua.edu.cn/simple"
 
 SMOKE = (
     "from kerykeion import AstrologicalSubjectFactory;"
-    "s=AstrologicalSubjectFactory.from_birth_data('T',1998,1,29,12,7,"
+    "s=AstrologicalSubjectFactory.from_birth_data('T',1990,1,20,9,20,"
     "lng=113.6254,lat=34.7466,tz_str='Asia/Shanghai',online=False);"
-    "assert s.sun.sign=='Aqu', s.sun.sign;"
+    "assert s.sun.sign=='Cap', s.sun.sign;"
     "print('  冒烟通过 — 太阳', s.sun.sign, round(s.sun.position,2))"
 )
 

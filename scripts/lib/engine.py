@@ -76,7 +76,7 @@ class NatalChart:
     def from_params(cls, path: str | Path, house_system: str = "P") -> "NatalChart":
         p = load_params(path)
         b = p["birth"]
-        loc = b["local_datetime"]          # 1990-01-20T12:07:00+08:00
+        loc = b["local_datetime"]          # 1990-01-20T09:20:00+08:00
         return cls.from_birth(
             name=b.get("name") or "命盘",
             date=loc[:10], time=loc[11:16],

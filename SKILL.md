@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.8.9"
+  version: "1.9.0"
 
   category: astrology
 
@@ -262,7 +262,7 @@ cd ~/.agents/skills/astro-chart && python scripts/setup.py
 ### 绝不打断
 
 - 性别缺失 → 不影响任何计算，只影响报告抬头，**留空继续**，不要问
-- 城市名不标准但能唯一确定（如「桐庐」）→ 直接算，不确认
+- 城市名不标准但能唯一确定（如「成都」这类县级/地级名）→ 直接算，不确认
 - 区间明确、时间明确、地点明确 → 直接算
 - 用户已经给了 `_params.json` 或明确说「按上次那张盘」→ 不要再问一遍
 
@@ -284,7 +284,7 @@ cd ~/.agents/skills/astro-chart && python scripts/setup.py
 
 ```bash
 PY=venv/Scripts/python.exe
-$PY scripts/chart.py --name 张三 --date 1990-01-20 --time 12:07 \
+$PY scripts/chart.py --name 张三 --date 1990-01-20 --time 09:20 \
     --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --gender 男 \
     --outdir "D:\占星\张三-本命盘"
 ```
@@ -323,10 +323,10 @@ $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 12:07 \
 自己查经纬度与时区：
 
 ```bash
-$PY scripts/forecast.py --name 张三 --date 1990-01-20 --time 12:07 \
-    --city 彭泽 --nation CN --start-year 2026 --end-year 2028 --outdir "<产物目录>"
-#   → 地点：定位来自城市表：龙城 = 29.8969°N, 116.5555°E，Asia/Shanghai（你输入「彭泽」→ 表内命中「彭泽县」）
-#   → 地点：出生地经度 116.5555° 与该时区标准经线 120° 相差 -3.44°，地方时比区时慢约 14 分钟…
+$PY scripts/forecast.py --name 张三 --date 1990-01-20 --time 09:20 \
+    --city 郑州 --nation CN --start-year 2026 --end-year 2028 --outdir "<产物目录>"
+#   → 地点：定位来自城市表：郑州 = 34.7466°N, 113.6254°E，Asia/Shanghai
+#   → 地点：出生地经度 113.6254° 与该时区标准经线 120° 相差 -6.37°，地方时比区时慢约 25 分钟…
 ```
 
 三种情况：
@@ -361,7 +361,7 @@ $PY scripts/forecast.py --name 张三 --date 1990-01-20 --time 12:07 \
 
 样例（表里都有）：北京 / 上海 / 广州 / 深圳 / 成都 / 杭州 / 西安 / 武汉 / 南京 / 重庆 /
 
-香港 / 台北 / 东京 / 纽约 / 洛杉矶 / 伦敦——以及中国各省会、地级市与**县级行政中心**（如彭泽县）。
+香港 / 台北 / 东京 / 纽约 / 洛杉矶 / 伦敦——以及中国各省会、地级市与**县级行政中心**（如某县级市）。
 
 > 仍然**不许凭印象猜经纬度**（差 1° ≈ 100 公里，会让宫位错位）：表里没有就问用户。
 
@@ -372,9 +372,9 @@ PY=venv/Scripts/python.exe
 
 $PY scripts/forecast.py \
   --name 张三 \
-  --date 1990-01-20 --time 12:07 \
+  --date 1990-01-20 --time 09:20 \
   --lat 34.7466 --lng 113.6254 \
-  --tz Asia/Shanghai --city 彭泽 --nation CN \
+  --tz Asia/Shanghai --city 郑州 --nation CN \
   --gender 男 \
   --start-year 2026 --end-year 2028 \
   --outdir "<产物目录>"
@@ -412,8 +412,8 @@ $PY scripts/forecast.py \
 ### 只排本命盘
 
 ```bash
-$PY scripts/chart.py --name 张三 --date 1990-01-20 --time 12:07 \
-  --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 彭泽 --nation CN --gender 男
+$PY scripts/chart.py --name 张三 --date 1990-01-20 --time 09:20 \
+  --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai --city 郑州 --nation CN --gender 男
 ```
 
 产出**五个**文件：`<盘名>_params.json`（机器可读参数；`--name 张三` → `张三_params.json`）、`<盘名>_report.md`（中文报告）、
@@ -454,7 +454,7 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 
 | 产物 | 相位集合 | 容许度 | 由谁决定 |
 | --- | --- | --- | --- |
-| 本命 `_report.md` / `_params.json` 的 `aspects` | 五种主相位（合/冲/刑/三合/六合），**无半六合/梅花** | 引擎默认；实测三盘最大 orb 分别 **7.06／7.09／6.27°**（本人／叶／张，脚本未显式覆盖） | Kerykeion `ChartDataFactory` |
+| 本命 `_report.md` / `_params.json` 的 `aspects` | 五种主相位（合/冲/刑/三合/六合），**无半六合/梅花** | 引擎默认；实测三盘最大 orb 分别 **5.86／7.16／4.69°**（本人／叶／张，脚本未显式覆盖） | Kerykeion `ChartDataFactory` |
 | 流年 `流年相位.csv` / `.json` | 引擎默认系 | 引擎按 5–6° 扫描，但**只输出残余误差 < 0.05° 的精准成相**——这里没有「在运区间」，也不能凭它判断某主题持续多久 | `forecast.py` + 引擎 |
 | 次限段（`完整报告.md`） | 五种主相位（引擎的 `PTOLEMAIC_ASPECTS`），**无半六合/梅花** | **引擎默认 `aspect_orb=3.0`**（`compute_full()` 没传 `aspect_orb`）；报告里「误差 3° 内」就是它。次限文献主流用 1–1.5° → 解读时必须重新筛选（见 `references/04-次限.md`） | 引擎 + `forecast.py` |
 | 合盘 `合盘_跨盘相位.csv` | 主相位 + 半六合 30° + 梅花 150° | **日月 8°、其余 6°** | `lib/contexts.py` |
@@ -506,13 +506,16 @@ venv/Scripts/python.exe scripts/verify.py <盘名>_params.json   # 或 --all <�
 >
 > 这正是阈值鉴别力测试的对象（`test_legacy_chiron_fails_threshold`）。
 
-- 引擎 Kerykeion 6.0.2（底层 `libephemeris` 3.2.1），主行星与宫位已与 Swiss Ephemeris
-  2.10.3.2 独立交叉验证：**主行星与宫头最大偏差 0.0065 角分**。
-- **凯龙单独走瑞士星历表**（`seas_18.se1`）。原因：libephemeris 随包只带
-  `base_core.leb2`，里面没有凯龙，会退化成 Keplerian 近似，实测与星历差
-  **0.56–3.59 角分**——是主行星偏差的约 550 倍，所以它必须单独处理。
-  首检通过后凯龙走 se1；未通过且用了 `--allow-degraded` 时会在报告里标明降级。
-- 星历覆盖 1850–2150；超出会直接报错，不会静默换数据源。
+- 引擎 Kerykeion 6.0.2（默认走 **`swisseph` 后端**＝Swiss Ephemeris 2.10.3.2 的 C 库）。主行星与宫位
+  每次排盘都由 `libephemeris` 3.2.1 **独立交叉复算**：**主行星与宫头最大偏差 0.005 角分**内。
+  > v1.9.0 起默认 `swisseph`（`lib/selfcheck._active_backend`）——纯 Python 的 `libephemeris`
+  > 约慢 50 倍（一次 7 年流年实测 88 s → 5 s）。交叉校验随之改成「主引擎 swisseph → 用
+  > libephemeris 复算」，两边必须是**不同实现**才有鉴别力；可用 `KERYKEION_BACKEND=libephemeris`
+  > 显式切回（届时交叉校验自动改用 swisseph）。
+- **凯龙**用瑞士星历表 `seas_18.se1`（`swisseph` 后端直接给出真星历值）。早先纯 `libephemeris`
+  随包只带 `base_core.leb2`、里面没有凯龙，会退化成 Keplerian 近似（实测差 0.56–3.59 角分，
+  约主行星偏差的 550 倍），所以专门把它换到 se1；`--allow-degraded` 时会在报告里标明降级。
+- 星历覆盖 1850-01-02 – 2149-12-31；超出直接 INPUT(3)，不会静默换数据源。
 
 ## 第 5 层 · 解读层（③ 强制加载领域知识）
 
@@ -755,7 +758,7 @@ $PY scripts/generate_report.py --outdir "<产物目录>" --validate   # 交付�
 「出生时间差 4 分钟上升就动 1°」不是空话。用这个先看结论稳不稳：
 
 ```bash
-$PY scripts/chart.py --name 叶 --date 1985-11-03 --time 20:15 \
+$PY scripts/chart.py --name 叶 --date 1985-11-03 --time 22:45 \
   --lat 30.6598 --lng 104.0633 --tz Asia/Shanghai --time-sensitive 30 --step 10
 ```
 
