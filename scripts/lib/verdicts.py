@@ -142,15 +142,89 @@ TOPICS: tuple[Topic, ...] = (
           referral="⚠ **本条涉及健康**：以上只是盘象材料（宫主星／相位／宫位），**不构成医学判断、不给病名**；请同时咨询持牌医生或专业人士。",
           falsify=(("asc_ruler_harm", "体质偏弱、恢复慢"),
                    ("malefic_hits_asc", "急性发作或外伤的倾向"))),
-    Topic(key="study", name="学业与远行",
+    Topic(key="study", name="学业",
           houses=(9, 3), background=(1, 10),
           natural=("Mercury", "Jupiter"),
-          ask="高等学问/远行/迁移这条线顺不顺、什么时候动",
-          ref="references/09 · 第四节（9 宫：长途旅行、学术、外邦）",
+          ask="高等学问/进修/师承这条线顺不顺、什么时候有结果",
+          ref="references/09 · 第四节 4.9（学业）",
           anchors=(("P1", "09-3.3"), ("P2", "09-4.9"), ("P3", "07-4.1"),
                    ("P4", "08-3.1"), ("P5", "06-3.1")),
           falsify=(("ruler_in_loss_houses", "因犹豫或外部阻碍而推迟"),
                    ("ruler_retrograde", "反复、走了又回头"))),
+    Topic(key="family", name="家宅与家庭",
+          houses=(4, 10), background=(1, 7),
+          natural=("Moon", "Saturn", "Sun"),
+          ask="家宅根基、原生家庭与不动产这条线稳不稳",
+          ref="references/09 · 第四节 4.11（家宅与家庭）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.11"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
+          falsify=(("ruler_weak_no_dignity", "根基偏弱、以自立或外出成家为主"),
+                   ("ruler_retrograde", "居所与家庭关系反复、搬动多"),
+                   ("ruler_in_loss_houses", "家事耗神、根基有暗损"))),
+    Topic(key="children", name="子女",
+          houses=(5, 11), background=(9,),
+          natural=("Jupiter", "Venus"),
+          ask="子女这条线：缘分厚薄、与子女的关系与成色",
+          ref="references/09 · 第四节 4.11（子女）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.11"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
+          falsify=(("ruler_weak_no_dignity", "子女缘偏迟或少、需借外力"),
+                   ("ruler_retrograde", "子女线曲折、过程中有反复"),
+                   ("benefic_unconnected", "木星与 5 宫无连接 → 不得据吉星断多子"))),
+    Topic(key="friends", name="人际与贵人",
+          houses=(11, 3), background=(7,),
+          natural=("Jupiter",),
+          ask="朋友、贵人、社群与「所得渠道」这条线顺不顺",
+          ref="references/09 · 第四节 4.11（人际与贵人）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.11"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
+          falsify=(("ruler_weak_no_dignity", "贵人之助有限、多靠自己"),
+                   ("ruler_in_loss_houses", "人际耗神、易被暗损"),
+                   ("benefic_unconnected", "木星与 11 宫无连接 → 不得断多得贵人"))),
+    Topic(key="relocation", name="搬迁与迁移",
+          houses=(4, 7), background=(9, 1),
+          natural=("Moon", "Saturn"),
+          ask="搬迁／迁移／离乡这条线：稳不稳、什么时候动",
+          ref="references/09 · 第四节 4.8（搬迁）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.8"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
+          falsify=(("ruler_in_loss_houses", "搬迁反复、原处牵绊重"),
+                   ("ruler_retrograde", "动了又回、来回折腾"),
+                   ("ruler_weak_no_dignity", "根基弱、更可能离乡"))),
+    Topic(key="journey", name="出行与远行",
+          houses=(9, 3), background=(1,),
+          natural=("Mercury", "Moon"),
+          ask="远行／短途／外派这条线顺不顺、什么时候动身",
+          ref="references/09 · 第四节 4.7（出行）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.7"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
+          falsify=(("ruler_in_loss_houses", "行程受阻、因故推迟"),
+                   ("ruler_retrograde", "走了又回、行程反复"))),
+    Topic(key="litigation", name="词讼与争议",
+          houses=(7, 1, 10), background=(3,),
+          natural=("Mars", "Mercury", "Jupiter"),
+          ask="争议／诉讼中双方的态势、能否和解（**只做本命承诺层**）",
+          ref="references/09 · 第四节 4.6（词讼）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.6"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
+          referral="⚠ **本条涉及争议／诉讼**：本引擎没有「提问时刻盘」（horary），"
+                   "这里只判**本命承诺层**（盘面显示你在争议中通常的态势），"
+                   "**不预测具体一场官司的胜负**；实际请咨询持牌律师。",
+          falsify=(("ruler_weak_no_dignity", "在争议中处下风、宜和解"),
+                   ("no_contact", "两方无接触管道 → 缺乏沟通、久拖难了"),
+                   ("ruler_retrograde", "反复缠诉、久拖"))),
+    Topic(key="lost", name="失物与寻回",
+          houses=(2, 8), background=(),
+          natural=("Moon", "Mercury"),
+          ask="失物能否寻回、大致往哪找（**只做本命承诺层**）",
+          ref="references/09 · 第四节 4.5（失物）",
+          anchors=(("P1", "09-3.3"), ("P2", "09-4.5"), ("P3", "07-4.1"),
+                   ("P4", "08-3.1"), ("P5", "06-3.1")),
+          referral="⚠ **本条涉及失物**：本引擎没有「提问时刻盘」（horary），"
+                   "这里只判**本命承诺层**，不针对某一次具体失落给方位；"
+                   "具体某一次失物要用 horary（提问时刻盘）另判。",
+          falsify=(("ruler_weak_no_dignity", "得回的机会偏小"),
+                   ("no_contact", "无接触管道 → 不易自动寻回"))),
 )
 
 
@@ -586,6 +660,18 @@ FALSIFY_KEYWORDS_BY_TOPIC: dict[tuple[str, str], tuple[str, ...]] = {
     ("health", "ruler_in_loss_houses"): ("慢性", "反复", "隐", "拖", "恢复慢", "损耗"),
     ("study", "ruler_retrograde"): ("逆行", "反复", "回头", "延迟", "补考", "重来"),
     ("love", "no_contact"): ("没有管道", "没有连接", "靠主动", "得自己", "不会自动", "无接触"),
+    # v1.11.0：新增主题的「已触发改判」词表（各自的改判词与通用词不同）
+    ("family", "ruler_in_loss_houses"): ("家事", "耗神", "暗损", "拖累", "牵绊", "根基"),
+    ("family", "ruler_retrograde"): ("反复", "搬动", "居所", "回头", "折腾"),
+    ("children", "ruler_retrograde"): ("曲折", "反复", "延迟", "绕", "越来"),
+    ("friends", "ruler_in_loss_houses"): ("人际", "耗神", "暗损", "拖累", "被暗"),
+    ("relocation", "ruler_in_loss_houses"): ("牵绊", "原处", "反复", "拖", "受阻"),
+    ("relocation", "ruler_retrograde"): ("来回", "反复", "回头", "折腾", "返"),
+    ("journey", "ruler_in_loss_houses"): ("推迟", "受阻", "延后", "卡", "拖"),
+    ("journey", "ruler_retrograde"): ("反复", "回头", "来回", "返", "折返"),
+    ("litigation", "ruler_retrograde"): ("反复", "久拖", "缠", "延", "拖"),
+    ("litigation", "no_contact"): ("无接触", "没有接触", "沟通", "久拖", "管道"),
+    ("lost", "no_contact"): ("无接触", "不易", "寻回", "管道", "没有管道"),
 }
 
 
@@ -789,9 +875,10 @@ def _plain(s: str) -> str:
 
 
 # ── v1.8.1：人话层（**由 LLM 改写，脚本只给槽位与底稿**）─────────────────────
-#: 需要人话层的主题（试做：先只装「求财」；用户确认风格后逐个推广）。
+#: 需要人话层的主题（v1.11.0：`TOPICS` 全集都开槽位——每张卡两段，人话层 + 底稿）。
 PLAIN_TOPICS: frozenset[str] = frozenset(
-    {"self", "wealth", "career", "love", "health", "study"})   # v1.8.1：六条主题全开
+    {"self", "wealth", "career", "love", "health", "study",
+     "family", "children", "friends", "relocation", "journey", "litigation", "lost"})
 
 #: 改写要求（脚本只陈述**必须包含什么**，不提供句子——句子是解读，属 LLM）
 PLAIN_REQUIREMENTS: tuple[str, ...] = (
@@ -839,7 +926,7 @@ def _plain_slot(v: Verdict, *, markdown: bool = True, first: bool = True) -> lis
     """输出「待 LLM 改写」的槽位 + 改写要求 + 术语对照。**不生成任何解读句。**
 
     v1.8.6（子代理实跑 B8）：改写要求（9 条）+ 术语对照（16 行）原来**每个主题都插一份**，
-    6 个主题就是 700 余行重复文本。现在只在**第一节**详列，其余主题给一行指针。
+    早期 6 个主题就是 700 余行重复文本。现在只在**第一节**详列，其余主题给一行指针。
     """
     head = (f"**人话解读**：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）" if markdown
             else "人话解读：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）")

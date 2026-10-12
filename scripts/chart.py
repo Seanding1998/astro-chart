@@ -354,8 +354,10 @@ def main() -> None:
     from lib import verdicts as verdicts_mod
     verdict_lines = narrative_mod.report_section(subject)
     vlist = verdicts_mod.build(subject)
+    from lib import layers as layers_mod
+    guide_lines = layers_mod.guide_text(kind="chart")
     text = base_text.rstrip("\n") + "\n" + "\n".join(
-        rulers_lines + recept_lines + tpl_lines + verdict_lines) + "\n"
+        rulers_lines + recept_lines + tpl_lines + verdict_lines + guide_lines) + "\n"
     (outdir / f"{stem}_report.md").write_text(text, encoding="utf-8")
     print(text)
 
@@ -454,6 +456,11 @@ def main() -> None:
                 "data_source": "自检结果（`lib/selfcheck.py`）",
                 "command": cmd + " --verify",
                 "selfcheck": ["自检项与阈值见 `docs/maintenance.md`；五项自检由 `scripts/verify.py` 执行"]},
+            "08": {"body": layers_mod.guide_md(kind="chart").splitlines(),
+                   "summary": "继续深测：本次覆盖了什么、再补哪些输入能解锁什么、下一条命令",
+                   "data_source": "本产物目录（覆盖清单）＋ `SKILL.md` 路由表",
+                   "command": "无（引导回路；命令见本节表内）",
+                   "selfcheck": ["覆盖清单与本产物实际产出一致（13 主题 + 事实层）"]},
         },
         data={"birth": params.get("birth"), "config": params.get("config"),
               "location": {"source": loc.source, "lat": loc.lat, "lng": loc.lng,

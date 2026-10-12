@@ -49,6 +49,8 @@ import json
 import re
 from pathlib import Path
 
+from lib import verdicts as _vd
+
 # ── 契约常量 ───────────────────────────────────────────────────────
 REPORT_SCHEMA = "astro-chart/report/1"
 REPORT_FILE = "报告数据.json"
@@ -355,14 +357,15 @@ def _extract_eng_info(md: str, *, skip_title: str | None = None) -> tuple[str, l
     return text, eng
 
 
-#: 断语主题的固定顺序（`references/09` 第四节）——报告里每个主题各自成卡，不摊成一片
-_TOPIC_ORDER = ("自身与性情", "求财", "事业", "感情", "健康", "学业与远行")
+#: 断语主题的固定顺序（`references/09` 第四节）——报告里每个主题各自成卡，不摊成一片。
+#: v1.11.0：**从 `verdicts.TOPICS` 派生**，不再手抄——否则加主题时这里先落后（13 个主题漏同步过）。
+_TOPIC_ORDER = tuple(t.name for t in _vd.TOPICS)
 
 
 def _wrap_topic_cards(html: str) -> str:
     """把每个解读主题包成**独立卡片**（v1.8.1）。
 
-    用户反馈：自身/求财/事业/感情… 六个主题连成一片「摊大饼」，找不着边界。
+    用户反馈：自身/求财/事业/感情… 早期几个主题连成一片「摊大饼」，找不着边界。
     这里按主题标题切分，各自 `section.topic-card`，带标题栏与锚点（`#topic-3` 可直接跳转）。
     """
     pat = re.compile(r'<h([34]) class="md-h\1">(' + "|".join(map(re.escape, _TOPIC_ORDER)) + r')</h\1>')
@@ -572,6 +575,7 @@ code,.md-code{background:var(--code);border-radius:4px;padding:1px 5px;
 .layer-verdict{border-left:3px solid #e6d3a3;padding-left:14px}
 .layer-risk{border-left:3px solid #eec9c9;padding-left:14px}
 .layer-appendix{border-left:3px solid var(--line);padding-left:14px}
+.layer-guide{border-left:3px solid #bde3c8;padding-left:14px}
 
 /* 盘面三栏 */
 .chart-panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
@@ -676,7 +680,7 @@ code,.md-code{background:var(--code);border-radius:4px;padding:1px 5px;
 .eng-info>summary:hover{color:var(--ink)}
 .eng-info .eng-label{margin:8px 10px 4px;font-size:12px;color:var(--muted)}
 .eng-info pre{margin:0 10px 8px;font-size:12px;max-height:280px;overflow:auto}
-/* v1.8.1：解读主题各自成卡（自身/求财/事业/感情/健康/学业与远行），不摊成一片 */
+/* v1.8.1：解读主题各自成卡（每个主题一张），不摊成一片 */
 .topic-card{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);
   border-radius:var(--radius);padding:12px 16px 14px;margin:14px 0;scroll-margin-top:12px}
 .topic-card .topic-title{margin:0 0 8px;font-size:17px;font-weight:600;color:var(--ink);
@@ -1726,12 +1730,17 @@ def render_html(rd: dict) -> str:
     tr = rd.get("transit") or {}
     md_full = rd.get("md_full") or {}
     steps = rd.get("steps") or {}
-    titles = {"01": "本命盘", "02": "流年天象", "03": "次限", "04": "宫主星与接纳互容",
-              "05": "应期节点", "06": "断语与解读", "07": "独立校验"}
+    from lib import layers as _layers                     # 延迟导入（layers 顶层 import 本模块，避免环）
+    titles = dict(_layers.STEP_TITLES_BY_KIND.get(rd.get("kind"), _layers.STEP_TITLES))
     order = sorted(md_full)
-    verdict_keys = [k for k in order if k in ("06", "04")] if rd.get("kind") == "synastry" \
-        else [k for k in order if k == "06"]
-    other_keys = [k for k in order if k not in verdict_keys and k != "07"]
+    is_syn = rd.get("kind") == "synastry"
+    # 合盘的断语档在 04、继续深测在 06；本命/流年断语在 06、继续深测在 08
+    verdict_keys = [k for k in order if k == "04"] if is_syn else [k for k in order if k == "06"]
+    # v1.11.0：继续深测单独成节、进导航，不混进事实层
+    _guide_key = "06" if is_syn else "08"
+    guide_keys = [k for k in order if k == _guide_key]
+    other_keys = [k for k in order
+                  if k not in verdict_keys and k not in guide_keys and k != "07"]
 
     nav = ['<a class="toc-link" href="#sec-chart">星盘图</a>',
            '<a class="toc-link" href="#sec-natal">盘面</a>']
@@ -1743,6 +1752,8 @@ def render_html(rd: dict) -> str:
         nav.append(f'<a class="toc-link" href="#step-{k}">{_esc(titles.get(k, k))}</a>')
     nav.append('<a class="toc-link" href="#sec-risk">风险与反证</a>')
     nav.append('<a class="toc-link" href="#sec-review">独立审查结论</a>')
+    if guide_keys:
+        nav.append('<a class="toc-link" href="#sec-guide">继续深测</a>')
     nav.append('<a class="toc-link" href="#sec-appendix">附录全文</a>')
 
     badges = [f'<span class="badge badge-kind">{_esc(str(rd.get("kind") or ""))}</span>',
@@ -1798,6 +1809,16 @@ def render_html(rd: dict) -> str:
                          '<h2 class="section-title">附录全文</h2>'
                          f'<div class="appendix-md">{md_to_html(md_full[appendix_key])}</div></section>')
 
+    # v1.11.0：继续深测（`08`；合盘 `06`）——跑完之后的引导回路，单独成节
+    guide_html = ""
+    if guide_keys:
+        inner = "".join(
+            f'{md_to_html(strip_scaffold(md_full[k]), skip_title=titles.get(k))}'
+            for k in guide_keys)
+        guide_html = ('<section class="report-section layer-guide" id="sec-guide">'
+                      '<h2 class="section-title">继续深测</h2>'
+                      f'<div class="guide-md">{inner}</div></section>')
+
     declared = meta.get("declared") or {}
     calibre = ("；".join(x for x in [f"容许度：{declared.get('orb_note')}" if declared.get("orb_note") else "",
                                      f"相位种类：{declared.get('kind_text')}" if declared.get("kind_text") else "",
@@ -1833,6 +1854,7 @@ def render_html(rd: dict) -> str:
     <h2 class="section-title">独立审查结论（第 6 层）</h2>
     {_review_panel(rd)}
   </section>
+  {guide_html}
   {appendix_html}
   <div class="provenance-strip">口径声明：{_esc(_strip_inline_marks(calibre))}<br>
     数据来源：<code>{DATA_FILE}</code>（机器权威）+ 分步 md 全文（逐字）；渲染器：<code>scripts/generate_report.py</code>；

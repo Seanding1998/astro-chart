@@ -692,6 +692,9 @@ def main() -> None:
         natal_text, monthly_text, prog_text,
         "\n".join(rulers_lines + recept_lines + timing_lines + tpl_lines + verdict_lines),
     ])
+    # v1.11.0：单文件报告也带「继续深测」这一节（与分层 `08-继续深测.md` 同源）
+    from lib import layers as _layers_mod
+    report = report.rstrip("\n") + "\n" + "\n".join(_layers_mod.guide_text(kind="forecast")) + "\n"
     (outdir / "完整报告.md").write_text(report, encoding="utf-8")
 
     if degraded:
@@ -844,6 +847,13 @@ def main() -> None:
                 "data_source": "自检结果（`lib/selfcheck.py`）",
                 "command": cmd,
                 "selfcheck": ["自检项与阈值见 `docs/maintenance.md`；五项自检由 `scripts/verify.py` 执行"]},
+            "08": {"body": layers_mod.guide_md(kind="forecast",
+                                               start_year=args.start_year,
+                                               end_year=args.end_year).splitlines(),
+                   "summary": "继续深测：本次覆盖了什么、再补哪些输入能解锁什么、下一条命令",
+                   "data_source": "本产物目录（覆盖清单）＋ `SKILL.md` 路由表",
+                   "command": "无（引导回路；命令见本节表内）",
+                   "selfcheck": ["覆盖清单与本产物实际产出一致（13 主题 + 事实层 + 流年/次限）"]},
         },
         data={"birth": birth_info, "config": fc_params.get("config"),
               "location": {"source": loc.source, "lat": loc.lat, "lng": loc.lng,

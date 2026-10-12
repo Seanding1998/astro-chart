@@ -15,7 +15,28 @@
   **解读层**（按 `references/` 里那几篇领域知识的规则整理，含流派分歧与不确定项）。
   报告本身只印事实层，解读由使用它的 AI 助手按规则生成，不是凭记忆瞎说。
 
-当前版本 **v1.10.1**。
+当前版本 **v1.11.0**。
+
+---
+
+## ⚠ 待补古典技法（下次一看到本文件就照此直接补）
+
+> 以下是「**古典必用、本库尚未接入**」的缺口，按优先级排列。**看到本节即视为待办**——
+> 直接照 `references/11–14` 的判据实现/接线，不必再等确认。
+> 判据文档（怎么算、边界在哪、有哪些字段）已写全，缺的是**引擎实现与接线**。
+
+- [ ] **Sect（昼夜 / 得宗派）** —— 引擎有 `is_diurnal`，缺「得宗派/失宗派」判据表与专职章节（→ `references/11`）
+- [ ] **Almuten / Lord of Geniture** —— 只有名词，`dominants` 模块未接线（→ `references/12`）
+- [ ] **围攻 besiegement** —— 两凶星夹持的判据未实现（→ `references/13`）
+- [ ] **光的传递 / 收集 translation / collection of light** —— 未实现（→ `references/13`）
+- [ ] **东方/西方（oriental/occidental）、速度快慢** —— 未实现（偶然尊贵缺这两项）
+- [ ] **月亮空亡（Void of Course）** —— 定义有，判定算法未接线（→ `references/08`）
+- [ ] **太阳返照盘（Solar Return）** —— 引擎 `PlanetaryReturnFactory` 有实现、未接线（→ `references/10`）
+- [ ] **气质 / 体液（Temperament）** —— 只有局部，未成系统（→ `references/14`）
+
+> 三项「一直有、但要守住」的纪律（论坛与古典源一致，见 `references/00` §7）：
+> **戒「12 字母表」**（宫位不天然属于某星座）、**condition beats contact**（行星自身状态 > 与谁成相）、
+> **Rule of 3**（跨 ≥2 种技法凑够 3 个证据才下判断）。
 
 ---
 

@@ -34,6 +34,7 @@ STEP_TITLES = {
     "05": "应期节点",
     "06": "断语与解读",
     "07": "独立校验",
+    "08": "继续深测",
 }
 STEP_TITLES_SYNASTRY = {
     "01": "跨盘相位",
@@ -41,6 +42,7 @@ STEP_TITLES_SYNASTRY = {
     "03": "合盘报告",
     "04": "断语与解读",
     "05": "独立校验",
+    "06": "继续深测",
 }
 STEP_TITLES_BY_KIND: dict[str, dict[str, str]] = {
     "chart": STEP_TITLES,
@@ -82,6 +84,7 @@ REF_GUIDE_COMMON: dict[str, list[tuple[str, str]]] = {
     "06": [("references/09-断语模板与判断流程.md", "第三节（判断流程）+ 第七节（与引擎对齐）；第四节为模板"),
            ("references/06-报告口径与边界.md", "第三、四、七节")],
     "07": [],
+    "08": [],
 }
 
 REF_GUIDE_SYNASTRY: dict[str, list[tuple[str, str]]] = {
@@ -93,6 +96,7 @@ REF_GUIDE_SYNASTRY: dict[str, list[tuple[str, str]]] = {
     "04": [("references/09-断语模板与判断流程.md", "第三节 + 第七节；合盘措辞见 `references/05` 第六节"),
            ("references/06-报告口径与边界.md", "第三、四、七节")],
     "05": [],
+    "06": [],
 }
 REF_GUIDE_BY_KIND: dict[str, dict[str, list[tuple[str, str]]]] = {
     "chart": REF_GUIDE_COMMON,
@@ -138,9 +142,9 @@ TZ_SOURCE_CN = {
 
 #: 各任务类型实际会写出的分步（**单一权威**：`lib/product_check.py` 从这里导入，
 #: 报告渲染与产物闸门都按同一份清单判定，避免两处漂移）
-LAYERED_STEPS_FORECAST = STEP_ORDER                       # 01..07 全有
-LAYERED_STEPS_CHART = ("01", "04", "06", "07")            # 本命盘无 02/03/05
-LAYERED_STEPS_SYNASTRY = ("01", "02", "03", "04", "05")   # 合盘：跨盘相位/叠宫/报告/解读/校验
+LAYERED_STEPS_FORECAST = STEP_ORDER                       # 01..08 全有
+LAYERED_STEPS_CHART = ("01", "04", "06", "07", "08")      # 本命盘无 02/03/05
+LAYERED_STEPS_SYNASTRY = ("01", "02", "03", "04", "05", "06")  # 合盘：相位/叠宫/报告/解读/校验/继续深测
 LAYERED_STEPS_BY_KIND = {
     "chart": LAYERED_STEPS_CHART,
     "forecast": LAYERED_STEPS_FORECAST,
@@ -205,6 +209,9 @@ def step_md(key: str, *, body: list[str], command: str, data_source: str,
                              "上面的加载要求是给解读步用的）")
     else:
         ref_lines = ["- 已加载 references：无（本步为数据校验，不涉及解读）"]
+    # v1.11.0：「继续深测」步不是事实层也不是校验层，别套「数据校验」措辞
+    if key in ("08",) or (kind == "synastry" and key == "06"):
+        ref_lines = ["- 已加载 references：无（本步是**交付后的引导回路**：列本次覆盖与下一步输入，不引解读知识）"]
     if extra_refs:
         ref_lines += [f"  - {x}" for x in extra_refs]
 
@@ -371,6 +378,10 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
     if "07" in present:
         L.append("4. 复核：`" + step_filename("07", kind) + "` → `" + APPENDIX_FILE
                  + "` → 原始产物（`完整报告.md` / CSV 逐行可查）")
+    _guide_key = "08" if kind in ("chart", "forecast") else "06"
+    if _guide_key in present:
+        L.append(f"5. 继续深测：`{step_filename(_guide_key, kind)}`"
+                 "（本次覆盖了什么、再补哪些输入能解锁什么、下一条命令）")
     L.append("")
 
     if absent:
@@ -407,6 +418,123 @@ _VERIFY_ROUTE_NO_PARAMS = (
     "取得 `<盘名>_params.json`，再 `scripts/verify.py "
     "<本目录>/_scratch/chart_verify/<盘名>_params.json`——**路径要带子目录**"
     "（v1.8.8：验收跑盘照裸文件名跑过，exit 3）")
+
+
+# ── v1.11.0：报告后「继续深测指南」────────────────────────────────────────
+#: 三步走：本次覆盖了什么 → 再补什么输入能解锁什么 → 下一条命令（照抄可复跑）。
+#: 这是**跑完交付之后**的引导回路（此前所有输入都在跑盘前一次问清，跑完只打印文件路径）。
+def guide_md(*, kind: str = "forecast",
+             start_year: int | None = None, end_year: int | None = None) -> str:
+    """`08-继续深测.md`（合盘为 `06-继续深测.md`）：本次覆盖 + 下一步能补什么。
+
+    正文**不带标题与引言**——`step_md()` 已经加了 `# NN · 继续深测` 与 `> 本节由…` 行。
+    """
+    from lib import verdicts as _vd                          # 延迟导入，避免环
+    scope = "／".join(t.name for t in _vd.TOPICS)
+    L: list[str] = []
+
+    L += ["## 本次已经覆盖", ""]
+    if kind in ("chart", "forecast"):
+        L += ["- **事实层与技法层**：本命盘（星体/宫位/四轴/相位）、宫主星与接纳互容"
+              + ("、流年天象、次限、应期节点" if kind == "forecast" else "")
+              + "——都是可逐行复核的盘面事实。",
+              f"- **断语层（共 {len(_vd.TOPICS)} 个主题，脚本已出底稿）**：{scope}。"
+              "其中失物／词讼／出行三条本质是问事（horary），脚本只出**本命承诺层**。",
+              "- **校验层**：数据五项自检 + 产物闸门；独立审查（第 6 层）由隔离子代理执行一轮。"]
+    else:
+        L += ["- **事实层**：跨盘相位、双向叠宫（两张盘各自的本命结论不在本产物里）。",
+              "- **断语层**：合盘的关系互动断语（骨架留待 agent 按 `references/05` 补齐）。",
+              "- **校验层**：独立校验（第 6 层）由隔离子代理执行一轮。"]
+
+    L += ["", "## 再补什么 → 能解锁什么 → 下一条命令", "",
+          "> 下表「想更进一步」是**你还能给的输入/想做的事**；「下一条命令」照抄即可",
+          "> （把 `<>` 换成实际值，在 skill 根目录执行）。当前脚本**按主题固定**出断语，",
+          "> 指定「具体问题」需由 agent 另做定向应期。",
+          "", "| 想更进一步（补什么） | 能解锁什么 | 下一条命令 |", "|---|---|---|"]
+
+    if kind in ("chart", "forecast"):
+        rows = [
+            ("把出生时间精确到分钟（拿出生证/问家人）",
+             "宫头、四轴、宫位归属与所有时限更稳",
+             "`venv/Scripts/python.exe scripts/chart.py --date <出生日期> --time <出生时间> "
+             "--city <城市> --name <盘名> --time-sensitive 15`"),
+            ("给具体问题 + 关心的年份",
+             "由 agent 按 `references/09` 做**定向应期**（当前脚本只按主题固定出，不接自由提问）",
+             "把问题与年份直接告诉 agent（无需另外的命令）"),
+            ("延长流年区间",
+             "更远的应期窗口（当前默认 3 年一段）",
+             "`venv/Scripts/python.exe scripts/forecast.py --date <出生日期> --time <出生时间> "
+             "--city <城市> --name <盘名> --start-year <起> --end-year <止>`"),
+            ("给对方出生数据",
+             "合盘（关系互动）：先各自出一张盘，再合盘",
+             "先 `scripts/chart.py … --outdir <A目录>`、`scripts/chart.py … --outdir <B目录>`，"
+             "再 `scripts/synastry.py --a <A目录>/<A>_params.json --b <B目录>/<B>_params.json`"),
+            ("太阳返照 / 月返 / 三限",
+             "逐年（日返）或每月（月返）的聚焦盘、三次推运",
+             "⚠ **本版未接入**（引擎日返有实现、未接线；三限引擎无实现）——需自备或另建，本工具暂不产"),
+            ("失物 / 找人 / 词讼等「当下问事」",
+             "针对某一次具体事件的判断（horary）",
+             "⚠ 需**提问时刻盘**（不是出生盘），本引擎不产 horary；`references/09` §4.5–4.7 只有本命承诺层口径"),
+            ("校正经纬度 / 真太阳时",
+             "出生地定位与时区更准（尤其 1949 年前地方时、1986–1991 夏令时）",
+             "`--lat <纬> --lng <经> --tz <时区>` 显式给（替代 `--city` 查表）"),
+        ]
+    else:
+        rows = [
+            ("各自单独出一张本命盘",
+             "合盘要的两份 `_params.json`（本产物只做互动，不含单盘结论）",
+             "`venv/Scripts/python.exe scripts/chart.py --date <出生日期> --time <出生时间> "
+             "--city <城市> --name <盘名> --outdir <目录>`"),
+            ("调整紧密相位阈值",
+             "更松/更紧的跨盘相位集合",
+             "`venv/Scripts/python.exe scripts/synastry.py --a <A参数> --b <B参数> --orb-keep 4.0`"),
+            ("要双轮盘图",
+             "两张盘同框的 SVG（给就必须出，缺了报错）",
+             "在上面的 `synastry.py` 命令后加 `--chart`"),
+            ("给具体关系问题 + 年份",
+             "针对「这段关系什么时候动」的定向判断（由 agent 按 `references/05` 做）",
+             "把问题与年份直接告诉 agent"),
+        ]
+    L += [f"| {a} | {b} | {c} |" for a, b, c in rows]
+
+    L += ["", "## 口径声明（现代 / 古典分层）", "",
+          "- 本产物**以古典口径为准**：宫主星取**宫头星座的古典庙主**、判读用必然/偶然尊贵与接纳互容、",
+          "  应期用主星限／法达／太阳弧／黄道释放／主限（时限术）。",
+          "- **现代守护星（天蝎=冥王、水瓶=天王、双鱼=海王）与三王星、凯龙只作说明，不进入古典循环**：",
+          "  它们不参与尊贵/接纳/互容，也不能替代庙主断事（与「外行星不守护星座」的古典共识一致）。",
+          "- 次限／太阳弧属现代主流技法，本库**分层使用**，不与主星限/法达/主限混为一谈。"]
+    return "\n".join(L) + "\n"
+
+
+def guide_text(*, kind: str = "forecast") -> list[str]:
+    """`guide_md` 的**定宽纯文本版**（给 `完整报告.md` / `<盘名>_report.md` 的单文件报告）。"""
+    from lib import verdicts as _vd
+    scope = "／".join(t.name for t in _vd.TOPICS)
+    L = ["", "------------------------------------------------------------------------",
+         "  【继续深测】本次覆盖了什么、再补哪些输入能解锁什么",
+         "------------------------------------------------------------------------"]
+    if kind in ("chart", "forecast"):
+        L += [f"  本次已出断语的主题共 {len(_vd.TOPICS)} 个：{scope}",
+              "  （失物／词讼／出行三条本质是问事 horary，只出**本命承诺层**）",
+              "  再补什么 → 能解锁什么 → 下一条命令（把 <> 换成实际值）：",
+              "    · 把出生时间精确到分钟 → 宫头/四轴/时限更稳 → chart.py … --time-sensitive 15",
+              "    · 给具体问题 + 年份 → agent 做定向应期（脚本按主题固定出）",
+              "    · 延长流年区间 → 更远应期 → forecast.py … --start-year <起> --end-year <止>",
+              "    · 给对方出生数据 → 合盘 → 先各自 chart.py，再 synastry.py --a <A>_params.json --b <B>_params.json",
+              "    · 太阳返照/月返/三限 → ⚠ 本版未接入（需自备或另建）",
+              "    · 失物/找人/词讼等「当下问事」→ ⚠ 需提问时刻盘（horary），本引擎不产",
+              "    · 校正经纬度/真太阳时 → --lat/--lng/--tz 显式给（替代 --city 查表）"]
+    else:
+        L += ["  本次已覆盖：跨盘相位 + 双向叠宫（单盘结论不在本产物里）",
+              "  再补什么 → 能解锁什么 → 下一条命令：",
+              "    · 各自单独出一张本命盘 → 合盘要的 _params.json → chart.py … --outdir <目录>",
+              "    · 调整紧密相位阈值 → synastry.py --a <A> --b <B> --orb-keep 4.0",
+              "    · 要双轮盘图 → 上面的命令加 --chart",
+              "    · 给具体关系问题 + 年份 → agent 按 references/05 做定向判断"]
+    L += ["  口径：本产物以古典口径为准（庙主/尊贵/接纳/时限术）；",
+          "        现代守护星（冥/天/海）与三王星、凯龙只作说明，不进入古典循环。"]
+    return L
+
 
 def appendix_md(*, params: dict, kind: str, version: str,
                 degraded: dict | None = None,
@@ -492,7 +620,11 @@ def appendix_md(*, params: dict, kind: str, version: str,
          # v1.6.0（独立终审 S3）：分值口径必须声明，否则两套计分混用会翻结论
          f"| 偶然状态计分 | **引擎简化分**：角宫 +2 / 续宫 +1 / 果宫 0；逆行 −2；燃烧 −2 / 太阳光束内 −1"
          f"（`scripts/lib/verdicts.py`）。⚠ 与 `references/07` 引的 Lilly《CA》p.115（7/4/11 宫 +4、"
-         f"2/5 宫 +3、6/8 宫 −2、光束内 −4）**不是同一套**——本报告一律用前者，比较时别混用 |", ""]
+         f"2/5 宫 +3、6/8 宫 −2、光束内 −4）**不是同一套**——本报告一律用前者，比较时别混用 |",
+         # v1.11.0（D 线）：现代/古典分层口径——断语一律古典，现代守护星/三王星/凯龙只作说明
+         f"| 现代 / 古典分层 | 断语**以古典口径为准**（宫头古典庙主、必然/偶然尊贵、接纳互容、时限术）；"
+         f"**现代守护星（天蝎=冥王、水瓶=天王、双鱼=海王）与三王星、凯龙只作说明，不进入古典循环**"
+         f"——不参与尊贵/接纳/互容，也不能替代庙主断事（`references/11`–`14` 的判据层多为**本版未接入**） |", ""]
 
     L += ["## 不确定与撤回规则", "",
           "- 出生时间精度不足时，按 `SKILL.md` 第 1 层的降级表**撤回**上升/天顶/宫头/宫位归属等结论，"

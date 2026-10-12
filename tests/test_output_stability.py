@@ -24,8 +24,8 @@ BASE = SKILL_ROOT / "tests" / "baseline"
 
 # 基线与当前代码下「含凯龙的行」数量（实测）。容差 ±5：凯龙事件时刻挪动可能让某个月
 # 多一条/少一条，但不该出现数量级变化。
-CHIRON_LINES = {"本人": 75, "叶": 75, "张": 76}
-CHART_CHIRON_LINES = {"本人": 7, "叶": 4, "张": 7}
+CHIRON_LINES = {"本人": 76, "叶": 76, "张": 80}
+CHART_CHIRON_LINES = {"本人": 8, "叶": 5, "张": 8}
 FROZEN = SKILL_ROOT / "tests" / "frozen"
 
 

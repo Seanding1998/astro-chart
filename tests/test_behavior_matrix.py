@@ -22,7 +22,8 @@ BASE = ["--name", "mx", "--date", "1990-01-20", "--time", "09:20",
         "--lat", "34.7466", "--lng", "113.6254", "--tz", "Asia/Shanghai"]
 
 CHART_LAYERS = ("00-目录.md", "01-本命盘.md", "04-宫主星与接纳互容.md",
-                "06-断语与解读.md", "07-独立校验.md", "附论-精度与不确定性.md",
+                "06-断语与解读.md", "07-独立校验.md", "08-继续深测.md",
+                "附论-精度与不确定性.md",
                 "chart-data.json", "报告数据.json", "report.html")
 
 
@@ -43,7 +44,7 @@ def _assert_full_layers(d: Path) -> None:
     missing = [f for f in CHART_LAYERS if not (d / f).is_file()]
     assert not missing, f"分层产物不齐（这正是 v1.5.0 的「5 文件半成品」问题）: {missing}"
     data = json.loads((d / "chart-data.json").read_text(encoding="utf-8"))
-    assert data["layered"]["steps"] == ["01", "04", "06", "07"]
+    assert data["layered"]["steps"] == ["01", "04", "06", "07", "08"]
 
 
 # ── 行 1：默认 Placidus ────────────────────────────────────────────────

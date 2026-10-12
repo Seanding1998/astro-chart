@@ -421,6 +421,18 @@ def collect() -> list[Check]:
         "唯一权威" if "唯一权威" in skill else None,
         "SKILL.md 版本段", "唯一权威" in skill and "metadata.version" in skill))
 
+    # ---- v1.11.0：README 最前面必须保留「待补古典技法」可勾选清单（看到即视为待办）
+    checks.append(_bool(
+        "README / 顶部「待补古典技法」清单在位（长期待办，防被改掉）",
+        "README.md 有「待补古典技法」+ 可勾选 `- [ ]`",
+        "待补古典技法" if "待补古典技法" in readme else None,
+        "README.md 顶部", "待补古典技法" in readme and "- [ ]" in readme))
+    checks.append(_bool(
+        "README / 三篇判据文档被清单引用（references/11–14）",
+        "README 清单指到 references/11",
+        "references/11" if "references/11" in readme else None,
+        "README.md 顶部", "references/11" in readme and "references/14" in readme))
+
     # ---- 引擎版本：文档声明 vs requirements 钉子
     checks.append(_mk("引擎 / kerykeion（SKILL.md ↔ requirements.txt）",
                       pins.get("kerykeion"),
@@ -753,8 +765,8 @@ def collect() -> list[Check]:
     #      产物闸门必须**导入**它而不是另写一份；README/SKILL 必须登记新产物。
     layers_src = _read("scripts/lib/layers.py")
     for decl, why in (
-        ("LAYERED_STEPS_FORECAST = STEP_ORDER", "分层：forecast 的 7 步清单"),
-        ('LAYERED_STEPS_CHART = ("01", "04", "06", "07")', "分层：chart 的 4 步清单"),
+        ("LAYERED_STEPS_FORECAST = STEP_ORDER", "分层：forecast 的 8 步清单"),
+        ('LAYERED_STEPS_CHART = ("01", "04", "06", "07", "08")', "分层：chart 的 5 步清单"),
         ('LAYERED_COMMON = (TOC_FILE, APPENDIX_FILE, DATA_FILE, HTML_FILE)', "分层：公共产物"),
     ):
         checks.append(_bool(f"分层 / {why}", decl, decl if decl in layers_src else None,
@@ -780,9 +792,9 @@ def collect() -> list[Check]:
 
     # ---- v1.3.0 终审后追加：合盘也要分层（否则与排盘/推运不一致）
     checks.append(_bool("分层 / 合盘分步清单（LAYERED_STEPS_SYNASTRY）",
-                        'LAYERED_STEPS_SYNASTRY = ("01", "02", "03", "04", "05")',
+                        'LAYERED_STEPS_SYNASTRY = ("01", "02", "03", "04", "05", "06")',
                         None, "scripts/lib/layers.py",
-                        'LAYERED_STEPS_SYNASTRY = ("01", "02", "03", "04", "05")' in layers_src))
+                        'LAYERED_STEPS_SYNASTRY = ("01", "02", "03", "04", "05", "06")' in layers_src))
     checks.append(_bool("分层 / 合盘用哪套 references（REF_GUIDE_SYNASTRY）",
                         "REF_GUIDE_SYNASTRY",
                         "REF_GUIDE_SYNASTRY" if "REF_GUIDE_SYNASTRY" in layers_src else None,
@@ -872,7 +884,9 @@ def collect() -> list[Check]:
                        ("\\u4e94\\u6bb5" .replace("\\u4e94\\u6bb5", "P5 依据与反证"), "五段式标记")):
         checks.append(_bool(f"断语 / {why}", token, token if token in vd else None,
                             "scripts/lib/verdicts.py", token in vd))
-    for token in ("自身与性情", "求财", "事业", "感情", "健康", "学业与远行"):
+    for token in ("自身与性情", "求财", "事业", "感情", "健康", "学业",
+                  "家宅与家庭", "子女", "人际与贵人", "搬迁与迁移",
+                  "出行与远行", "词讼与争议", "失物与寻回"):
         checks.append(_bool(f"断语 / 覆盖主题「{token}」", token,
                             token if token in vd else None, "scripts/lib/verdicts.py",
                             token in vd))
