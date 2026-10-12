@@ -9,13 +9,15 @@
 """
 from __future__ import annotations
 
+import os
 import sys
 from datetime import date, datetime
+from pathlib import Path
 
 from lib import exitcodes
 
 __all__ = ["date_tuple", "time_tuple", "year_range", "timezone_name", "step_minutes",
-           "name_token"]
+           "name_token", "desktop_dir", "resolve_outdir"]
 
 #: 星历可算区间（se1 文件实测覆盖）：超出即 INPUT(3)，与「数据没过自检(FAIL)」分开。
 EPHE_MIN_DATE = date(1850, 1, 2)
@@ -154,3 +156,49 @@ def name_token(value: str, *, field: str = "--name") -> str:
         _bad(f"{field} 不能含路径分隔符/控制字符或 `..`：{value!r}\n"
              f"  名字只用来拼文件名，请用纯文字（空格会被换成下划线）")
     return raw
+
+
+def desktop_dir() -> Path:
+    """桌面目录。优先 `$ZCODE_ASTRO_DESKTOP`（测试/CI 用它把「桌面」指到临时目录，
+    免得真往用户桌面写东西），否则 Windows 取 `~/Desktop`、其它平台取 `~/Desktop`
+    （存在才用），都不在就退回用户主目录。"""
+    override = os.environ.get("ZCODE_ASTRO_DESKTOP", "").strip()
+    if override:
+        return Path(override)
+    home = Path.home()
+    for cand in (home / "Desktop", home / "桌面"):
+        if cand.is_dir():
+            return cand
+    return home
+
+
+def resolve_outdir(raw: str | None, *, kind: str, name: str,
+                   start_year: int | None = None, end_year: int | None = None,
+                   name_b: str | None = None) -> Path:
+    """定产物目录：给了 `--outdir` 就用它；没给就在**桌面**建一个带日期与盘名的目录。
+
+    目录布局（v1.10.0）：顶层放整盘报告 + 每小节报告 + 数据/星图，工程文件（临时脚本、
+    备份、草稿）进其下的 `_scratch/`（见 SKILL 第 2 层与「产物目录卫生」）。命名：
+      - 本命：`<今天>_<盘名>`（如 `2026-10-12_张三`）
+      - 流年：`<今天>_<盘名>_流年<起>-<止>`
+      - 合盘：`<今天>_合盘_<A>×<B>`
+    中文/空格等由 `name_token` 先净化。建目录失败（无权限等）→ INPUT(3) 并给可读提示。
+    """
+    if raw and str(raw).strip():
+        return Path(str(raw).strip())
+    today = date.today().isoformat()
+    if kind == "chart":
+        leaf = f"{today}_{name}"
+    elif kind == "forecast":
+        leaf = f"{today}_{name}_流年{start_year}-{end_year}"
+    elif kind == "synastry":
+        leaf = f"{today}_合盘_{name}×{name_b or '对方'}"
+    else:
+        leaf = f"{today}_{name}"
+    target = desktop_dir() / leaf
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        _bad(f"没给 --outdir，想在桌面建目录 {target} 但失败了：{exc}\n"
+             f"  改用 --outdir 指定一个可写目录，或检查权限/磁盘")
+    return target

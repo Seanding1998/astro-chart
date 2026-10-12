@@ -165,8 +165,8 @@ def main() -> None:
     ap.add_argument("--assume-beijing-time", action="store_true",
                     help="用户确认按北京时间（UTC+8）处理时用；会在产物里留痕并提示经度差")
     ap.add_argument("--house-system", default="P", help="P=Placidus")
-    ap.add_argument("--outdir", required=True,
-                    help="产物目录（必填；脚本不自己建桌面文件夹）")
+    ap.add_argument("--outdir", default=None,
+                    help="产物目录；不给则在桌面建 <今天>_<盘名>/（顶层放报告、_scratch/ 放工程文件）")
     ap.add_argument("--verbose", action="store_true",
                     help="恢复星历库的降级警告")
     ap.add_argument("--allow-degraded", action="store_true",
@@ -191,6 +191,10 @@ def main() -> None:
     # 不再出现「HTML 是旧版 06」的陈旧副本（F-20 / F-24）。
     if args.republish_layers:
         from lib import report_render
+        if not args.outdir:
+            print("--republish-layers 必须配 --outdir（要重渲染的是别处已存在的产物目录）",
+                  file=sys.stderr)
+            sys.exit(exitcodes.INPUT)
         res = report_render.republish(Path(args.outdir))
         for c in res.get("republished") or []:
             print(f"↻ 已回写 {c}")
@@ -323,8 +327,8 @@ def main() -> None:
         key=lambda x: x["orb"],
     )
 
-    # 产物目录**必须显式给**：不再自动往桌面建「任务文件夹」（用户明确不要这种东西）。
-    outdir = Path(args.outdir)
+    # 产物目录：给了 --outdir 就用它；没给则在**桌面**建 <今天>_<盘名>/（v1.10.0）。
+    outdir = inputs.resolve_outdir(args.outdir, kind="chart", name=args.name)
     outdir.mkdir(parents=True, exist_ok=True)
     stem = args.name.replace(" ", "_")
 

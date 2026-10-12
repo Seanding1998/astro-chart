@@ -7,7 +7,7 @@
       --lat 34.7466 --lng 113.6254 --tz Asia/Shanghai \
       --city Zhengzhou --nation CN --start-year 2026 --end-year 2028
 
-产出到 --outdir （不给就在**桌面**建一个任务文件夹，见下）:
+产出到 --outdir （不给就在**桌面**建 <今天>_<盘名>_流年<起>-<止>/，见下）:
   完整报告.md          本命盘 + 逐月天象 + 次限，直接读这个
   流年相位.csv/.json    全部精准相位，机器处理用
   本命盘.svg            星盘图
@@ -561,8 +561,8 @@ def main() -> None:
     ap.add_argument("--house-system", default="P", help="P=Placidus（默认）")
     ap.add_argument("--start-year", type=int, default=None, help="流年起始年（除 --republish-layers 外必填）")
     ap.add_argument("--end-year", type=int, default=None, help="流年结束年（除 --republish-layers 外必填）")
-    ap.add_argument("--outdir", required=True,
-                    help="产物目录（必填；脚本不自己建桌面文件夹）")
+    ap.add_argument("--outdir", default=None,
+                    help="产物目录；不给则在桌面建 <今天>_<盘名>_流年<起>-<止>/")
     ap.add_argument("--verbose", action="store_true",
                     help="恢复星历库的降级警告（排查凯龙数据源时用）")
     ap.add_argument("--allow-degraded", action="store_true",
@@ -583,6 +583,9 @@ def main() -> None:
     # v1.6.0（A7）：只重渲染，不重算——见 chart.py 同名分支。
     if args.republish_layers:
         from lib import report_render
+        if not args.outdir:
+            print("--republish-layers 必须配 --outdir", file=sys.stderr)
+            sys.exit(exitcodes.INPUT)
         res = report_render.republish(Path(args.outdir))
         for c in res.get("republished") or []:
             print(f"↻ 已回写 {c}")
@@ -646,8 +649,9 @@ def main() -> None:
     degraded = gate_degraded or eph_mod.apply_chiron(NATAL)
     NATAL_CUSPS = [getattr(NATAL, k).abs_pos for k in CUSP_KEYS]
 
-    # 产物目录**必须显式给**：脚本自己不往桌面写任何东西（桌面只放用户要的新盘产物）。
-    outdir = Path(args.outdir)
+    # 产物目录：给了 --outdir 就用它；没给则在桌面建 <今天>_<盘名>_流年<起>-<止>/（v1.10.0）。
+    outdir = inputs.resolve_outdir(args.outdir, kind="forecast", name=args.name,
+                                   start_year=args.start_year, end_year=args.end_year)
     outdir.mkdir(parents=True, exist_ok=True)
 
     print(f"流年范围 {args.start_year}-{args.end_year}（约 20 秒）...")

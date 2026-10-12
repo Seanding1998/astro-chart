@@ -65,7 +65,7 @@ astro-chart/
 | `references/` 领域知识文件的增删改名 | `SKILL.md` 第 5 层的加载路由表 | `check_release_consistency.py` |
 | `scripts/` 的 CLI 参数或产出文件名 | `SKILL.md` 第 3 层命令段、`README.md` 产出表、`tests/_capture_baseline.py` | `release_check.py` |
 | 首检步骤 / 依赖清单 | `scripts/setup.py`、`requirements.txt`、`docs/troubleshooting.md`、`README.md` 第 1–2 节 | 冷装重跑一遍（§6） |
-| 产物目录约定（`--outdir` 必填、脚本不自己建文件夹） | 三个入口脚本的参数定义、`SKILL.md` 第 2 层、`README.md` 用法段 | `check_release_consistency.py` + 单测 |
+| 产物目录约定（`--outdir` 可选，不给则默认落桌面 `<今天>_<盘名>/`） | 三个入口脚本的参数定义＋`inputs.resolve_outdir()`、`SKILL.md` 第 2 层、`README.md` 用法段 | `check_release_consistency.py` + 单测 |
 | 流年 CSV 的列 | `lib/forecast_consts.py`（唯一权威）、`SKILL.md` 口径总表、`README.md` 产出表 | `check_release_consistency.py` + `test_product_check.py` |
 | 产物闸门判据（该查什么） | `lib/product_check.py`、`scripts/product_check.py`、`SKILL.md` 第 7 层表格 | `test_product_check.py`（正例必须仍通过） |
 | **分层交付的分步清单 / 文件名 / 【本节·输出】四键** | `lib/layers.py`（**单一权威**：`STEP_TITLES` / `LAYERED_STEPS_*` / `LAYERED_BLOCK_KEYS` / `DATA_SCHEMA`）、`lib/product_check.py`（导入上述常量，不另写一份）、`README.md` 产出表、`SKILL.md` 第 7 层 | `tests/test_layers.py` + `release_check.py`（产物闸门） |
@@ -315,8 +315,8 @@ kerykeion 的成相循环并逐行验证，风险高于换后端。
 ## 9.4 参照盘换合成资料 + 旧资料从 git 历史清除（v1.9.0 已完成）
 
 **已完成（代码树）**：三个参照盘（本人／叶／张）换成**合成**出生资料——保留匿名标签
-`本人/叶/张`（不是真名），日期/时间/城市/经纬度全部虚构：本人 一张参照盘（见 tests/conftest.py::CHART_CMDS）、
-叶 一张参照盘（见 tests/conftest.py::CHART_CMDS）、张 一张参照盘（见 tests/conftest.py::CHART_CMDS）。同步更新了 `conftest.py::CHART_CMDS`、
+`本人/叶/张`（不是真名），日期/时间/城市/经纬度全部虚构（**具体值只写在
+`tests/conftest.py::CHART_CMDS` 一处，不在文档里复述**）。同步更新了 `conftest.py::CHART_CMDS`、
 `_capture_baseline.py::CHARTS`、`tests/baseline/**`（含 `baseline.json` 哈希）、
 `tests/frozen/**`、各测试里的期望值、`SKILL.md`／`README.md`／`docs/`／`examples/` 示例、
 CI 冒烟命令与 `setup.py`／`preflight.py` 冒烟盘。

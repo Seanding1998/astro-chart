@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -243,19 +244,24 @@ def boundary_checks() -> list[dict]:
     add(f"测试收集数 ≥ {MIN_TESTS}（防删测试绕过闸门）",
         n >= MIN_TESTS, f"实际收集 {n} 条")
 
-    # (3) 产物目录必填冒烟（脚本绝不自己往桌面建文件夹）
+    # (3) 产物目录冒烟（v1.10.0）：不给 --outdir → 在桌面默认目录里落产物（exit 0）；
+    #     给了 --outdir → 落进指定目录。测试用 ZCODE_ASTRO_DESKTOP 把「桌面」指到临时目录，
+    #     免得真往用户桌面写东西。
     try:
         with tempfile.TemporaryDirectory() as td:
+            fake_desktop = Path(td) / "Desktop"
+            env = {**os.environ, "ZCODE_ASTRO_DESKTOP": str(fake_desktop)}
             r = subprocess.run(
                 [sys.executable, "scripts/chart.py", "--name", "冒烟",
                  "--date", "1990-01-20", "--time", "12:00",
                  "--lat", "30", "--lng", "120", "--tz", "Asia/Shanghai"],
                 cwd=SKILL_ROOT, capture_output=True, text=True,
-                encoding="utf-8", errors="replace")
-            ok = r.returncode == 3 and "outdir" in (r.stderr or "")
-            add("产物目录必填（不给 --outdir → INPUT 3，不建任何文件夹）", ok,
-                f"exit={r.returncode}")
-            # 反过来：给了 --outdir，必须在**指定目录**里落产物，别处不落
+                encoding="utf-8", errors="replace", env=env)
+            made = list(fake_desktop.glob("*/冒烟_report.md")) if fake_desktop.is_dir() else []
+            add("不给 --outdir → 在桌面默认目录落产物（exit 0）",
+                r.returncode == 0 and len(made) == 1,
+                f"exit={r.returncode} 产出={len(made)}")
+            # 给了 --outdir，必须在**指定目录**里落产物
             out = Path(td) / "ok"
             r2 = subprocess.run(
                 [sys.executable, "scripts/chart.py", "--name", "冒烟",
@@ -263,11 +269,11 @@ def boundary_checks() -> list[dict]:
                  "--lat", "30", "--lng", "120", "--tz", "Asia/Shanghai",
                  "--outdir", str(out)],
                 cwd=SKILL_ROOT, capture_output=True, text=True,
-                encoding="utf-8", errors="replace")
+                encoding="utf-8", errors="replace", env=env)
             add("显式 --outdir 产物落进指定目录", r2.returncode == 0 and (out / "冒烟_report.md").is_file(),
                 f"exit={r2.returncode}")
     except Exception as exc:                     # noqa: BLE001
-        add("产物目录必填冒烟", False, f"异常: {exc}")
+        add("产物目录冒烟", False, f"异常: {exc}")
 
     return results
 

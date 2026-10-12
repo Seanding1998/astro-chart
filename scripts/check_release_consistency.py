@@ -16,7 +16,7 @@ SKILL.md 里写死了 `0.0065 角分`、`3 年分块`、`1200 天`、`日月 8°
 - 点位：`十大行星 + 凯龙 + 北交点 + 上升 + 天顶` ↔ `len(lib.contexts.KEY_CN) == 14`
 - 相位：`主相位 + 半六合/梅花` ↔ `lib.contexts.MAJOR/MINOR`
 - 星历：`docs/troubleshooting.md` 里的字节数 ↔ `lib.ephemeris.EPHE_FILES`
-- 产物目录：三个入口脚本必须要求显式 --outdir（脚本不许自己往桌面建文件夹）
+- 产物目录：三个入口脚本的 `--outdir` 可选，不给时经 `inputs.resolve_outdir()` 默认落桌面产出目录
 - 许可证：frontmatter `license` ↔ `lib.report.provenance()` 里的 license 段 ↔ `LICENSE` 文件
 
 **只读，不改任何文件。** 退出码 0 = 全过，1 = 有漂移（`scripts/release_check.py`
@@ -484,16 +484,22 @@ def collect() -> list[Check]:
                           _search(rf"{re.escape(fname)}\s+(\d+)\s*B", trouble),
                           "docs/troubleshooting.md 冷装段"))
 
-    # ---- 产物目录：三个入口脚本必须**要求**显式 --outdir（脚本不许自己往桌面建文件夹）
+    # ---- 产物目录（v1.10.0）：--outdir 可选，不给时默认落桌面产出目录；**三个入口都必须
+    #      走 inputs.resolve_outdir()**（口径单一），且不再引用已删除的任务目录协议。
     for script, rel in ((_read("scripts/chart.py"), "scripts/chart.py"),
                         (_read("scripts/forecast.py"), "scripts/forecast.py"),
                         (_read("scripts/synastry.py"), "scripts/synastry.py")):
         checks.append(_bool(
-            f"产物目录 / {rel} 的 --outdir 是必填",
-            'ap.add_argument("--outdir", required=True',
-            'ap.add_argument("--outdir", required=True'
-            if 'ap.add_argument("--outdir", required=True' in script else None,
-            rel, 'ap.add_argument("--outdir", required=True' in script))
+            f"产物目录 / {rel} 走 resolve_outdir（不给就近桌面默认）",
+            'resolve_outdir(',
+            'resolve_outdir(' if 'resolve_outdir(' in script else None,
+            rel, 'resolve_outdir(' in script))
+        checks.append(_bool(
+            f"产物目录 / {rel} 的 --outdir 不再是硬盘要求",
+            'ap.add_argument("--outdir", default=None',
+            'ap.add_argument("--outdir", default=None'
+            if 'ap.add_argument("--outdir", default=None' in script else None,
+            rel, 'ap.add_argument("--outdir", default=None' in script))
         checks.append(_bool(
             f"产物目录 / {rel} 不再引用已删除的任务目录协议",
             "无 case_dir / create_temp_case / finalize_case",
@@ -1102,14 +1108,14 @@ def collect() -> list[Check]:
 
     # ‥ 4e) v1.8.0（批次 6）：三处下沉——算法进代码、算例进测试、范例进 examples/
     ex_dir = SKILL_ROOT / "examples"
-    ex_files = sorted(p.name for p in ex_dir.glob("范例-*.md")) if ex_dir.is_dir() else []
+    ex_files = sorted(p.name for p in ex_dir.glob("*.md")) if ex_dir.is_dir() else []
     tm = _read("scripts/lib/timing.py")
     sec08 = _block(_read("references/08-应期与断事.md"), "## 第五节")
     sec09 = _block(_read("references/09-断语模板与判断流程.md"), "## 第五节")
     sec03 = _block(_read("references/03-行运.md"), "### 4.1 ")
-    checks.append(_bool("下沉 / examples/ 三个范例 + README 在位", "3 + README",
+    checks.append(_bool("下沉 / examples/ 骨架 + README 在位", "README + 骨架",
                         f"{len(ex_files)} 个：{'、'.join(ex_files)}", "examples/",
-                        len(ex_files) == 3 and (ex_dir / "README.md").is_file()))
+                        (ex_dir / "范例骨架.md").is_file() and (ex_dir / "README.md").is_file()))
     checks.append(_bool("下沉 / 08 §5 只剩指针（算法进了 lib/timing.py）", "≤900 字符且指向 timing.py",
                         f"{len(sec08)} 字符", "references/08-应期与断事.md",
                         bool(sec08) and len(sec08) <= 900 and "timing.py" in sec08))

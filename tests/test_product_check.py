@@ -430,13 +430,14 @@ def test_cli_exit_codes(tmp_path):
     assert r.returncode == 3
 
 
-# ─────────────────────────── 接线：闸门必须真接上，且脚本不许自己建文件夹
+# ─────────────────────────── 接线：闸门必须真接上，产物目录走统一解析
 
 def test_gate_is_wired_in_all_scripts():
-    """源级守卫：三个排盘脚本都必须接产物闸门、不通过就 FAIL，且**不许**自己建文件夹。
+    """源级守卫：三个排盘脚本都必须接产物闸门、不通过就 FAIL，且产物目录走
+    `inputs.resolve_outdir()`（口径单一：给了 --outdir 就用它，不给就近桌面默认）。
 
-    v1.3.1 起「任务目录协议」（`case_dir.create_temp_case/finalize_case`）整体删除：
-    脚本自己往桌面建文件夹正是用户明确不要的行为（测试跑一次会在桌面留一堆同名目录）。
+    v1.3.1 起「任务目录协议」（`case_dir.create_temp_case/finalize_case`）整体删除；
+    v1.10.0 起 `--outdir` 可选、默认落桌面产出目录（此前"必填"的旧决定作废）。
     """
     root = Path(__file__).resolve().parent.parent
     for name in ("forecast.py", "chart.py", "synastry.py"):
@@ -445,22 +446,20 @@ def test_gate_is_wired_in_all_scripts():
         assert "exitcodes.FAIL" in src, f"{name} 产物不通过时应以 FAIL 退出"
         for dead in ("case_dir", "create_temp_case", "finalize_case"):
             assert dead not in src, f"{name} 还留着已删除的任务目录协议: {dead}"
-        assert 'ap.add_argument("--outdir", required=True' in src, f"{name} 的 --outdir 必须必填"
+        assert "resolve_outdir(" in src, f"{name} 的 --outdir 必须走 inputs.resolve_outdir()"
 
 
-def test_scripts_refuse_to_run_without_outdir(tmp_path):
-    """不给 `--outdir` → INPUT(3)，**且不许在桌面留下任何新目录**（用户明确要求）。"""
-    from conftest import CHART_CMDS
+def test_missing_outdir_defaults_to_desktop(tmp_path, monkeypatch):
+    """不给 `--outdir` → 在**桌面**默认目录里落产物（exit 0）；把桌面指到临时目录验证。"""
+    from conftest import CHART_CMDS, run
 
-    desktop = Path.home() / "Desktop"
-    before = {p.name for p in desktop.iterdir()} if desktop.is_dir() else set()
-
-    r = run(["scripts/chart.py"] + CHART_CMDS["本人"])
-    assert r.returncode == 3, (r.returncode, r.stderr[-500:])
-
-    after = {p.name for p in desktop.iterdir()} if desktop.is_dir() else set()
-    assert after == before, f"不给 --outdir 居然在桌面建了东西: {after - before}"
-    assert "参数错误" in (r.stderr or "") + (r.stdout or "")
+    desktop = tmp_path / "Desktop"
+    desktop.mkdir()
+    r = run(["scripts/chart.py"] + CHART_CMDS["本人"],
+            env={"ZCODE_ASTRO_DESKTOP": str(desktop)})
+    assert r.returncode == 0, (r.returncode, r.stderr[-800:])
+    made = list(desktop.glob("*/本人_report.md"))
+    assert len(made) == 1, f"应在桌面建一个默认目录并落产物，实测 {list(desktop.iterdir())}"
 
 
 # ── v1.8.6（子代理实跑）：交付目录卫生 ─────────────────────────────────────

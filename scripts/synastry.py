@@ -43,8 +43,8 @@ def main() -> int:
     ap.add_argument("--b", default=None, help="B 的 _params.json（除 --republish-layers 外必填）")
     ap.add_argument("--name-a", default="A")
     ap.add_argument("--name-b", default="B")
-    ap.add_argument("--outdir", required=True,
-                    help="产物目录（必填；脚本不自己建桌面文件夹）")
+    ap.add_argument("--outdir", default=None,
+                    help="产物目录；不给则在桌面建 <今天>_合盘_<A>×<B>/")
     ap.add_argument("--chart", action="store_true", help="额外输出双轮盘 SVG")
     ap.add_argument("--orb-keep", type=float, default=3.0,
                     help="报告里「紧密相位」的阈值（默认 3°）")
@@ -57,6 +57,9 @@ def main() -> int:
     # v1.6.0（A7）：只重渲染，不重算——见 chart.py 同名分支。
     if args.republish_layers:
         from lib import report_render
+        if not args.outdir:
+            print("--republish-layers 必须配 --outdir", file=sys.stderr)
+            sys.exit(exitcodes.INPUT)
         res = report_render.republish(Path(args.outdir))
         for c in res.get("republished") or []:
             print(f"↻ 已回写 {c}")
@@ -115,8 +118,9 @@ def main() -> int:
     ov_ab = contexts.house_overlay(a, b)
     ov_ba = contexts.house_overlay(b, a)
 
-    # 产物目录**必须显式给**：脚本自己不往桌面写任何东西。
-    outdir = Path(args.outdir)
+    # 产物目录：给了 --outdir 就用它；没给则在桌面建 <今天>_合盘_<A>×<B>/（v1.10.0）。
+    outdir = inputs_mod.resolve_outdir(args.outdir, kind="synastry",
+                                       name=args.name_a, name_b=args.name_b)
     outdir.mkdir(parents=True, exist_ok=True)
 
     write_csv(outdir / "合盘_跨盘相位.csv",
