@@ -1182,11 +1182,11 @@ def collect() -> list[Check]:
             r = subprocess.run(["git", "-C", str(SKILL_ROOT), "rev-list", "-n", "1", "v1.6.0"],
                                capture_output=True, text=True, timeout=20)
             tag_actual = (r.stdout or r.stderr).strip()[:60] or "<空>"
-            tag_ok = tag_actual.startswith("3db7152")
+            tag_ok = tag_actual.startswith("d99fef8")
         except Exception as exc:                              # pragma: no cover
             tag_actual, tag_ok = f"git 调用失败：{exc}", False
-    checks.append(_bool("治理 / v1.6.0 tag 冻结在 3db7152（重建 tag 纪律）",
-                        "3db7152…", tag_actual, "git rev-list -n 1 v1.6.0", tag_ok))
+    checks.append(_bool("治理 / v1.6.0 tag 冻结在 d99fef8（重建 tag 纪律）",
+                        "d99fef8…", tag_actual, "git rev-list -n 1 v1.6.0", tag_ok))
 
     # ‥ 7) 首轮独立审查（S1 + S3）的回归看守：这几条都是「渲染层读了不存在的键」类缺陷
     vd = _read("scripts/lib/verdicts.py")

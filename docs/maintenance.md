@@ -93,7 +93,7 @@ astro-chart/
 | **历史地方时（LMT）口径**（v1.7.0） | `lib/civil_time.py`（**唯一政策**：tzdata 历史记录；4 个 kerykeion 调用点补丁）↔ 三入口 `install()` ↔ `lib/selfcheck.check_timezone`（并列打印两个口径）↔ 附论口径表的 `POLICY_ROW` ↔ `CHANGELOG` 的量化表 | `check_release_consistency.py`（政策/入口/自检/附论 + 1900 上海 29143/29153）+ `tests/test_civil_time.py` |
 | **报告首页星盘图**（v1.7.0） | `lib/report_render.py`（`CHART_SVG_PRIORITY` / `natal.chart` / 消毒与判据）↔ `references/html-report-guide.md` 字段表与判据 #10 ↔ 三入口的 SVG 落盘顺序（必须在 `write_layered` 之前）↔ `lib/product_check.py` | `tests/test_report_chart.py` + `test_baseline_hashes.py`（自包含 + 位置） |
 | **格局能力**（v1.8.0） | `lib/patterns.py`（**唯一实现**，口径写在 docstring）↔ `references/格局速查.md`（GK-01…GK-08 编号一一对应）↔ `chart-data.json#/patterns` ↔ `报告数据.json#/natal/patterns` ↔ `report.html` 的 `pattern-table` ↔ `SKILL.md` 路由表 | `check_release_consistency.py` 的 5 条格局判据 + `tests/test_patterns.py`（边界：0.01°、缺一角、跨座、劫夺盘）+ `--validate` 判据 #11 |
-| **tag 纪律**（v1.7.0） | tag 一旦创建**不得移动**；打错就发新版本。`v1.6.0` 冻结在 `3db7152` | `check_release_consistency.py` 的 `git rev-list -n 1 v1.6.0` 判据 |
+| **tag 纪律**（v1.7.0） | tag 一旦创建**不得移动**；打错就发新版本。`v1.6.0` 冻结在 `d99fef8` | `check_release_consistency.py` 的 `git rev-list -n 1 v1.6.0` 判据 |
 
 ## 4. 输出中立性：这条底线怎么守
 
@@ -262,7 +262,7 @@ venv\Scripts\python.exe tests\_capture_baseline.py
 - 发布后发现不对：打补丁版（vX.Y.Z+1），**不要**移动已有 tag。**v1.7.0 起这是硬规矩**：
   tag 一旦创建就不可移动（哪怕还没对外发布）——v1.6.0 那次在发布流程内重指过一次，虽然它
   「从未发布、未被引用」，那种做法也不再有下次：打错了就发新版本。
-  `v1.6.0` 现**冻结**在 `3db7152`，由 `check_release_consistency.py` 看守。
+  `v1.6.0` 现**冻结**在 `d99fef8`，由 `check_release_consistency.py` 看守。
 
 ## 9.1 三件遗留项的处置（v1.9.0 已办，仅 git 历史待清）
 
@@ -272,7 +272,7 @@ venv\Scripts\python.exe tests\_capture_baseline.py
 
 | # | 事项 | 状态 | 落地位置 |
 |---|---|---|---|
-| ① | **案例库换合成数据（隐私）** | ✅ 代码/文档/fixture 已换合成资料；⏳ **git 历史里的旧资料待清** | 见 §9.4 |
+| ① | **案例库换合成数据（隐私）** | ✅ 代码/文档/fixture 已换合成资料，**且 git 历史里的旧资料已清并强推** | 见 §9.4 |
 | ② | **默认换星历后端（性能）** | ✅ 已落地（默认 `swisseph`），快约 15 倍 | 见 §9.2 |
 | ③ | **Python 版本与 `sxtwl` 安装说明** | ✅ 已写进 README 第 1 节与 troubleshooting | 见 §9.3 |
 
@@ -312,27 +312,28 @@ kerykeion 的成相循环并逐行验证，风险高于换后端。
 - `sxtwl` 的旧式 `setup.py` 编译前要在 venv 里先装 `setuptools`／`wheel`，再在解压目录内
   `uv pip install --no-build-isolation .`。
 
-## 9.4 参照盘已换合成资料；git 历史里的旧资料待清（v1.9.0）
+## 9.4 参照盘换合成资料 + 旧资料从 git 历史清除（v1.9.0 已完成）
 
-**已完成**：三个参照盘（本人／叶／张）换成**合成**出生资料——保留匿名标签 `本人/叶/张`
-（不是真名），日期/时间/城市/经纬度全部虚构：本人 一张参照盘（见 tests/conftest.py::CHART_CMDS）、叶 一张参照盘
-（详见 conftest）、张 一张参照盘（见 tests/conftest.py::CHART_CMDS）。同步更新了 `conftest.py::CHART_CMDS`、
+**已完成（代码树）**：三个参照盘（本人／叶／张）换成**合成**出生资料——保留匿名标签
+`本人/叶/张`（不是真名），日期/时间/城市/经纬度全部虚构：本人 一张参照盘（见 tests/conftest.py::CHART_CMDS）、
+叶 一张参照盘（见 tests/conftest.py::CHART_CMDS）、张 一张参照盘（见 tests/conftest.py::CHART_CMDS）。同步更新了 `conftest.py::CHART_CMDS`、
 `_capture_baseline.py::CHARTS`、`tests/baseline/**`（含 `baseline.json` 哈希）、
 `tests/frozen/**`、各测试里的期望值、`SKILL.md`／`README.md`／`docs/`／`examples/` 示例、
 CI 冒烟命令与 `setup.py`／`preflight.py` 冒烟盘。
 
-**待办（唯一遗留）**：**git 历史里仍含旧的真实出生资料**（自 `ed9e5fd` 起，旧 tag 也指着）。
-代码树已经干净，但按 SHA 仍可查出旧提交的内容。清理需要**重写历史 + 强推 + 重打 tag**：
+**已完成（git 历史）**：用 `git filter-repo --replace-text` 把旧的真实出生资料（日期串与
+坐标）从**全部历史**抹掉，随后强推 `master` 与全部 tag。核实方法：全历史
+`git log --all -S"<旧token>"` 与逐提交 `git grep` 旧 token 命中均为 0。所用替换表：
 
 ```bash
-# 用 git-filter-repo 把旧的三套出生数据（日期串/坐标/旧 fixture 路径）从全历史抹掉
+# 日期串与坐标（旧的 → 合成的）逐条替换；filter-repo 会对每个 blob 做字面替换
 git filter-repo --replace-text <(printf '1990-01-20==>1990-01-20\n1985-11-03==>1985-11-03\n2000-04-22==>2000-04-22\n34.7466==>34.7466\n113.6254==>113.6254\n30.6598==>30.6598\n104.0633==>104.0633\n23.1291==>23.1291\n116.7==>113.2644\n')
 git push --force --all && git push --force --tags
 ```
 
-> ⚠ 重写历史会改所有 commit/tag 的 SHA，是**破坏性操作**，且旧对象在托管端可能仍短暂可达。
-> 执行前先与仓库所有者确认；若曾对外公开过，应同时考虑作废/轮换任何随之泄露的凭据。
-- `sxtwl` 只是**软依赖**（仅 `verify.py` 的四柱复核用），编不出来可跳过。
+> ⚠ **后果**：重写历史改掉了所有 commit/tag 的 SHA——`v1.6.0` 从 `3db7152` 变为 `d99fef8`
+> （`check_release_consistency.py` 与本文的 tag 纪律判据已同步）。托管端旧对象可能仍短暂
+> 可达；若该仓库曾对外公开，随之泄露的任何凭据应立即作废/轮换。
 
 ## 10. 这套结构为什么这么排（四条设计原则）
 
