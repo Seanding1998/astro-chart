@@ -169,7 +169,9 @@ venv\Scripts\python.exe scripts\preflight.py
 1. 改 `SKILL.md` frontmatter 的 `metadata.version`；
 2. 在 `CHANGELOG.md` **顶部**加同名小节，写清「改了什么、为什么」；
 3. 改 `README.md` 的「当前版本」；
-4. 跑 `scripts\release_check.py`（全量，必须 exit 0）；
+4. 跑发布闸门：**小改动跑 `scripts\release_check.py --changed`**（按改动范围自动决定几步：
+   纯文档只跑一致性检查 ≈1 s，改引擎跑快测，碰 `tests/baseline/**`／`lib/layers.py`／分块／
+   缓存键才跑慢测）；**只有大批改动或正式发布**才跑全量（不带 `--changed`）。两者都必须 exit 0。
 5. `git tag -a vX.Y.Z`；确认 `git status` 干净。
 
 ### 发布前检查清单
@@ -177,7 +179,8 @@ venv\Scripts\python.exe scripts\preflight.py
 - [ ] `metadata.version` 已更新，且 `CHANGELOG.md` 顶部条目同名
 - [ ] `README.md`「当前版本」已同步
 - [ ] `check_release_consistency.py` 通过（项数看它的输出，**只增不减**）
-- [ ] `release_check.py` 全量通过（含慢测）
+- [ ] `release_check.py --changed` 通过（改动落在基线/引擎等路径时，它自动升级到对应步骤）；
+      正式发布再跑一次全量（含慢测）
 - [ ] 若有**有意**的输出变化：CHANGELOG 里写了原因，并重录了 `tests/baseline/`
 - [ ] 改了依赖/星历：冷装跑过一遍（§6）
 - [ ] `git tag vX.Y.Z`，`git status` 无输出

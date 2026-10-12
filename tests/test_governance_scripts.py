@@ -110,12 +110,24 @@ def test_release_check_changed_mapping():
     assert mode == "fast"
     assert not any(s[0].startswith("4/5") for s in steps), steps
 
-    # ④ 只有这些才跑慢测
-    for path in ("tests/baseline.json", "scripts/lib/layers.py",
-                 "tests/baseline/charts/本人/本人_report.md"):
-        mode, steps = rc.plan_for([path])
-        assert mode.startswith("full"), (path, mode)
-        assert any(s[0].startswith("4/5") for s in steps), path
+    # ④ 慢测只在「改了源码且碰到慢阈值」时才跑
+    #    —— 改了 layers.py（脚本）→ 全量
+    mode, steps = rc.plan_for(["scripts/lib/layers.py"])
+    assert mode.startswith("full"), mode
+    assert any(s[0].startswith("4/5") for s in steps), steps
+    #    —— 源码 + 基线一起改 → 全量
+    mode, steps = rc.plan_for(["scripts/lib/layers.py",
+                              "tests/baseline/charts/本人/本人_report.md"])
+    assert mode.startswith("full"), mode
+    #    —— 只重录基线（**没动 scripts/**，如版本号变了）→ 不跑慢测（跳过那一步）
+    mode, steps = rc.plan_for(["tests/baseline.json"])
+    assert not any(s[0].startswith("4/5") for s in steps), (mode, steps)
+    mode, steps = rc.plan_for(["tests/baseline/charts/本人/本人_report.md", "SKILL.md"])
+    assert not any(s[0].startswith("4/5") for s in steps), (mode, steps)
+    #    —— 依赖/星历变了 → 仍要全量（数值可能整体变）
+    mode, steps = rc.plan_for(["requirements.txt"])
+    assert mode.startswith("full"), mode
+    assert any(s[0].startswith("4/5") for s in steps), steps
 
 
 def test_release_check_changed_files_helper():

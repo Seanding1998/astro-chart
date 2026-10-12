@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.10.0"
+  version: "1.10.1"
 
   category: astrology
 
@@ -104,14 +104,17 @@ metadata:
   （行数、耗时、条数）仍然靠人**，写进文档时请当成「会腐烂的东西」对待。
   否则改一行代码它们就静默变成谎话。
 - 变更记录在 `CHANGELOG.md`（顶部条目 = 当前版本）；人面向的上手文档在 `README.md`。
-- 发布前**只需一条命令**（②）：
+- 发布/改动后跑发布闸门（②）——**小改动别跑全量，用 `--changed`**：
   ```bash
-  venv/Scripts/python.exe scripts/release_check.py
+  venv/Scripts/python.exe scripts/release_check.py --changed   # 小改动：按范围自动决定跑几步
+  venv/Scripts/python.exe scripts/release_check.py             # 大批改动 / 正式发布：全量
   ```
-  一致性检查 → 首检 → 快测 → 慢测（输出中立性 + 分块一致性）→ 边界断言；**这几步都通过，命令才返回 0**。
+  `--changed` 按改动范围决定步骤：**纯文档只跑一致性检查（≈1 秒）**；改引擎跑快测；
+  只有碰 `tests/baseline/**`、`lib/layers.py`、分块参数或缓存键才跑到慢测。全量一定跑
+  一致性检查 → 首检 → 快测 → 慢测 → 边界断言，**这几步都通过，命令才返回 0**。
   （一致性检查放最前是**故意的**：文档漂移几秒钟就能查出来，先失败先止损。）
 - 改版本号的完整动作：改 frontmatter → 改 CHANGELOG 顶部条目 → 改 README「当前版本」
-  → 跑 `check_release_consistency.py` → 跑 `release_check.py` → `git tag vX.Y.Z`。
+  → 跑 `check_release_consistency.py` →（改动大才跑 `release_check.py` 全量）→ `git tag vX.Y.Z`。
 
 ## 全链路：层级与门控
 
@@ -300,7 +303,7 @@ $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 09:20 \
 三条纪律：
 
 1. **产物目录要么你给、要么脚本在桌面建一个**：给了 `--outdir`（或环境变量
-   `ZCODE_ASTRO_DESKTOP`）就用它，否则默认在**桌面**建 `<今天>_<盘名>/`——这样一个任务的
+   `ASTRO_CHART_DESKTOP`）就用它，否则默认在**桌面**建 `<今天>_<盘名>/`——这样一个任务的
    产物集中、好找、好整份删除。**测试、闸门、冒烟一律写临时目录**，不碰真实桌面。
 2. **桌面放「新盘」的产物**：一次排盘一个目录；目录名带日期，避免同名覆盖。
 3. **不许散落**：不要把过程文件写到工作目录、主目录或 skill 目录；一个任务的产物集中在
@@ -821,7 +824,8 @@ $PY scripts/chart.py --name 叶 --date 1985-11-03 --time 22:45 \
 ## 改这个 skill 时（维护者）
 
 ```bash
-venv/Scripts/python.exe scripts/release_check.py      # 发布前就这一条
+venv/Scripts/python.exe scripts/release_check.py --changed   # 日常小改动（按范围决定）
+venv/Scripts/python.exe scripts/release_check.py             # 发布前全量
 ```
 
 它内部按顺序跑：一致性检查 → 首检 → 快测（`-m "not slow"`；条数以 `--collect-only` 的运行时输出为准，不在此写死）→

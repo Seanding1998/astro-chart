@@ -6,6 +6,32 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.10.1 (2026-10-12)
+
+> **修 v1.10.0 的疏漏**：桌面默认目录的环境变量覆盖点不该钉死某个 harness 的名字。
+
+- `lib/inputs.desktop_dir()` 的覆盖点从 `ZCODE_ASTRO_DESKTOP` 改名并泛化：
+  **`ASTRO_CHART_DESKTOP`**（本 skill 自己的名字，任何运行环境通用）为主，另认
+  freedesktop 通用的 **`XDG_DESKTOP_DIR`**；两者都支持 `~` 与 `$VAR` 展开。
+  这样 Codex / Claude Code / 各类 DeepSeek harness / 终端 / CI 都能重定向桌面，
+  不必改代码、也不依赖某一家 harness 的环境变量。
+- 同步：`SKILL.md`、`release_check.py`、`tests/test_product_check.py`（两个变量各测一次）；
+  `check_release_consistency.py` 新增「桌面覆盖点 harness 中立」判据（出现 `ZCODE_`/`CODEX_`/
+  `CLAUDE_`/`CURSOR_`/`DEEPSEEK_` 之类专名即红）。
+- **发布闸门默认单**：`SKILL.md`／`docs/maintenance.md` 的发布流程改成「小改动跑
+  `release_check.py --changed`（按改动范围自动决定步骤，纯文档只跑 ≈1 s 的一致性检查），
+  只有大批改动或正式发布才跑全量」——避免小改动也跑 ~3 分钟全量。
+- **`--changed` 不再因「只重录基线」而升级到慢测**：版本号变了→产物里的版本串变→要重录基线，
+  而旧逻辑把 `tests/baseline/**` 一律当慢阈值，于是**每次发版都被迫跑全量**。现在
+  `plan_for` 先看**有没有动 `scripts/` 源码**：没动（只重录基线/改测试/改文档）→ 只跑一致性 + 快测
+  （快测里的逐字节哈希已钉死「产物 == 基线」）；动了源码才按原来的慢阈值升级。依赖/星历
+  （`requirements.txt`）变化仍升级到全量。
+- `README.md`／`SKILL.md` 所有示例改用 `ASTRO_CHART_DESKTOP`。
+
+### 验证
+
+- `check_release_consistency.py` 221/221（比上版 +1）；两个覆盖点各跑一次实盘落盘通过。
+
 ## v1.10.0 (2026-10-12)
 
 > **产物落桌面 + 通读修订**：一批「读起来像在跟机器说话」和「解释性重复」的地方改成人话、
@@ -18,7 +44,7 @@
   `<今天>_<盘名>/`（chart）、`<今天>_<盘名>_流年<起>-<止>/`（forecast）、
   `<今天>_合盘_<A>×<B>/`（synastry）。给了就用给的（行为不变）。
 - 目录布局不变：**顶层放交付物**（整盘报告 + 每小节报告 + 数据/星图），**工程文件进
-  `_scratch/`**。测试/闸门用 `ZCODE_ASTRO_DESKTOP` 把「桌面」指到临时目录，不碰真桌面。
+  `_scratch/`**。测试/闸门用 `ASTRO_CHART_DESKTOP`（任何 harness 都可用；也认 `XDG_DESKTOP_DIR`）把「桌面」指到临时目录，不碰真桌面。
 - 这是**推翻**旧决定（v1.3.1 起「脚本绝不自己建文件夹」）——用户 2026-10-12 明确改为
   「开始跑就在桌面建一个目录，顶层报告、子目录工程件」。硬规则 2、`SKILL.md` 第 2 层、
   `README.md`、判据（`check_release_consistency.py`）、边界断言（`release_check.py`）与

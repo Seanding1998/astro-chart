@@ -449,17 +449,19 @@ def test_gate_is_wired_in_all_scripts():
         assert "resolve_outdir(" in src, f"{name} 的 --outdir 必须走 inputs.resolve_outdir()"
 
 
-def test_missing_outdir_defaults_to_desktop(tmp_path, monkeypatch):
-    """不给 `--outdir` → 在**桌面**默认目录里落产物（exit 0）；把桌面指到临时目录验证。"""
+def test_missing_outdir_defaults_to_desktop(tmp_path):
+    """不给 `--outdir` → 在**桌面**默认目录里落产物（exit 0）。把桌面指到临时目录验证，
+    并对两个覆盖点各测一次：本 skill 的 `ASTRO_CHART_DESKTOP` 与通用的 `XDG_DESKTOP_DIR`
+    （harness 无关——任何运行环境都能重定向，不必改代码）。"""
     from conftest import CHART_CMDS, run
 
-    desktop = tmp_path / "Desktop"
-    desktop.mkdir()
-    r = run(["scripts/chart.py"] + CHART_CMDS["本人"],
-            env={"ZCODE_ASTRO_DESKTOP": str(desktop)})
-    assert r.returncode == 0, (r.returncode, r.stderr[-800:])
-    made = list(desktop.glob("*/本人_report.md"))
-    assert len(made) == 1, f"应在桌面建一个默认目录并落产物，实测 {list(desktop.iterdir())}"
+    for var in ("ASTRO_CHART_DESKTOP", "XDG_DESKTOP_DIR"):
+        desktop = tmp_path / var
+        desktop.mkdir()
+        r = run(["scripts/chart.py"] + CHART_CMDS["本人"], env={var: str(desktop)})
+        assert r.returncode == 0, (var, r.returncode, r.stderr[-800:])
+        made = list(desktop.glob("*/本人_report.md"))
+        assert len(made) == 1, f"{var}: 应在桌面建默认目录并落产物，实测 {list(desktop.iterdir())}"
 
 
 # ── v1.8.6（子代理实跑）：交付目录卫生 ─────────────────────────────────────

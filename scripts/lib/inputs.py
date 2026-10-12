@@ -159,12 +159,20 @@ def name_token(value: str, *, field: str = "--name") -> str:
 
 
 def desktop_dir() -> Path:
-    """桌面目录。优先 `$ZCODE_ASTRO_DESKTOP`（测试/CI 用它把「桌面」指到临时目录，
-    免得真往用户桌面写东西），否则 Windows 取 `~/Desktop`、其它平台取 `~/Desktop`
-    （存在才用），都不在就退回用户主目录。"""
-    override = os.environ.get("ZCODE_ASTRO_DESKTOP", "").strip()
-    if override:
-        return Path(override)
+    """桌面目录。**与运行环境无关**：任何 harness（Codex / Claude Code / 各类
+    DeepSeek harness / 终端 / CI）都能用环境变量把「桌面」指到别处，不必改代码。
+
+    判定顺序：
+      1. `$ASTRO_CHART_DESKTOP` —— 本 skill 自己的覆盖点（测试/CI 用它指到临时目录，
+         免得真往用户桌面写东西）；支持 `~` 与 `$VAR` 展开。
+      2. `$XDG_DESKTOP_DIR` —— freedesktop 通用标准，Linux 桌面普遍有。
+      3. `~/Desktop`／`~/桌面`（存在才用）。
+      4. 都不在就退回用户主目录。
+    """
+    for var in ("ASTRO_CHART_DESKTOP", "XDG_DESKTOP_DIR"):
+        raw = os.environ.get(var, "").strip()
+        if raw:
+            return Path(os.path.expandvars(raw)).expanduser()
     home = Path.home()
     for cand in (home / "Desktop", home / "桌面"):
         if cand.is_dir():

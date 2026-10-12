@@ -511,6 +511,16 @@ def collect() -> list[Check]:
         checks.append(_bool(f"产物目录 / 已删除的协议文件 {dead} 不该复活",
                             "文件不存在", "缺失" if not (SKILL_ROOT / dead).exists() else "❌ 又出现了",
                             dead, not (SKILL_ROOT / dead).exists()))
+    # 桌面覆盖点必须**harness 中立**：不许出现钉死某个 harness 的名字（如 ZCODE_/CODEX_/CLAUDE_）
+    inputs_src = _read("scripts/lib/inputs.py")
+    harness_hits = [t for t in ("ZCODE_", "CODEX_", "CLAUDE_", "CURSOR_", "DEEPSEEK_")
+                    if t in inputs_src]
+    checks.append(_bool("产物目录 / 桌面覆盖点是 harness 中立的（非某家专名）",
+                        "ASTRO_CHART_DESKTOP / XDG_DESKTOP_DIR",
+                        "、".join(harness_hits) if harness_hits else "OK",
+                        "scripts/lib/inputs.py::desktop_dir",
+                        not harness_hits and "ASTRO_CHART_DESKTOP" in inputs_src
+                        and "XDG_DESKTOP_DIR" in inputs_src))
     for doc, rel in ((skill, "SKILL.md"), (readme, "README.md")):
         # 允许一行**解释为什么删掉**的说明（含「旧版」字样），其余一律不许再提这套协议
         body = "\n".join(ln for ln in doc.splitlines() if "旧版" not in ln)

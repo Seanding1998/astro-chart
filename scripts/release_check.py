@@ -155,6 +155,16 @@ def plan_for(changed: list[str]) -> tuple[str, list[tuple[str, list[str]]]]:
                     and not p.startswith("tests/") for p in changed)
     if only_docs:
         return "docs-only", [STEPS[0]]
+    # v1.10.1：**没动 `scripts/` 源码**时（例如只重录了基线、改了测试或文档），快测里的
+    # 逐字节哈希已经把「产物是否与基线一致」钉死；慢测比的是**同一份代码**刚生成的产物与
+    # 基线，代码没变就必然一致，跑了也发现不了东西——所以这类改动只跑一致性 + 快测，跳过慢测。
+    # 例外：改了依赖/星历（requirements.txt）仍需全量（数值可能整体变），照常升级。
+    scripts_changed = any(p.startswith("scripts/") for p in changed)
+    if not scripts_changed:
+        if any(p == "requirements.txt" for p in changed):
+            return "full（含慢测：依赖/星历变了）", list(STEPS)
+        return ("docs/tests（无源码改动：跑一致性 + 快测，跳过慢测）",
+                list(STEPS[:3]))
     # 注意：`tests/baseline.json` 是个**文件**、`tests/baseline/` 是目录，
     # 所以这里必须「精确相等 or 前缀」两种都判（第一版只判前缀，导致 baseline.json 漏判）。
     def _hit(path: str, triggers: tuple[str, ...]) -> bool:
@@ -245,12 +255,12 @@ def boundary_checks() -> list[dict]:
         n >= MIN_TESTS, f"实际收集 {n} 条")
 
     # (3) 产物目录冒烟（v1.10.0）：不给 --outdir → 在桌面默认目录里落产物（exit 0）；
-    #     给了 --outdir → 落进指定目录。测试用 ZCODE_ASTRO_DESKTOP 把「桌面」指到临时目录，
+    #     给了 --outdir → 落进指定目录。测试用 ASTRO_CHART_DESKTOP 把「桌面」指到临时目录，
     #     免得真往用户桌面写东西。
     try:
         with tempfile.TemporaryDirectory() as td:
             fake_desktop = Path(td) / "Desktop"
-            env = {**os.environ, "ZCODE_ASTRO_DESKTOP": str(fake_desktop)}
+            env = {**os.environ, "ASTRO_CHART_DESKTOP": str(fake_desktop)}
             r = subprocess.run(
                 [sys.executable, "scripts/chart.py", "--name", "冒烟",
                  "--date", "1990-01-20", "--time", "12:00",
