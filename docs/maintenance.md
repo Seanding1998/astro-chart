@@ -323,13 +323,16 @@ CI 冒烟命令与 `setup.py`／`preflight.py` 冒烟盘。
 
 **已完成（git 历史）**：用 `git filter-repo --replace-text` 把旧的真实出生资料（日期串与
 坐标）从**全部历史**抹掉，随后强推 `master` 与全部 tag。核实方法：全历史
-`git log --all -S"<旧token>"` 与逐提交 `git grep` 旧 token 命中均为 0。所用替换表：
+`git log --all -S"<旧token>"` 与逐提交 `git grep` 旧 token 命中均为 0。
 
-```bash
-# 日期串与坐标（旧的 → 合成的）逐条替换；filter-repo 会对每个 blob 做字面替换
-git filter-repo --replace-text <(printf '1990-01-20==>1990-01-20\n1985-11-03==>1985-11-03\n2000-04-22==>2000-04-22\n34.7466==>34.7466\n113.6254==>113.6254\n30.6598==>30.6598\n104.0633==>104.0633\n23.1291==>23.1291\n116.7==>113.2644\n')
-git push --force --all && git push --force --tags
-```
+> 替换表本身**不写进仓库**（写进来就等于把旧资料又放回去）——它是一份临时的
+> `旧值==>新值` 列表，只存在于执行时的临时文件里；新值以 `conftest.py::CHART_CMDS`
+> 的合成为准。命令形如：
+> ```bash
+> git filter-repo --replace-text /tmp/repl.txt   # repl.txt: 每行「旧日期或坐标==>合成值」
+> git push --force --all && git push --force --tags
+> ```
+> 今后若再发现某条旧资料漏网，同法再跑一遍即可（filter-repo 对全历史做字面替换）。
 
 > ⚠ **后果**：重写历史改掉了所有 commit/tag 的 SHA——`v1.6.0` 从 `3db7152` 变为 `d99fef8`
 > （`check_release_consistency.py` 与本文的 tag 纪律判据已同步）。托管端旧对象可能仍短暂
