@@ -6,6 +6,25 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.13.0 (2026-10-13)
+
+> **一件事**：接上月亮返照盘（月返），README 待补清单里的「月返」划掉。
+
+- **日返/月返合并到一处**：`scripts/lib/solar_return.py` 改名 `scripts/lib/returns.py`，
+  一套公共实现（取返照时刻起盘 → 整理四轴/象限/角宫 → 把**本命行星放进返照盘**看落宫），
+  对外两个入口 `solar_return()`（按年）与 `lunar_return()`（按月）。
+- **月返逐月印出**：流年产物新增段落【月亮返照盘（逐月）】——一月一行（返照时刻／上升／
+  昼夜（按返照时刻重判）／最拥挤象限／角宫行星／**月限主星**），完整盘面（含本命行星落月返宫）
+  进 `chart-data.json#/lunar_returns`；口径声明包含「有效期约 27.3 天」「只看月返不下月度结论」
+  「默认按出生地起盘」。
+- **取月返用的是新入口**：`next_return_from_date(year, month, 1, return_type="Lunar")`——
+  引擎 7.0 会废弃 `next_return_from_month_and_year`，实测后者会往输出打弃用告警。
+- 同步：`README`（清单划掉月返）、`SKILL.md`、`references/06`（推运技术表与对外口径）、
+  `references/08` §8.2、`references/10`（§3.3 总表、§3.4 月返条、§7.1 B/C 表、§7.2 用词纪律、§7.3 落地顺序）、
+  `lib/layers.py`（未接入清单与「继续深测」）、`lib/product_check.py`（新段落 + 流年专属口径串）、
+  `docs/maintenance.md`、`docs/audit/交付说明.md`。
+- 测试：`tests/test_classical.py` 新增月返四例（回到本命月亮黄经、逐月有序、口径已印、缺月份报错）。
+
 ## v1.12.0 (2026-10-13)
 
 > **一件事**：把 v1.11.0 只写了判据、没接线的八项古典技法全部接上引擎（判据文档从此有产物）。

@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 from lib import classical as cl
-from lib import solar_return as sr_mod
+from lib import returns as sr_mod
 from lib.engine import NatalChart
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -341,6 +341,44 @@ def test_year_lord_crossing_lists_two_definitions(ben):
     assert "两套" in crossed["note"]
     block = "\n".join(sr_mod.render_block([{**sr, "year_lord": crossed}]))
     assert "返照盘上升主星" in block and "主星限年主星" in block
+
+
+def test_lunar_return_moon_returns_to_natal_longitude(ben):
+    """月返的定义：月亮回到本命月亮黄经的那一刻（与日返同一条判据的月级版本）。"""
+    got = sr_mod.lunar_return(ben.subject, 2027, 3)
+    assert got["kind"] == "lunar" and got["month"] == 3
+    assert got["light"]["name"] == "Moon"
+    assert abs(got["light"]["return_abs"] - got["light"]["natal_abs"]) < 1e-3
+    assert got["local_datetime"].startswith("2027-03")
+    assert got["sect"] in ("日盘", "夜盘")
+    assert 1 <= got["natal_in_return"][0]["return_house"] <= 12
+
+
+def test_lunar_returns_are_monthly_and_ordered(ben):
+    a = sr_mod.lunar_return(ben.subject, 2027, 3)
+    b = sr_mod.lunar_return(ben.subject, 2027, 4)
+    assert a["local_datetime"] < b["local_datetime"]
+    assert a["month"] == 3 and b["month"] == 4
+
+
+def test_lunar_return_render_block_declares_methods(ben):
+    rows = []
+    for m in (1, 2):
+        r = sr_mod.lunar_return(ben.subject, 2027, m)
+        cross = sr_mod.month_lord_crossing(ben.subject, r)
+        if cross:
+            r["month_lord"] = cross
+        rows.append(r)
+    block = "\n".join(sr_mod.render_lunar_block(rows))
+    assert "月亮返照盘（逐月）" in block
+    assert "27.3 天" in block and "月限主星" in block
+    assert "不下月度结论" in block
+    assert "2027-01" in block and "2027-02" in block
+
+
+def test_lunar_return_rejects_missing_month(ben):
+    with pytest.raises(ValueError):
+        sr_mod.lunar_return(ben.subject, 2027, None)      # type: ignore[arg-type]
 
 
 # ── 报告段：口径必须印出来 ────────────────────────────────────────

@@ -759,6 +759,10 @@ def collect() -> list[Check]:
          "气质主档取上升星座（前 15° 最明确，references/14 §2）"),
         ("scripts/lib/classical.py", "DIURNAL_PLANETS = (\"Sun\", \"Jupiter\", \"Saturn\")",
          "派系成分：日派＝日/木/土，夜派＝月/金/火（references/11 §2）"),
+        ("scripts/lib/returns.py", 'return_type="Lunar"',
+         "月返取引擎的 Lunar 返回类型（references/10 §3.4 月返条）"),
+        ("scripts/lib/returns.py", "RETURN_KINDS",
+         "日返/月返的标题与有效期只在类型表里写一份"),
     ):
         src = _read(rel)
         checks.append(_bool(f"口径 / {why}", decl, decl if decl in src else None, rel,
@@ -766,14 +770,15 @@ def collect() -> list[Check]:
 
     # 报告段标题必须两处一致（渲染层印的 = 产物闸门查的），否则闸门会误报
     # v1.12.0：日返段标题在 `lib/solar_return.py`（它复用 render_classical 的标题风格），
-    # 所以「渲染层」这一侧要取两个文件的并集。
+    # v1.13.0：该文件改名为 `lib/returns.py`（日返 + 月返同处），所以「渲染层」这一侧取并集。
     rc_src, pc_src = _read("scripts/lib/render_classical.py"), _read("scripts/lib/product_check.py")
-    rc_src = rc_src + _read("scripts/lib/solar_return.py")
+    rc_src = rc_src + _read("scripts/lib/returns.py")
     for title in ("宫主星与接纳互容（古典技法）",
                   "应期节点（主星限·月限·法达·太阳弧·ZR·主限）",
                   "古典判定（得宗派·生命主·气质）",
                   "古典判定（围攻·传光·东西方与速度·月亮空亡）",
                   "太阳返照盘（逐年）",
+                  "月亮返照盘（逐月）",
                   "断语模板索引"):
         checks.append(_bool(f"报告段 / 标题两处一致：{title}", "一致",
                             title if (title in rc_src and title in pc_src) else None,

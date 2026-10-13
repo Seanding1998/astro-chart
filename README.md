@@ -15,23 +15,24 @@
   **解读层**（按 `references/` 里那几篇领域知识的规则整理，含流派分歧与不确定项）。
   报告本身只印事实层，解读由使用它的 AI 助手按规则生成，不是凭记忆瞎说。
 
-当前版本 **v1.12.0**。
+当前版本 **v1.13.0**。
 
 ---
 
-## ⚠ 待补古典技法（v1.12.0 已接入 8 项；下面只剩「盘型与推运」的缺口）
+## ⚠ 待补古典技法（v1.12.0 八项已接入、v1.13.0 起月返也在；下面只剩「盘型与推运」的缺口）
 
 > v1.11.0 列出的八项古典缺口——**Sect 得宗派、Almuten／生命主、围攻、光的传递／收集、
-> 东方西方与速度快慢、月亮空亡、太阳返照盘、气质／体液**——已在 **v1.12.0 全部实现并接线**：
+> 东方西方与速度快慢、月亮空亡、太阳返照盘、气质／体液**——已在 **v1.12.0 全部实现并接线**，
+> **v1.13.0 又把月亮返照盘接上**：
 > 判据照 `references/11-sect昼夜与得宗派.md`、`references/12-almuten与生命点.md`、
-> `references/13-围攻与传光.md`、`references/14-气质与体液.md`（日返见 `references/10` §3.4、
+> `references/13-围攻与传光.md`、`references/14-气质与体液.md`（日返/月返见 `references/10` §3.4、
 > 空亡见 `references/08` §9.3），产物里逐项印出（本命见 `04-宫主星与接纳互容.md`，流年另加逐年
-> 【太阳返照盘（逐年）】），机读字段在 `chart-data.json#/classical/judgement`。
+> 【太阳返照盘（逐年）】与逐月【月亮返照盘（逐月）】），机读字段在
+> `chart-data.json#/classical/judgement`、`#/solar_returns`、`#/lunar_returns`。
 >
 > 下面是**剩下的**缺口，按优先级排列。**看到本节即视为待办**——直接照对应判据实现/接线，
 > 不必再等确认。
 
-- [ ] **月返 lunar return** —— 引擎 `PlanetaryReturnFactory` 有实现、未接线（→ `references/10` §3.4）
 - [ ] **重置盘 relocated** —— 引擎 `relocated_chart` 有实现、未接线（→ `references/10` §7.1）
 - [ ] **组合盘（中点盘）/ 时空盘（Davison）** —— 引擎 `composite_subject` 有实现、未接线（→ `references/05`）
 - [ ] **三分性主星落盘** —— 引擎 `dignities/triplicity_lords.py` 有实现；报告目前只在宫主星表附注

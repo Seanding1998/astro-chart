@@ -683,15 +683,25 @@ def main() -> None:
     judge_lines = render_classical.judge_block(NATAL, width=72, bracket=True)
     struct_lines = render_classical.structure_block(NATAL, width=72, bracket=True)
     # v1.12.0 新增：太阳返照盘（逐年）——references/10 §3.4 接线
-    from lib import solar_return as solar_return_mod
+    # v1.13.0 新增：月亮返照盘（逐月）——同一条判据的月级版本
+    from lib import returns as returns_mod
     solar_returns = []
     for _y in range(args.start_year, args.end_year + 1):
-        _sr = solar_return_mod.solar_return(NATAL, _y)
-        _cross = solar_return_mod.year_lord_crossing(NATAL, _sr)
+        _sr = returns_mod.solar_return(NATAL, _y)
+        _cross = returns_mod.year_lord_crossing(NATAL, _sr)
         if _cross:
             _sr["year_lord"] = _cross
         solar_returns.append(_sr)
-    sr_lines = solar_return_mod.render_block(solar_returns, width=72)
+    sr_lines = returns_mod.render_block(solar_returns, width=72)
+    lunar_returns = []
+    for _y in range(args.start_year, args.end_year + 1):
+        for _m in range(1, 13):
+            _lr = returns_mod.lunar_return(NATAL, _y, _m)
+            _lcross = returns_mod.month_lord_crossing(NATAL, _lr)
+            if _lcross:
+                _lr["month_lord"] = _lcross
+            lunar_returns.append(_lr)
+    lr_lines = returns_mod.render_lunar_block(lunar_returns, width=72)
     timing_lines = render_classical.timing_block(
         NATAL, args.start_year, args.end_year, width=72, bracket=True)
     tpl_lines = render_classical.template_index_block(
@@ -706,7 +716,7 @@ def main() -> None:
     report = "\n".join([
         natal_text, monthly_text, prog_text,
         "\n".join(rulers_lines + recept_lines + judge_lines + struct_lines
-                  + timing_lines + sr_lines + tpl_lines + verdict_lines),
+                  + timing_lines + sr_lines + lr_lines + tpl_lines + verdict_lines),
     ])
     # v1.11.0：单文件报告也带「继续深测」这一节（与分层 `08-继续深测.md` 同源）
     from lib import layers as _layers_mod
@@ -813,16 +823,18 @@ def main() -> None:
                                  "⚠ verify.py 未通过：" + str(ver_res.get("failed"))]},
             "02": {"body": annual_mainline(events, args.start_year,
                                     args.end_year).splitlines()
-                            + monthly_text.splitlines() + sens_lines + sr_lines,
+                            + monthly_text.splitlines() + sens_lines + sr_lines + lr_lines,
                    "summary": f"流年天象 {args.start_year}–{args.end_year}：逐月月相/换座/"
-                              f"慢行星过运/火星触发 + 日月食；附**太阳返照盘（逐年）**",
+                              f"慢行星过运/火星触发 + 日月食；附**太阳返照盘（逐年）**"
+                              f"与**月亮返照盘（逐月）**",
                    "data_source": "流年相位.csv / .json + 完整报告.md + "
-                                  "chart-data.json#/solar_returns",
+                                  "chart-data.json#/solar_returns、#/lunar_returns",
                    "command": cmd,
                    "selfcheck": ["精确成相均已过滤到残余误差 < 0.05°（见产物闸门）",
                                  "字段限制：本产物**无本命宫位列/逆行/入相出相**——"
                                  "解读时按 `references/03` 第七节降级",
-                                 "日返口径已印（按出生地起盘、sect 按返照时刻重判）"]},
+                                 "日返/月返口径已印（按出生地起盘、sect 按返照时刻重判、"
+                                 "月返不下月度结论）"]},
             "03": {"body": prog_text.splitlines(),
                    "summary": "次限推运：每年 1 月 1 日切片 + 次限→本命相位（3° 内）",
                    "data_source": "完整报告.md（次限段）",
@@ -890,6 +902,7 @@ def main() -> None:
                         "events": len(events)},
               "classical": {**dignity_mod.summary(NATAL), "judgement": classical_summary},
               "solar_returns": solar_returns,
+              "lunar_returns": lunar_returns,
               # v1.6.0（D10 / F-10）：ZR 段进 `chart-data.json`——`05-应期节点.md` 印了
               # ZR 却声明来源是 `chart-data.json#/timing`，而那份 JSON 里根本没有 ZR，
               # 于是「二层只到 2027-08-02」这条关键限制无法机器复核。

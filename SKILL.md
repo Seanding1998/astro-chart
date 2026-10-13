@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.12.0"
+  version: "1.13.0"
 
   category: astrology
 
@@ -884,7 +884,8 @@ venv/Scripts/python.exe scripts/release_check.py             # 发布前全量
 - 14 篇领域知识（`references/01`–`14`）——**库内不含外链与来源出处**：规则直接写在正文里，
   要给依据就指到锚点（`NN-x.y`）或代码实现（`scripts/lib/*.py`）。
   其中 `11`–`14`（sect／almuten／围攻传光／气质体液）是 v1.11.0 补的**判据层**，
-  **v1.12.0 起全部接线**（`scripts/lib/classical.py`、`scripts/lib/solar_return.py`）
+  **v1.12.0 起全部接线**（`scripts/lib/classical.py`；返照盘在 `scripts/lib/returns.py`——
+  v1.12.0 日返、v1.13.0 月返）
 - 三篇**规程**（不是解读知识）：`references/独立审查协议.md`（第 6 层单轮审查模板）、
   `references/易错点清单.md`（六类重点核查项）、`references/html-report-guide.md`（报告 schema 与渲染契约）
 

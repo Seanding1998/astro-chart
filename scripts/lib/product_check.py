@@ -59,6 +59,7 @@ CLASSICAL_SECTIONS_FORECAST = (
     "【古典判定（围攻·传光·东西方与速度·月亮空亡）】",
     "【应期节点（主星限·月限·法达·太阳弧·ZR·主限）】",
     "【太阳返照盘（逐年）】",
+    "【月亮返照盘（逐月）】",
     "【断语模板索引（模板全文见 references/09）】",
 )
 CLASSICAL_SECTIONS_CHART = (
@@ -71,6 +72,8 @@ CLASSICAL_SECTIONS_CHART = (
 #: v1.12.0 追加：五生命点计分、sect 三层次（hayz）、气质取点、围攻判据、传光前提、空亡定义
 CLASSICAL_METHOD_MARKS = ("古典庙主", "埃及界", "Lilly 互容计分", "存在", "生效",
                           "五生命点", "hayz", "气质", "围攻", "传光", "月亮空亡")
+#: 只有流年产物才有的口径声明（本命盘不产月返，故不能进上面那个共用元组）
+FORECAST_METHOD_MARKS = ("月返", "27.3 天")
 
 # ── v1.3.0 分层交付（00-目录 / 分步 md / JSON / HTML）───────────────────
 # 清单与键名的**单一权威在 `lib/layers.py`**（渲染层与闸门共用一份，避免两处漂移）。
@@ -479,6 +482,9 @@ def _check_forecast(d: Path, rep: Report) -> None:
     for mark in CLASSICAL_METHOD_MARKS:
         if mark not in text:
             rep.bad(f"古典技法段缺口径声明: {mark}")
+    for mark in FORECAST_METHOD_MARKS:
+        if mark not in text:
+            rep.bad(f"流年段缺口径声明: {mark}")
 
     # 1c) v1.3.0 分层交付
     _check_layered(d, rep, "forecast")
