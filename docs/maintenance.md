@@ -43,6 +43,8 @@ astro-chart/
       product_cache.py 产物缓存：同一输入+同一份代码只算一次（键含源码指纹）（v1.5.0）
       layers.py       分层交付：分步 md 模板 + 00-目录 + chart-data.json + report.html（v1.3.0）
       dignity.py      古典技法：宫主星/尊贵/偶然状态/五档接纳与互容（v1.2.0）
+      classical.py    古典判定：得宗派/hayz、Almuten 与生命主、围攻、传光收光、东西方与速度、月亮空亡、气质（v1.12.0）
+      solar_return.py 太阳返照盘：逐年起盘 + 本命行星落返照宫 + 年主星交叉（v1.12.0）
       timing.py       应期技法：主星限（含月限）/法达/太阳弧/ZR/主限（v1.2.0）
       verdicts.py     断语层：按 references/09 五段式生成断语（v1.5.0）
       cities.py       城市 → 经纬度/时区 查表 + 反问文案 + 时差提示（v1.4.0）
@@ -63,6 +65,7 @@ astro-chart/
 | `SKILL.md` frontmatter `metadata.version` | `CHANGELOG.md` 顶部条目、`README.md`「当前版本」、`git tag` | `check_release_consistency.py` |
 | 任何**文档里写死的数字**（阈值/分块/容许度/引擎版本/星历字节数/orb 实测值/一致性项数） | 对应代码常量（`selfcheck` / `ephemeris` / `contexts` / `requirements.txt` / 基线 fixture） | `check_release_consistency.py` |
 | `references/` 领域知识文件的增删改名 | `SKILL.md` 第 5 层的加载路由表 | `check_release_consistency.py` |
+| **古典判定判据**（`references/11`–`14`、`08` §9.3、`10` §3.4） | 对应实现 `lib/classical.py`／`lib/solar_return.py`（口径常量、段落标题、锚点）↔ 报告口径行与机读字段 `chart-data.json#/classical/judgement` ↔ 断语侧加减项 `lib/verdicts.py::_strength` | `check_release_consistency.py`（判据 token + 口径常量）＋ `tests/test_classical.py`（桩盘锁方向 + 与引擎交叉核对） |
 | `scripts/` 的 CLI 参数或产出文件名 | `SKILL.md` 第 3 层命令段、`README.md` 产出表、`tests/_capture_baseline.py` | `release_check.py` |
 | 首检步骤 / 依赖清单 | `scripts/setup.py`、`requirements.txt`、`docs/troubleshooting.md`、`README.md` 第 1–2 节 | 冷装重跑一遍（§6） |
 | 产物目录约定（`--outdir` 可选，不给则默认落桌面 `<今天>_<盘名>/`） | 三个入口脚本的参数定义＋`inputs.resolve_outdir()`、`SKILL.md` 第 2 层、`README.md` 用法段 | `check_release_consistency.py` + 单测 |

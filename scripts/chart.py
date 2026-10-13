@@ -349,7 +349,12 @@ def main() -> None:
     #  宫主星与接纳互容 + 断语模板索引（本命盘不给流年范围，故不含应期节点段）
     rulers_lines = render_classical.house_rulers_block(subject, width=66, bracket=False)
     recept_lines = render_classical.receptions_block(subject, width=66, bracket=False)
+    # v1.12.0 新增：得宗派/生命主/气质 + 围攻/传光/东西方与速度/月亮空亡（references/11–14 接线）
+    judge_lines = render_classical.judge_block(subject, width=66, bracket=False)
+    struct_lines = render_classical.structure_block(subject, width=66, bracket=False)
     tpl_lines = render_classical.template_index_block(subject, None, width=66, bracket=False)
+    from lib import classical as classical_mod
+    classical_summary = classical_mod.summary(subject)
     from lib import narrative as narrative_mod
     from lib import verdicts as verdicts_mod
     verdict_lines = narrative_mod.report_section(subject)
@@ -357,7 +362,8 @@ def main() -> None:
     from lib import layers as layers_mod
     guide_lines = layers_mod.guide_text(kind="chart")
     text = base_text.rstrip("\n") + "\n" + "\n".join(
-        rulers_lines + recept_lines + tpl_lines + verdict_lines + guide_lines) + "\n"
+        rulers_lines + recept_lines + judge_lines + struct_lines
+        + tpl_lines + verdict_lines + guide_lines) + "\n"
     (outdir / f"{stem}_report.md").write_text(text, encoding="utf-8")
     print(text)
 
@@ -432,11 +438,13 @@ def main() -> None:
                        "数据已过 `verify.py` 五项自检"
                        if ver_res["ok"] else "⚠ verify.py 未通过：" + str(ver_res.get("failed")),
                        "口径已声明（宫位制/黄道/容许度见附论口径表）"]},
-            "04": {"body": rulers_lines + recept_lines,
-                   "summary": "宫主星（古典庙主 + 现代守护星）与状态；接纳/互容（存在与生效分栏）",
-                   "data_source": "chart-data.json#/classical（`lib/dignity.py`）",
+            "04": {"body": rulers_lines + recept_lines + judge_lines + struct_lines,
+                   "summary": "宫主星（古典庙主 + 现代守护星）与状态；接纳/互容（存在与生效分栏）；"
+                              "得宗派/生命主/气质；围攻/传光/东西方与速度/月亮空亡",
+                   "data_source": "chart-data.json#/classical（`lib/dignity.py`、`lib/classical.py`）",
                    "command": "无（由前序数据推导）",
-                   "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分）"]},
+                   "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分 / "
+                                 "五生命点计分 / sect 三层次 / 气质取点 / 传光收光口径）"]},
             "06": {"body": tpl_lines + narrative_mod.verdict_body(subject),
                    "summary": "断语与解读：依据 / 成立条件 / 反证条件"
                               "（脚本落正文与五段式，references 关键句摘录由 agent 补齐）",
@@ -466,7 +474,7 @@ def main() -> None:
               "location": {"source": loc.source, "lat": loc.lat, "lng": loc.lng,
                            "tz": loc.tz, "notes": loc.notes},
               "params": params, "aspects": aspects, "patterns": patterns,
-              "classical": dignity_mod.summary(subject),
+              "classical": {**dignity_mod.summary(subject), "judgement": classical_summary},
               "validation": {"verify": ver_res}},
         title=f"星盘报告 · {args.name}",
         subtitle=(f"本命盘（{args.date} {args.time}，{loc.tz}）"

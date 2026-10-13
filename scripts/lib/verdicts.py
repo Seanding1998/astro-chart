@@ -39,6 +39,29 @@ _ANGULAR_BONUS = {"角宫": 2, "续宫": 1, "果宫": 0}
 #: 有力/无力的门槛（分项可复核，不是黑箱）
 STRONG_AT, WEAK_BELOW = 5, 2
 
+#: v1.12.0：本盘的宗派 / 围攻 / 快慢（`lib/classical.py`），按盘缓存一次。
+#: 断语侧只把它当**加减项与说明**用——宗派与围攻是权重调整，不单独成结论（Rule of 3）。
+_CLASSICAL_FACTS_CACHE: dict[tuple, dict] = {}
+
+
+def _classical_facts(subject) -> dict:
+    from lib import classical as cl
+
+    key = (str(getattr(subject, "name", "")),
+           str(getattr(subject, "iso_formatted_local_datetime", "")))
+    if key not in _CLASSICAL_FACTS_CACHE:
+        try:
+            _CLASSICAL_FACTS_CACHE[key] = {
+                "sect": cl.sect_state(subject),
+                "siege": cl.besiegement(subject),
+                "ori": cl.orientality(subject),
+                "void": cl.void_of_course(subject),
+                "temperament": cl.temperament(subject),
+            }
+        except Exception:                            # noqa: BLE001 —— 判不了就不加项，不留空话
+            _CLASSICAL_FACTS_CACHE[key] = {}
+    return _CLASSICAL_FACTS_CACHE[key]
+
 HOUSE_TOPIC_CN = {
     1: "自身与身体", 2: "自有财", 3: "兄弟邻里与短途", 4: "家宅与不动产", 5: "子女与恋爱",
     6: "疾病与受雇", 7: "婚姻与对方", 8: "他人之财与危重", 9: "远行与学问",
@@ -255,6 +278,11 @@ def _rulers_by_house(subject) -> dict[int, dict]:
 def _planet_state(subject, name: str) -> dict:
     p = dg._point(subject, name)                       # noqa: SLF001 — 同包内取的原始点位
     row = _rows_by_planet(subject).get(name, {})
+    facts = _classical_facts(subject)
+    sect_rows = {r["planet"]: r for r in (facts.get("sect") or {}).get("planets", [])}
+    ori_rows = {r["planet"]: r for r in (facts.get("ori") or {}).get("rows", [])}
+    besieged = set((facts.get("siege") or {}).get("besieged_planets", []))
+    sr, orow = sect_rows.get(name, {}), ori_rows.get(name, {})
     return {
         "name": name, "cn": POINT_CN.get(name, name),
         "sign": str(getattr(p, "sign", "")),
@@ -267,6 +295,14 @@ def _planet_state(subject, name: str) -> dict:
         "harm": row.get("harm", []),
         "score": row.get("score", 0),
         "tags": dg.accidental_tags(subject, name),
+        # v1.12.0：宗派（入派/出派/hayz）、围攻、快慢（Lilly +2/−2）
+        "in_sect": sr.get("in_sect"),
+        "in_sect_cn": sr.get("in_sect_cn", "—"),
+        "hayz": sr.get("hayz"),
+        "besieged": name in besieged,
+        "motion_cn": orow.get("motion_cn", "—"),
+        "orientality_cn": orow.get("orientality_cn", "—"),
+        "lilly_speed_points": orow.get("lilly_speed_points", 0.0),
     }
 
 
@@ -295,6 +331,23 @@ def _strength(state: dict) -> tuple[int, list[str]]:
     elif "光束内" in tags:
         total -= 1
         parts.append("光束内−1")
+    # v1.12.0（references/11 §3–4、13 §1、07 偶然尊贵表）：宗派、围攻、快慢
+    if state.get("hayz") is True:
+        total += 1
+        parts.append("得宗派hayz+1")
+    elif state.get("in_sect") is True:
+        total += 1
+        parts.append("入派+1")
+    elif state.get("in_sect") is False:
+        total -= 1
+        parts.append("出派−1")
+    if state.get("besieged"):
+        total -= 2
+        parts.append("被两凶夹击−2")
+    _sp = float(state.get("lilly_speed_points") or 0)
+    if _sp:
+        total += int(_sp)
+        parts.append(f"{state.get('motion_cn', '')}{_sp:+.0f}")
     return total, parts
 
 
@@ -469,7 +522,14 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
             f"{st['cn']}（{why}）：{st['sign_cn']} {st['deg']}°，{st['house'] or '—'} 宫，"
             f"{'逆行' if st['retro'] else '顺行'}；必然尊贵 {'＋'.join(st['levels_cn']) or '无'}"
             f"／损害 {'＋'.join(st['harm']) or '无'}；偶然 {'、'.join(st['tags']) or '无'}"
-            f"〔强度 {total:+d} = {' '.join(parts) or '0'} → {_grade(total)}〕")
+            f"；宗派 {st['in_sect_cn']}／{st['orientality_cn']}／{st['motion_cn']}"
+            + ("／**被两凶夹击**" if st.get("besieged") else "")
+            + f"〔强度 {total:+d} = {' '.join(parts) or '0'} → {_grade(total)}〕")
+    # v1.12.0：月亮空亡（references/08 §9.3）——只在主象征星含月亮时提，且只作旁证
+    _facts = _classical_facts(subject)
+    if (_facts.get("void") or {}).get("is_void_of_course") and any(p == "Moon" for p, _ in chief):
+        v.p2.append("月亮空亡：出生时月亮在离开当前星座前不再与其他古典行星形成入相主相位 →"
+                    "「事情悬而未决、开始的事难有结果」（references/08 §9.3；作旁证，不单独成结论）")
     asp = _aspect_between(subject, asc_ruler, chief[0][0]) if chief else None
     _shared_here = bool(chief) and asc_ruler == chief[0][0]
     if asp and not _shared_here:

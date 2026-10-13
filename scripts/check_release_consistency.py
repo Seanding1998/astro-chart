@@ -428,8 +428,8 @@ def collect() -> list[Check]:
         "待补古典技法" if "待补古典技法" in readme else None,
         "README.md 顶部", "待补古典技法" in readme and "- [ ]" in readme))
     checks.append(_bool(
-        "README / 三篇判据文档被清单引用（references/11–14）",
-        "README 清单指到 references/11",
+        "README / 四篇判据文档被清单引用（references/11–14）",
+        "README 清单指到 references/11 与 references/14",
         "references/11" if "references/11" in readme else None,
         "README.md 顶部", "references/11" in readme and "references/14" in readme))
 
@@ -714,6 +714,10 @@ def collect() -> list[Check]:
                                        "年 ÷ 12", "0.98564733"),
         "references/09-断语模板与判断流程.md": ("反证条件", "references/08"),
         "references/10-盘型选择与优先级.md": ("本版未接入", "三限", "马盘"),
+        "references/11-sect昼夜与得宗派.md": ("hayz", "阳性星座", "夜盘"),
+        "references/12-almuten与生命点.md": ("五生命点", "Almuten", "出生前朔望"),
+        "references/13-围攻与传光.md": ("围攻", "传递", "收集"),
+        "references/14-气质与体液.md": ("体液", "加总分"),
     }
     for rel, tokens in ref_requirements.items():
         p = SKILL_ROOT / rel
@@ -746,15 +750,30 @@ def collect() -> list[Check]:
          "三分性用 Dorothean 体系"),
         ("scripts/lib/dignity.py", 'TERMS_SYSTEM = "egyptian"',
          "界用埃及界"),
+        ("scripts/lib/classical.py", "BESIEGE_ORB_DEG = 7.0",
+         "围攻夹持夹角 7° 为强判（references/13 §1）"),
+        ("scripts/lib/classical.py",
+         'LILLY_SPEED_POINTS = {"fast": 2.0, "slow": -2.0, "average": 0.0}',
+         "Lilly 偶然尊贵表：偏快 +2／偏慢 −2"),
+        ("scripts/lib/classical.py", "ASC_EARLY_DEG = 15.0",
+         "气质主档取上升星座（前 15° 最明确，references/14 §2）"),
+        ("scripts/lib/classical.py", "DIURNAL_PLANETS = (\"Sun\", \"Jupiter\", \"Saturn\")",
+         "派系成分：日派＝日/木/土，夜派＝月/金/火（references/11 §2）"),
     ):
         src = _read(rel)
         checks.append(_bool(f"口径 / {why}", decl, decl if decl in src else None, rel,
                             decl in src))
 
     # 报告段标题必须两处一致（渲染层印的 = 产物闸门查的），否则闸门会误报
+    # v1.12.0：日返段标题在 `lib/solar_return.py`（它复用 render_classical 的标题风格），
+    # 所以「渲染层」这一侧要取两个文件的并集。
     rc_src, pc_src = _read("scripts/lib/render_classical.py"), _read("scripts/lib/product_check.py")
+    rc_src = rc_src + _read("scripts/lib/solar_return.py")
     for title in ("宫主星与接纳互容（古典技法）",
                   "应期节点（主星限·月限·法达·太阳弧·ZR·主限）",
+                  "古典判定（得宗派·生命主·气质）",
+                  "古典判定（围攻·传光·东西方与速度·月亮空亡）",
+                  "太阳返照盘（逐年）",
                   "断语模板索引"):
         checks.append(_bool(f"报告段 / 标题两处一致：{title}", "一致",
                             title if (title in rc_src and title in pc_src) else None,

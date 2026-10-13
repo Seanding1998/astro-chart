@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.11.0"
+  version: "1.12.0"
 
   category: astrology
 
@@ -17,6 +17,7 @@ metadata:
 # 西方占星排盘
 
 排本命盘、逐月流年天象、次限推运、合盘，输出中文报告 + CSV + SVG 星盘图。
+v1.12.0 起本命/流年产物另含古典判定段（得宗派·生命主·气质、围攻·传光·东西方与速度·月亮空亡）与逐年太阳返照盘。
 
 纯本地计算（不调 API、不注册账号），除首次下载星历表外不联网。
 
@@ -882,7 +883,8 @@ venv/Scripts/python.exe scripts/release_check.py             # 发布前全量
   查「有没有」看 `chart-data.json#/patterns`，禁止手动判定）
 - 14 篇领域知识（`references/01`–`14`）——**库内不含外链与来源出处**：规则直接写在正文里，
   要给依据就指到锚点（`NN-x.y`）或代码实现（`scripts/lib/*.py`）。
-  其中 `11`–`14`（sect／almuten／围攻传光／气质体液）是 v1.11.0 补的**判据层**，多数**尚未接线（本版未接入）**
+  其中 `11`–`14`（sect／almuten／围攻传光／气质体液）是 v1.11.0 补的**判据层**，
+  **v1.12.0 起全部接线**（`scripts/lib/classical.py`、`scripts/lib/solar_return.py`）
 - 三篇**规程**（不是解读知识）：`references/独立审查协议.md`（第 6 层单轮审查模板）、
   `references/易错点清单.md`（六类重点核查项）、`references/html-report-guide.md`（报告 schema 与渲染契约）
 

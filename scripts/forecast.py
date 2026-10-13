@@ -679,10 +679,25 @@ def main() -> None:
     #  宫主星与接纳互容 + 应期节点（主星限含月限 / 法达 / 太阳弧 / ZR / 主限）+ 断语模板索引
     rulers_lines = render_classical.house_rulers_block(NATAL, width=72, bracket=True)
     recept_lines = render_classical.receptions_block(NATAL, width=72, bracket=True)
+    # v1.12.0 新增：得宗派/生命主/气质 + 围攻/传光/东西方与速度/月亮空亡
+    judge_lines = render_classical.judge_block(NATAL, width=72, bracket=True)
+    struct_lines = render_classical.structure_block(NATAL, width=72, bracket=True)
+    # v1.12.0 新增：太阳返照盘（逐年）——references/10 §3.4 接线
+    from lib import solar_return as solar_return_mod
+    solar_returns = []
+    for _y in range(args.start_year, args.end_year + 1):
+        _sr = solar_return_mod.solar_return(NATAL, _y)
+        _cross = solar_return_mod.year_lord_crossing(NATAL, _sr)
+        if _cross:
+            _sr["year_lord"] = _cross
+        solar_returns.append(_sr)
+    sr_lines = solar_return_mod.render_block(solar_returns, width=72)
     timing_lines = render_classical.timing_block(
         NATAL, args.start_year, args.end_year, width=72, bracket=True)
     tpl_lines = render_classical.template_index_block(
         NATAL, args.start_year, width=72, bracket=True)
+    from lib import classical as classical_mod
+    classical_summary = classical_mod.summary(NATAL)
     from lib import narrative as narrative_mod
     from lib import verdicts as verdicts_mod
     vlist = verdicts_mod.build(NATAL, start_year=args.start_year, end_year=args.end_year)
@@ -690,7 +705,8 @@ def main() -> None:
                                                  end_year=args.end_year)
     report = "\n".join([
         natal_text, monthly_text, prog_text,
-        "\n".join(rulers_lines + recept_lines + timing_lines + tpl_lines + verdict_lines),
+        "\n".join(rulers_lines + recept_lines + judge_lines + struct_lines
+                  + timing_lines + sr_lines + tpl_lines + verdict_lines),
     ])
     # v1.11.0：单文件报告也带「继续深测」这一节（与分层 `08-继续深测.md` 同源）
     from lib import layers as _layers_mod
@@ -797,24 +813,28 @@ def main() -> None:
                                  "⚠ verify.py 未通过：" + str(ver_res.get("failed"))]},
             "02": {"body": annual_mainline(events, args.start_year,
                                     args.end_year).splitlines()
-                            + monthly_text.splitlines() + sens_lines,
+                            + monthly_text.splitlines() + sens_lines + sr_lines,
                    "summary": f"流年天象 {args.start_year}–{args.end_year}：逐月月相/换座/"
-                              f"慢行星过运/火星触发 + 日月食",
-                   "data_source": "流年相位.csv / .json + 完整报告.md",
+                              f"慢行星过运/火星触发 + 日月食；附**太阳返照盘（逐年）**",
+                   "data_source": "流年相位.csv / .json + 完整报告.md + "
+                                  "chart-data.json#/solar_returns",
                    "command": cmd,
                    "selfcheck": ["精确成相均已过滤到残余误差 < 0.05°（见产物闸门）",
                                  "字段限制：本产物**无本命宫位列/逆行/入相出相**——"
-                                 "解读时按 `references/03` 第七节降级"]},
+                                 "解读时按 `references/03` 第七节降级",
+                                 "日返口径已印（按出生地起盘、sect 按返照时刻重判）"]},
             "03": {"body": prog_text.splitlines(),
                    "summary": "次限推运：每年 1 月 1 日切片 + 次限→本命相位（3° 内）",
                    "data_source": "完整报告.md（次限段）",
                    "command": cmd,
                    "selfcheck": ["口径：引擎默认 `aspect_orb=3.0`、每年一切片、单向"]},
-            "04": {"body": rulers_lines + recept_lines,
-                   "summary": "宫主星（古典庙主 + 现代守护星）与状态；接纳/互容（存在与生效分栏）",
-                   "data_source": "chart-data.json#/classical（`lib/dignity.py`）",
+            "04": {"body": rulers_lines + recept_lines + judge_lines + struct_lines,
+                   "summary": "宫主星（古典庙主 + 现代守护星）与状态；接纳/互容（存在与生效分栏）；"
+                              "得宗派/生命主/气质；围攻/传光/东西方与速度/月亮空亡",
+                   "data_source": "chart-data.json#/classical（`lib/dignity.py`、`lib/classical.py`）",
                    "command": "无（由前序数据推导）",
-                   "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分）"]},
+                   "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分 / "
+                                 "五生命点计分 / sect 三层次 / 气质取点 / 传光收光口径）"]},
             "05": {"body": timing_lines,
                    "summary": "应期节点：主星限（含月限）/法达/太阳弧/ZR/主限，附层级与叠加规则指引",
                    "data_source": "chart-data.json#/timing（`lib/timing.py`）",
@@ -868,7 +888,8 @@ def main() -> None:
               "patterns": patterns,
               "range": {"start_year": args.start_year, "end_year": args.end_year,
                         "events": len(events)},
-              "classical": dignity_mod.summary(NATAL),
+              "classical": {**dignity_mod.summary(NATAL), "judgement": classical_summary},
+              "solar_returns": solar_returns,
               # v1.6.0（D10 / F-10）：ZR 段进 `chart-data.json`——`05-应期节点.md` 印了
               # ZR 却声明来源是 `chart-data.json#/timing`，而那份 JSON 里根本没有 ZR，
               # 于是「二层只到 2027-08-02」这条关键限制无法机器复核。

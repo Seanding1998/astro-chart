@@ -499,7 +499,20 @@ def verdict_body(subject, *, start_year: int | None = None,
     脚本写的评分、强度算式与五段式底稿收在后面的「复核」段里，供核对用。
     """
     _scope = "／".join(t.name for t in vd.TOPICS)
+    _facts = vd._classical_facts(subject)              # noqa: SLF001 — 同包内取已算好的判据
+    _temp = (_facts.get("temperament") or {})
+    _void = (_facts.get("void") or {})
+    _basics: list[str] = []
+    if _temp.get("available"):
+        _basics.append(f"底色（气质）：{_temp['primary_humor']}——{_temp['primary_basis']}"
+                       f"；加重项 {'、'.join(_temp['supporting']) or '无'}"
+                       f"（不一致：{'、'.join(_temp['conflicting']) or '无'}）")
+    if _void:
+        _basics.append("月亮空亡：出生时"
+                       + ("已空亡" if _void.get("is_void_of_course") else "未空亡"))
     return ([f"## 解读（人话层：每题一卡，由 LLM 读底稿后改写）", "",
+             # v1.12.0：把「底色」摆在做主题之前——references/14 §1 说气质是金字塔底座
+             ("> " + "；".join(_basics) + "。" if _basics else ""),
              # v1.8.6（子代理实跑 C4）：索引列的是模板全集，必须声明本版实际出了哪些主题
              f"> **本版出断语的主题共 {len(vd.TOPICS)} 个**：{_scope}。"
              "`references/09` 的模板全集里其余条目（搬迁/出行/词讼/失物 等）本版**未逐条出断语**。",

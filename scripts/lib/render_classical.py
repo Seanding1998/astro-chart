@@ -20,12 +20,17 @@ RULE_CHAR = "-"
 TITLE_HOUSE = "宫主星与接纳互容（古典技法）"
 TITLE_TIMING = "应期节点（主星限·月限·法达·太阳弧·ZR·主限）"
 TITLE_TEMPLATE = "断语模板索引（模板全文见 references/09）"
+#: v1.12.0：把 references/11–14 里「只有判据、没有字段」的几项接上引擎后新增的两段
+TITLE_JUDGE = "古典判定（得宗派·生命主·气质）"
+TITLE_STRUCTURE = "古典判定（围攻·传光·东西方与速度·月亮空亡）"
 #: 各段的**库内锚点**（v1.8.0）：库内已无外链与来源出处，「这段的依据在哪」靠锚点回答。
 #: ⚠ 锚点印在标题**方括号之外**——`product_check` 与冻结基线都按 `【原标题】` 逐字校验，
 #: 把锚点塞进标题里会把那段契约字符串改掉（实测会让 forecast 直接 exit 1）。
 ANCHOR_HOUSE = "07-3.1"
 ANCHOR_TIMING = "08-3.1"
 ANCHOR_TEMPLATE = "09-4.10"
+ANCHOR_JUDGE = "11-3.1 / 12-3.1 / 14-2.1"
+ANCHOR_STRUCTURE = "13-1.1 / 13-2.1 / 11-2.1 / 08-9.3"
 
 #: 报告里最多印几条主限方向（全量可到 200+ 条，报告只印最近的）
 PD_PRINT_LIMIT = 6
@@ -228,6 +233,173 @@ def template_index_block(subject, start_year: int | None = None, *,
     return L
 
 
+def _join_cn(items) -> str:
+    return "、".join(str(x) for x in items) if items else "无"
+
+
+def judge_block(subject, *, width: int = 66, bracket: bool = False) -> list[str]:
+    """得宗派 / 生命主 / 气质（v1.12.0 新增；判据在 references/11、12、14）。"""
+    from lib import classical as cl
+
+    sect = cl.sect_state(subject)
+    alm = cl.almuten(subject)
+    log = cl.lord_of_geniture(subject)
+    temp = cl.temperament(subject)
+    L = _head(TITLE_JUDGE, width, bracket, ANCHOR_JUDGE)
+    L.append("  口径：sect＝太阳在地平线上/下（日盘/夜盘）；得宗派三层次＝①行星派系与盘同派"
+             "②星座极性同派 ③半球（日派宜在地平线上、夜派宜下），全中为 hayz；")
+    L.append("        生命主 Almuten Figuris＝五生命点**必然尊贵**累加（庙5/旺4/三分性3/界2/面1），不含偶然尊贵；")
+    L.append("        气质以上升星座定主档、上升主星与日月落座作加重项（**不做**冷热干湿加总分）")
+    if "error" in sect:
+        L.append(f"  ⚠ 得宗派判定不可用：{sect['error']}")
+    else:
+        L.append(f"  ── 得宗派 / 失宗派（{sect['sect']}；派系光体 {sect['sect_light_cn']}；"
+                 f"入派吉星 {sect['in_sect_benefic_cn']}；入派凶星 {sect['in_sect_malefic_cn']}）──")
+        body = []
+        for r in sect["planets"]:
+            hayz = ("hayz" if r["hayz"] is True
+                    else "不适用（水星）" if r["hayz"] is None else "—")
+            body.append([r["planet_cn"], r["planet_sect"], r["sign_cn"], r["sign_polarity"],
+                         r["hemisphere"], r["in_sect_cn"], hayz])
+        L += md_table(["行星", "派系", "星座", "极性", "半球", "入派/出派", "得宗派"], body,
+                      align=["^", "^", "<", "^", "<", "^", "^"])
+        L.append(f"    三层全中（hayz）：{_join_cn(sect['hayz_cn'])}；"
+                 f"出派：{_join_cn(sect['out_of_sect_cn'])}")
+        L.append("    说明：水星无固定派系（随东出/西入），「得宗派」栏对它标不适用；"
+                 "失宗派的凶星作加凶信号，出派主象征星所在主题的断语下调一档（references/11 §3–4）")
+    if "error" in alm:
+        L.append(f"  ⚠ 生命主判定不可用：{alm['error']}")
+    else:
+        L.append(f"  ── 生命主 Almuten Figuris（生命点：{_join_cn(alm['places_cn'])}）──")
+        body = [[s["planet_cn"], f"{s['score']:.1f}", s["rank"]] for s in alm["scores"]]
+        L += md_table(["行星", "必然尊贵总分", "名次"], body, align=["<", ">", "^"])
+        win = next((s for s in alm["scores"] if s["is_dominant"]), None)
+        tail = f"（{win['score']:.1f} 分）" if win else ""
+        tie = f"；**并列**：{_join_cn(alm['tie_planets_cn'])}" if alm["tie"] else ""
+        L.append(f"    生命主＝{alm['winner_cn']}{tail}{tie}")
+        for place, info in alm["per_place"].items():
+            got = "、".join(f"{x['planet_cn']} {x['rule_cn']}{x['points']:.0f}"
+                            for x in info["items"])
+            L.append(f"    {info['place_cn']}：{got}")
+        L.append(f"    对照（第二口径）：{log['method']} → {log['leader_cn']}"
+                 + (f"；并列 {_join_cn(log['tie_planets_cn'])}" if log.get("tie") else ""))
+        L.append("    说明：Almuten 只含必然尊贵、不参与接纳循环；凶星做 Almuten 常见，"
+                 "「最有力」不等于「最吉」（references/12 §5）")
+    if not temp.get("available", True):
+        L.append(f"  ⚠ 气质判定撤回：{temp.get('note', '')}")
+    else:
+        L.append(f"  ── 气质与体液（主档 {temp['primary_humor']}；{temp['primary_basis']}"
+                 + ("；上升在前 15° 内" if temp.get("asc_early") else "") + "）──")
+        body = [[p["role_cn"], p["sign_cn"], p["quality"], p["humor"], p["weight"]]
+                for p in temp["points"]]
+        L += md_table(["取点", "星座", "四质", "体液", "权重"], body)
+        L.append(f"    加重项一致：{_join_cn(temp['supporting'])}；不一致：{_join_cn(temp['conflicting'])}")
+        ang = [f"{a['planet_cn']}（{a['house']}宫）" for a in temp["angular"]]
+        L.append(f"    角宫微调：{_join_cn(ang)}")
+        L.append("    说明：气质给「底色」（体质倾向、反应速度、抗压方式），不给病名或事件；"
+                 "出生时间不准时上升不可靠 → 只保留日月倾向（references/14 §3）")
+        if temp.get("variants"):
+            L.append(f"    分歧（各家不一）：{temp['variants']}")
+    return L
+
+
+def structure_block(subject, *, width: int = 66, bracket: bool = False) -> list[str]:
+    """围攻 / 传光收光 / 东西方与速度 / 月亮空亡（v1.12.0 新增；判据在 references/13、11、08）。"""
+    from lib import classical as cl
+
+    siege = cl.besiegement(subject)
+    light = cl.light_transfer(subject)
+    ori = cl.orientality(subject)
+    voc = cl.void_of_course(subject)
+    L = _head(TITLE_STRUCTURE, width, bracket, ANCHOR_STRUCTURE)
+    L.append("  口径：围攻＝被**两颗**凶星从两侧夹住且**无吉星射线**（夹角 ≤7° 为强判）；"
+             "传光/收光以**入相位**为前提、只作旁证；")
+    L.append("        东方/西方＝行星黄经相对太阳的位置（东出＝先于太阳东升）；"
+             "快慢按与该天体**自身**平均速度比较，Lilly 表 +2/−2（「留」按 −2）；")
+    L.append("        月亮空亡＝月亮离开当前星座前不再与其他六颗古典行星形成入相主相位（只算七曜、只算五大主相位）")
+    if "error" in siege:
+        L.append(f"  ⚠ 围攻判定不可用：{siege['error']}")
+    else:
+        L.append(f"  ── 围攻（两凶星夹持；{siege['orb_deg']:.0f}° 内为强判；"
+                 f"无吉星射线才算围攻）──")
+        if siege["besieged"]:
+            body = []
+            for b in siege["besieged"]:
+                east = next((f["planet_cn"] for f in b["flankers"] if f["side"] == "东侧"), "—")
+                west = next((f["planet_cn"] for f in b["flankers"] if f["side"] == "西侧"), "—")
+                body.append([b["planet_cn"], b["sign_cn"], east, west, b.get("form", "—"),
+                             _join_cn([f["planet_cn"] for f in b["relief"]]),
+                             b["verdict"]])
+            L += md_table(["被围者", "星座", "东侧夹持", "西侧夹持", "形态", "吉星救应", "结论"], body)
+            for b in siege["besieged"]:
+                bits = []
+                if b.get("sect_relief"):
+                    bits.append("夹持凶星入派 → 伤害减轻")
+                if b.get("sect_escalation"):
+                    bits.append("夹持凶星出派 → 严重度升级")
+                if bits:
+                    L.append(f"    {b['planet_cn']}：{'；'.join(bits)}")
+        else:
+            L.append("    本盘没有被两颗凶星两侧夹住的行星")
+        if siege["aided"]:
+            L.append("    被两颗吉星夹住（援助 muawana）："
+                     + _join_cn([a["planet_cn"] for a in siege["aided"]]))
+        L.append(f"    说明：{siege['note']}；形态＝两侧都在体（体围）／都在光线（光围）／"
+                 f"一体一光线（混合围）；sect 缓和与「哪个主题」的读法见 references/13 §1")
+        if siege.get("variants"):
+            L.append(f"    分歧（各家不一）：{siege['variants']}")
+    if "error" in light:
+        L.append(f"  ⚠ 传光/收光判定不可用：{light['error']}")
+    else:
+        L.append("  ── 光的传递 / 收集（以入相位为前提；本命承诺层，只作旁证）──")
+        rows = []
+        for t in light["translations"]:
+            rows.append(["传递", t["carrier_cn"], f"{t['from_cn']}（{t['from_aspect_cn']}）",
+                         f"{t['to_cn']}（{t['to_aspect_cn']}）"])
+        for c in light["collections"]:
+            rows.append(["收集", c["collector_cn"],
+                         f"{c['from_cn']}（{c['from_aspect_cn']}）",
+                         f"{c['to_cn']}（{c['to_aspect_cn']}）"])
+        if rows:
+            L += md_table(["类型", "中间星", "从", "到"], rows)
+        else:
+            L.append("    本盘没有可判定的传递或收集")
+        L.append(f"    说明：{light['note']}（references/13 §2–4）")
+    if "error" in ori:
+        L.append(f"  ⚠ 东西方/速度判定不可用：{ori['error']}")
+    else:
+        L.append("  ── 东方/西方与速度快慢（太阳为基准；Lilly 表：偏快 +2 / 偏慢 −2）──")
+        body = [[r["planet_cn"], r["sign_cn"], r["orientality_cn"],
+                 r["sun_distance_cn"], f"{r['speed']:.4f}" if r["speed"] is not None else "—",
+                 r["motion_cn"], "是" if r["retrograde"] else "",
+                 f"{r['lilly_speed_points']:+.0f}"]
+                for r in ori["rows"]]
+        L += md_table(["行星", "星座", "相对太阳", "与太阳角距", "日速度", "快慢", "逆行", "速度计分"],
+                      body, align=["<", "<", "<", ">", ">", "^", "^", ">"])
+        L.append(f"    东方：{_join_cn(ori['oriental_cn'])}；西方：{_join_cn(ori['occidental_cn'])}")
+        L.append(f"    偏快：{_join_cn(ori['fast_cn'])}；偏慢：{_join_cn(ori['slow_cn'])}；"
+                 f"逆行：{_join_cn(ori['retrograde_cn'])}")
+        L.append("    说明：东方/西方按黄经相对太阳判（东出＝先于太阳东升）；太阳本身是基准、不判；"
+                 "水星的派系随它东西方定（references/11 §2）")
+        if ori.get("lilly_note"):
+            L.append(f"    分歧（各家不一）：{ori['moon_variant']}；{ori['lilly_note']}")
+    if "error" in voc:
+        L.append(f"  ⚠ 月亮空亡判定不可用：{voc['error']}")
+    else:
+        state = "空亡" if voc["is_void_of_course"] else "未空亡"
+        L.append(f"  ── 月亮空亡（出生时刻：**{state}**；月亮在 {voc['moon_sign_cn']}，"
+                 f"下一次换座到 {voc['next_sign_cn']} {voc['ingress_local']}）──")
+        la = voc["last_aspect"]
+        if la:
+            L.append(f"    该星座内最后一次入相：{la['planet_cn']} {la['aspect_cn']}"
+                     f"（精准 {la['exact_local']}）")
+        L.append(f"    空亡窗口：{voc['void_start_local']} → {voc['void_end_local']}"
+                 f"（{voc['engine']}）")
+        L.append("    说明：空亡＝「不宜启动、事情悬而未决、开始的事难有结果」，问事里尤重；"
+                 "流年相位表无入相/出相方向列，**流年产物不得据此判定**（references/08 §9.3）")
+    return L
+
+
 def full_block(subject, *, start_year: int | None = None, end_year: int | None = None,
                width: int = 66, bracket: bool = False,
                include_timing: bool = True) -> list[str]:
@@ -235,6 +407,8 @@ def full_block(subject, *, start_year: int | None = None, end_year: int | None =
     L: list[str] = []
     L += house_rulers_block(subject, width=width, bracket=bracket)
     L += receptions_block(subject, width=width, bracket=bracket)
+    L += judge_block(subject, width=width, bracket=bracket)
+    L += structure_block(subject, width=width, bracket=bracket)
     if include_timing and start_year is not None and end_year is not None:
         L += timing_block(subject, start_year, end_year, width=width, bracket=bracket)
     L += template_index_block(subject, start_year if include_timing else None,
