@@ -421,17 +421,22 @@ def collect() -> list[Check]:
         "唯一权威" if "唯一权威" in skill else None,
         "SKILL.md 版本段", "唯一权威" in skill and "metadata.version" in skill))
 
-    # ---- v1.11.0：README 最前面必须保留「待补古典技法」可勾选清单（看到即视为待办）
+    # ---- v1.18.1：README **不再承载内部待办清单**（只在开头交代定位与版本）。
+    # 能力现状的唯一权威是 `references/10` §7.1 的支持现状表；README 里再挂一份待办清单，
+    # 只会在两处各说各话（v1.11.0–v1.18.0 期间就是一份可勾选清单）。
     checks.append(_bool(
-        "README / 顶部「待补古典技法」清单在位（长期待办，防被改掉）",
-        "README.md 有「待补古典技法」+ 可勾选 `- [ ]`",
-        "待补古典技法" if "待补古典技法" in readme else None,
-        "README.md 顶部", "待补古典技法" in readme and "- [ ]" in readme))
+        "README / 不再挂内部待办清单（能力现状以 references/10 §7.1 为准）",
+        "README 不含「待补」清单与 `- [ ]` 勾选框",
+        ("仍含「待补」字样" if "待补" in readme else
+         "仍含 `- [ ]` 勾选框" if "- [ ]" in readme else None),
+        "README.md", "待补" not in readme and "- [ ]" not in readme))
+    _ref10 = _read("references/10-盘型选择与优先级.md")
     checks.append(_bool(
-        "README / 四篇判据文档被清单引用（references/11–14）",
-        "README 清单指到 references/11 与 references/14",
-        "references/11" if "references/11" in readme else None,
-        "README.md 顶部", "references/11" in readme and "references/14" in readme))
+        "能力现状 / references/10 §7.1 仍登记未接入项（时空次限、组合次限、马盘）",
+        "references/10 的 C/D 表仍列出这三项",
+        "缺登记" if not all(x in _ref10 for x in ("时空次限", "组合次限", "马盘")) else None,
+        "references/10-盘型选择与优先级.md",
+        all(x in _ref10 for x in ("时空次限", "组合次限", "马盘"))))
 
     # ---- 引擎版本：文档声明 vs requirements 钉子
     checks.append(_mk("引擎 / kerykeion（SKILL.md ↔ requirements.txt）",
