@@ -68,6 +68,8 @@ def main() -> int:
     ap.add_argument("--chart", action="store_true", help="额外输出双轮盘 SVG")
     ap.add_argument("--orb-keep", type=float, default=3.0,
                     help="报告里「紧密相位」的阈值（默认 3°）")
+    ap.add_argument("--start-year", type=int, default=None, help="时空次限起始年；须与 --end-year 同时给出")
+    ap.add_argument("--end-year", type=int, default=None, help="时空次限结束年；须与 --start-year 同时给出")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--allow-degraded", action="store_true")
     ap.add_argument("--republish-layers", action="store_true",
@@ -97,6 +99,12 @@ def main() -> int:
         print("synastry.py: --a 与 --b 是必填（只有 --republish-layers 可以不给）",
               file=sys.stderr)
         sys.exit(exitcodes.INPUT)
+    if (args.start_year is None) != (args.end_year is None) or (
+            args.start_year is not None and
+            (not 1 <= args.start_year <= args.end_year <= 9999)):
+        print("时空次限须同时给有效的 --start-year 与 --end-year（起年不晚于止年）",
+              file=sys.stderr)
+        return exitcodes.INPUT
 
     # v1.6.0（C5 / F-07 的同类根因）：**输入校验必须放在环境门禁之前**。
     # chart.py/forecast.py 早就这么做了（`chart.py:181-185` 的注释写明理由），只有合盘漏了——
@@ -165,6 +173,12 @@ def main() -> int:
     s1, s2 = subject_from(pa, args.name_a), subject_from(pb, args.name_b)
     comp = composite_mod.pair(s1, s2, name=f"{args.name_a}×{args.name_b}")
     comp_lines = composite_mod.render_block(comp, width=72)
+    progression = None
+    if args.start_year is not None:
+        from lib import composite_progression
+        progression = composite_progression.series(
+            s1, s2, args.start_year, args.end_year, name=f"{args.name_a}×{args.name_b}")
+        comp_lines += composite_progression.render_block(progression, width=72)
     report = report_core.rstrip("\n") + "\n" + "\n".join(comp_lines) + "\n"
     (outdir / "合盘_报告.md").write_text(report, encoding="utf-8")
     print(report)
@@ -192,6 +206,8 @@ def main() -> int:
     cmd = (f'venv/Scripts/python.exe scripts/synastry.py --a "{pa}" --b "{pb}" '
            f'--name-a {args.name_a} --name-b {args.name_b}'
            + (' --chart' if args.chart else '')
+           + (f' --start-year {args.start_year} --end-year {args.end_year}'
+              if progression else '')
            + ' --outdir "<产物目录>"')
     # v1.7.0（报告首页星盘图）：`--chart` 的双轮盘必须在 `write_layered` **之前**画好——
     # 分层交付会立刻渲染 `report.html`，图晚一步写就会漏出报告。
@@ -230,7 +246,8 @@ def main() -> int:
             "03": {"body": report_core.splitlines() + comp_lines,
                    "summary": "合盘事实层全文（跨盘相位 + 紧密相位 + 双向叠宫）；"
                               "另含关系合成盘：组合盘（中点盘）与时空盘（Davison）",
-                   "data_source": "合盘_报告.md（本文件即其副本）+ chart-data.json#/composite",
+                   "data_source": "合盘_报告.md（本文件即其副本）+ chart-data.json#/composite"
+                                  + (" + #/composite_progression" if progression else ""),
                    "command": cmd,
                    "selfcheck": ["口径已声明（跨盘相位沿用本命容许度；只给事实与功能触发）",
                                  "关系合成盘的边界已印（中点盘无独立时刻、不能推运；"
@@ -263,7 +280,8 @@ def main() -> int:
                 "data_source": "自检结果（`lib/selfcheck.py`）",
                 "command": cmd,
                 "selfcheck": ["自检项与阈值见 `docs/maintenance.md`"]},
-            "06": {"body": layers_mod.guide_md(kind="synastry").splitlines(),
+            "06": {"body": layers_mod.guide_md(kind="synastry", start_year=args.start_year,
+                                                end_year=args.end_year).splitlines(),
                    "summary": "继续深测：本次覆盖了什么、再补哪些输入能解锁什么、下一条命令",
                    "data_source": "本产物目录（覆盖清单）＋ `SKILL.md` 路由表",
                    "command": "无（引导回路；命令见本节表内）",
@@ -275,6 +293,7 @@ def main() -> int:
               "cross_aspects": {"forward": len(fwd), "reverse": len(rev)},
               "overlays": {"a_to_b": len(ov_ab), "b_to_a": len(ov_ba)},
               "composite": comp,
+              **({"composite_progression": progression} if progression else {}),
               "validation": {"verify": ver}},
         title=f"合盘报告 · {args.name_a} × {args.name_b}",
         subtitle=f"跨盘相位 + 双向叠宫 · astro-chart v{skill_version()}",

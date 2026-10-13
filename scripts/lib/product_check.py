@@ -696,6 +696,13 @@ def _check_synastry(d: Path, rep: Report) -> None:
 
     # v1.17.0：关系合成盘两段（组合盘/时空盘）随合盘产物一起交付；口径必须印出来
     report_file = d / "合盘_报告.md"
+    progression = None
+    chart_data = d / "chart-data.json"
+    if chart_data.is_file():
+        try:
+            progression = json.loads(_read(chart_data)).get("composite_progression")
+        except ValueError:
+            pass  # JSON 结构错误由分层闸门单独报告
     if report_file.is_file():
         text = _read(report_file)
         for sec in ("【组合盘（中点盘）】", "【时空盘（Davison）】"):
@@ -704,6 +711,21 @@ def _check_synastry(d: Path, rep: Report) -> None:
         for mark in ("抽象盘", "没有自己的时刻与纬度", "不能直接拿它做推运", "地理中点"):
             if mark not in text:
                 rep.bad(f"关系合成盘段缺口径声明: {mark}")
+        title = "【时空次限（Davison 的次限）】"
+        if progression:
+            if title not in text:
+                rep.bad(f"chart-data.json 有时空次限字段，但报告缺段: {title}")
+            for mark in ("时空次限 ↔ 时空盘本命", "3.0°", "1.0° 紧容许度", "每年一个切片"):
+                if mark not in text:
+                    rep.bad(f"时空次限段缺口径声明: {mark}")
+            years = progression.get("years", [])
+            if len(years) != progression.get("end_year", 0) - progression.get("start_year", 0) + 1:
+                rep.bad("时空次限年份切片数与起止年份不一致")
+            for item in years:
+                if any(abs(float(x.get("orb", 99))) > 1.0 for x in item.get("tight_aspects", [])):
+                    rep.bad(f"{item.get('year')} 年时空次限紧相位超过 1.0°")
+        elif title in text:
+            rep.bad("报告有时空次限段，但 chart-data.json 缺机读字段")
 
     # v1.3.0 分层交付：合盘与排盘/推运同形态（终审 🟠4）
     _check_layered(d, rep, "synastry")

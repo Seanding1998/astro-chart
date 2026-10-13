@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.18.0"
+  version: "1.19.0"
 
   category: astrology
 
@@ -447,7 +447,8 @@ $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 09:20 \
 
 ```bash
 $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
-  --name-a 本人 --name-b 叶 --outdir "<产物目录>" [--chart]
+  --name-a 本人 --name-b 叶 --outdir "<产物目录>" [--chart] \
+  [--start-year 2027 --end-year 2029]
 ```
 
 产出 `合盘_跨盘相位.csv`（列：`p1, 相位, p2, 误差, 角度, 运动`；**四轴行的「运动」是
@@ -457,6 +458,10 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 宫内偏移, 宫宽`，双向拼接）、`合盘_报告.md`（**纯事实层，不含解读**），加 `--chart`
 
 再出一个双轮盘 SVG。
+
+同时给 `--start-year` 与 `--end-year` 时，合盘报告追加【时空次限（Davison 的次限）】；
+机读结果在 `chart-data.json#/composite_progression`。不给年份就不计算、不出段。
+该段只比较时空次限与时空盘本命，每年一个切片，1.0° 紧容许度。
 
 口径：十大行星 + 凯龙 + 北交点 + 上升 + 天顶（共 14 点），主相位 + 半六合（30°）+
 

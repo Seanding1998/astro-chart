@@ -432,11 +432,27 @@ def collect() -> list[Check]:
         "README.md", "待补" not in readme and "- [ ]" not in readme))
     _ref10 = _read("references/10-盘型选择与优先级.md")
     checks.append(_bool(
-        "能力现状 / references/10 §7.1 仍登记未接入项（时空次限、组合次限、马盘）",
-        "references/10 的 C/D 表仍列出这三项",
-        "缺登记" if not all(x in _ref10 for x in ("时空次限", "组合次限", "马盘")) else None,
+        "能力现状 / 时空次限已接入，组合次限与马盘仍未接入",
+        "references/10 §7.1 登记各自的真实状态",
+        "缺登记" if not all(x in _ref10 for x in ("时空次限（给年份才出）", "组合次限", "马盘")) else None,
         "references/10-盘型选择与优先级.md",
-        all(x in _ref10 for x in ("时空次限", "组合次限", "马盘"))))
+        all(x in _ref10 for x in ("时空次限（给年份才出）", "组合次限", "马盘"))))
+    _syn = _read("scripts/synastry.py")
+    for rel, token in (("references/10-盘型选择与优先级.md", "时空次限 ↔ 时空盘本命"),
+                       ("references/05-合盘.md", "时空次限 ↔ 时空盘本命"),
+                       ("scripts/lib/composite_progression.py", "时空次限 ↔ 时空盘本命"),
+                       ("README.md", "--start-year 2027 --end-year 2029"),
+                       ("SKILL.md", "--start-year 2027 --end-year 2029"),
+                       ("scripts/lib/layers.py", "--start-year <起年> --end-year <止年>"),
+                       ("scripts/lib/product_check.py", "composite_progression"),
+                       ("docs/maintenance.md", "composite_progression.py"),
+                       ("docs/audit/交付说明.md", "composite_progression")):
+        checks.append(_bool(f"时空次限 / {rel} 已同步", token,
+                            token if token in _read(rel) else None, rel,
+                            token in _read(rel)))
+    checks.append(_bool("时空次限 / CLI 成对年份参数", "两个参数均存在",
+                        "两个参数均存在" if all(x in _syn for x in ('--start-year', '--end-year')) else None,
+                        "scripts/synastry.py", all(x in _syn for x in ('--start-year', '--end-year'))))
 
     # ---- 引擎版本：文档声明 vs requirements 钉子
     checks.append(_mk("引擎 / kerykeion（SKILL.md ↔ requirements.txt）",
@@ -779,6 +795,10 @@ def collect() -> list[Check]:
          "三分性主星落盘到每颗星（references/07 §8.1）"),
         ("scripts/lib/composite.py", "MAX_ELONGATION",
          "抽象盘「不可能位置」的判据（水星/金星与太阳的最大距角，references/05 §7.1）"),
+        ("scripts/lib/composite_progression.py", "TIGHT_ORB = 1.0",
+         "时空次限紧容许度 1.0°（references/10 §5.1）"),
+        ("scripts/lib/composite_progression.py", "FACT_ORB = 3.0",
+         "时空次限引擎事实层容许度 3.0°（references/05 §7.1）"),
         ("scripts/lib/tertiary.py", "SYNODIC_MONTH = 29.530588853",
          "三限换算的朔望月常量（references/10 §6.3.1）"),
         ("scripts/lib/tertiary.py", 'TERTIARY_SYSTEM = "T1"',
@@ -798,6 +818,7 @@ def collect() -> list[Check]:
     rc_src = (rc_src + _read("scripts/lib/returns.py")
               + _read("scripts/lib/relocated.py")
               + _read("scripts/lib/composite.py")
+              + _read("scripts/lib/composite_progression.py")
               + _read("scripts/lib/tertiary.py"))
     for title in ("宫主星与接纳互容（古典技法）",
                   "应期节点（主星限·月限·法达·太阳弧·ZR·主限）",
@@ -809,6 +830,7 @@ def collect() -> list[Check]:
                   "留与逆行段（行运）",
                   "组合盘（中点盘）",
                   "时空盘（Davison）",
+                  "时空次限（Davison 的次限）",
                   "三限（tertiary progression）",
                   "断语模板索引"):
         checks.append(_bool(f"报告段 / 标题两处一致：{title}", "一致",
