@@ -258,6 +258,44 @@ def _mutual_bonus(subject) -> dict[str, int]:
     return bonus
 
 
+def triplicity_rows(subject) -> list[dict]:
+    """每颗古典行星所在星座的**三位三分性主星**，以及它在其中的角色（v1.16.0）。
+
+    口径（`references/07` §8.1；引擎 `kerykeion.dignities.triplicity_lords` 的 Dorothean 表）：
+
+    - 每个星座有**日主 / 夜主 / 参与主**三位；
+    - **本盘采用哪一位由昼夜决定**——日盘取日主、夜盘取夜主（`_triplicity_lord_at`）；
+    - **参与主只列不计分**：`dignity_of()` 只按日主／夜主给「三分性」档位，
+      参与主不进 `score`（references/07 §8.1）。
+    """
+    is_diurnal = bool(subject.is_diurnal)
+    rows = []
+    for name in CLASSICAL_PLANETS:
+        p = _point(subject, name)
+        if p is None:
+            continue
+        sign, pos = _sign_of(p), _deg_of(p)
+        lords = triplicity_lords(sign, is_diurnal)
+        active = lords["day"] if is_diurnal else lords["night"]
+        role = ("日主" if name == lords["day"] else
+                "夜主" if name == lords["night"] else
+                "参与主" if name == lords.get("participating") else "—")
+        rows.append({
+            "planet": name, "planet_cn": POINT_CN.get(name, name),
+            "sign_cn": SIGN_CN.get(sign, sign),
+            "element": SIGN_ELEMENT.get(sign, ""),
+            "day": lords["day"], "day_cn": POINT_CN.get(lords["day"], lords["day"]),
+            "night": lords["night"], "night_cn": POINT_CN.get(lords["night"], lords["night"]),
+            "participating": lords.get("participating"),
+            "participating_cn": POINT_CN.get(lords.get("participating") or "", "—"),
+            "active": active, "active_cn": POINT_CN.get(active, active),
+            "role": role, "role_cn": role,
+            "is_active": name == active,
+            "in_domicile_sign": get_domicile_ruler(sign) == name,
+        })
+    return rows
+
+
 def essential_rows(subject) -> list[dict]:
     """古典七曜的本质尊贵明细（供报告「宫主星状态」段使用）。"""
     is_diurnal = bool(subject.is_diurnal)
@@ -271,6 +309,11 @@ def essential_rows(subject) -> list[dict]:
         levels = dignity_of(name, sign, pos, is_diurnal)
         harm = harm_of(name, sign)
         base = sum(LEVEL_WEIGHT[x] for x in levels) + sum(LILLY_HARM_PENALTY[h] for h in harm)
+        _lords = triplicity_lords(sign, is_diurnal)
+        _active = _lords["day"] if is_diurnal else _lords["night"]
+        _role_cn = ("日主" if name == _lords["day"] else
+                    "夜主" if name == _lords["night"] else
+                    "参与主" if name == _lords.get("participating") else "—")
         rows.append({
             "planet": name,
             "planet_cn": POINT_CN.get(name, name),
@@ -285,6 +328,10 @@ def essential_rows(subject) -> list[dict]:
             "face_ruler_cn": POINT_CN.get(face_ruler(sign, pos) or "", "—"),
             "triplicity": {k: POINT_CN.get(v, v)
                            for k, v in triplicity_lords(sign, is_diurnal).items()},
+            # v1.16.0：三分性**落盘到每颗星**——本盘采用哪一位、该星在其中是什么角色
+            "triplicity_active_cn": POINT_CN.get(_active, _active),
+            "triplicity_role_cn": _role_cn,
+            "triplicity_is_active": name == _active,
             "harm": harm,
         })
     return rows
@@ -485,5 +532,6 @@ def summary(subject) -> dict:
         "is_diurnal": bool(subject.is_diurnal),
         "house_rulers": house_rulers(subject),
         "essential": essential_rows(subject),
+        "triplicity": triplicity_rows(subject),
         "receptions": receptions(subject),
     }

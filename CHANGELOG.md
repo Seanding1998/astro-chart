@@ -6,6 +6,24 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.16.0 (2026-10-13)
+
+> **一件事**：把**三分性主星落盘到每颗星**（此前只有宫主星表附注一句），README 待补清单再划掉一项。
+
+- **`lib/dignity.py` 新增 `triplicity_rows()`**：每颗古典行星给出它所在星座的**日主／夜主／参与主**
+  三位、**本盘采用哪一位**（日盘取日主、夜盘取夜主）、**该星在其中的角色**（日主／夜主／参与主／—）；
+  `essential_rows()` 每行另带 `triplicity_active_cn` / `triplicity_role_cn` / `triplicity_is_active`；
+  `summary()` 新增 `triplicity` 键（随之进 `chart-data.json#/classical`）。
+- **报告**：「宫主星与接纳互容」段内新增小节「三分性主星（Dorothean；日盘取日主、夜盘取夜主，
+  参与主只列不计分）」——一张表把三位主星、本盘采用与每颗星的角色印出来，并声明**参与主不进 `score`**。
+- **口径不变**：仍是引擎 `dignities/triplicity_lords.py` 的 Dorothean 表；托勒密体系的水象差异仍不采用
+  （属流派分歧，文档已注）。
+- 同步：`references/07` §8.1／§8.4、`references/08` §8.2、`references/01`（三处「通用三分性栏位未单列」
+  改为「三分性已落盘，界／面仍未单列」）、`README` 清单、`SKILL.md`（版本）、
+  `check_release_consistency.py`（新增判据与函数检查）、`docs/audit/交付说明.md`。
+- 测试：`tests/test_dignity.py` 新增五例（三位主星与 sect 依赖、参与主不计分、`essential_rows` 带角色、
+  `summary` 暴露 triplicity、报告小节与口径已印）。
+
 ## v1.15.0 (2026-10-13)
 
 > **一件事**：接上行运的**留与逆行段**——把「哪一次成相落在逆行期」这块信息补进应期层，

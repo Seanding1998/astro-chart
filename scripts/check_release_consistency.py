@@ -709,7 +709,8 @@ def collect() -> list[Check]:
 
     # ---- v1.2.0 古典技法：references 07–10 必须存在、进路由表，且关键口径与代码一致。
     ref_requirements = {
-        "references/07-宫主星与接纳互容.md": ("古典庙主", "埃及界", "Lilly", "生效"),
+        "references/07-宫主星与接纳互容.md": ("古典庙主", "埃及界", "Lilly", "生效",
+                                            "参与主不计分", "triplicity_rows"),
         "references/08-应期与断事.md": ("75 年", "阿布·马谢尔", "真实太阳弧",
                                        "年 ÷ 12", "0.98564733"),
         "references/09-断语模板与判断流程.md": ("反证条件", "references/08"),
@@ -768,6 +769,8 @@ def collect() -> list[Check]:
          "重置盘的核心口径：行星黄经不变（references/10 §3.4 重置盘条）"),
         ("scripts/lib/timing.py", 'STATION_CN = {"SR": "转逆", "SD": "转顺"}',
          "留的类型口径：SR＝转逆、SD＝转顺（references/03 §4.3）"),
+        ("scripts/lib/dignity.py", "def triplicity_rows",
+         "三分性主星落盘到每颗星（references/07 §8.1）"),
     ):
         src = _read(rel)
         checks.append(_bool(f"口径 / {why}", decl, decl if decl in src else None, rel,

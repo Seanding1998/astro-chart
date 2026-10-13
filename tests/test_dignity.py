@@ -97,6 +97,61 @@ def test_dorothean_triplicity_lords():
                                                     "participating": "Saturn"}
     assert dignity.triplicity_lords("Can", True) == {"day": "Venus", "night": "Mars",
                                                      "participating": "Moon"}
+
+
+# ── 3. 三分性主星落盘（v1.16.0）──────────────────────────────────
+def test_triplicity_rows_cover_seven_planets_and_declare_sect(ben):
+    """每颗星都要给出所在星座的三位三分性主星 + **本盘采用哪一位**（日盘取日主）。"""
+    rows = dignity.triplicity_rows(ben.subject)
+    assert [r["planet"] for r in rows] == list(dignity.CLASSICAL_PLANETS)
+    is_day = bool(ben.subject.is_diurnal)
+    for r in rows:
+        assert r["day_cn"] and r["night_cn"] and r["participating_cn"]
+        assert r["active_cn"] in (r["day_cn"], r["night_cn"])
+        expected = r["day_cn"] if is_day else r["night_cn"]
+        assert r["active_cn"] == expected, r
+        assert r["role_cn"] in ("日主", "夜主", "参与主", "—")
+        # 「该星角色」说的是它在**自己所在星座**表里的位置
+        own = {"日主": r["day_cn"], "夜主": r["night_cn"], "参与主": r["participating_cn"]}
+        if r["role_cn"] in own:
+            assert own[r["role_cn"]] == r["planet_cn"], r
+
+
+def test_participating_ruler_does_not_score(ben):
+    """参与主只列不计分：角色是「参与主」的星，其必然尊贵档位里没有「三分性」。"""
+    tri = {r["planet"]: r for r in dignity.triplicity_rows(ben.subject)}
+    ess = {r["planet"]: r for r in dignity.essential_rows(ben.subject)}
+    for name, r in tri.items():
+        if r["role_cn"] == "参与主":
+            assert name != r["active"], r
+            assert "triplicity" not in ess[name]["levels"], name
+        if name == r["active"]:
+            assert ess[name]["triplicity_role_cn"] in ("日主", "夜主")
+            assert "triplicity" in ess[name]["levels"], name
+
+
+def test_essential_rows_carry_triplicity_role(ben):
+    """`essential_rows()` 的每一行都要带上「本盘采用的三分性主星」与「该星角色」。"""
+    for row in dignity.essential_rows(ben.subject):
+        assert row["triplicity_active_cn"]
+        assert row["triplicity_role_cn"] in ("日主", "夜主", "参与主", "—")
+        assert isinstance(row["triplicity_is_active"], bool)
+
+
+def test_summary_exposes_triplicity(ben):
+    s = dignity.summary(ben.subject)
+    assert "triplicity" in s and len(s["triplicity"]) == len(dignity.CLASSICAL_PLANETS)
+
+
+def test_triplicity_section_is_printed(ben):
+    """报告里必须印出这一段与它的口径（日盘/夜盘取哪一位、参与主不计分）。"""
+    from lib import render_classical
+
+    text = "\n".join(render_classical.house_rulers_block(ben.subject, width=66))
+    assert "三分性主星（Dorothean" in text
+    assert "日盘取日主、夜盘取夜主" in text
+    assert "参与主只列不计分" in text
+    assert "该星角色" in text
     assert dignity._triplicity_lord_at("Ari", True) == "Sun"     # 日生用日主
     assert dignity._triplicity_lord_at("Ari", False) == "Jupiter"  # 夜生用夜主
 

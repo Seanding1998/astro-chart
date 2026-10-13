@@ -38,6 +38,9 @@ ANCHOR_STATION = "03-4.3"
 #: 报告里最多印几条主限方向（全量可到 200+ 条，报告只印最近的）
 PD_PRINT_LIMIT = 6
 
+#: 元素的中文（三分性表的「元素」一栏）
+_ELEMENT_CN = {"Fire": "火", "Earth": "土", "Air": "风", "Water": "水"}
+
 
 def _rule(width: int) -> str:
     return RULE_CHAR * width
@@ -68,6 +71,16 @@ def house_rulers_block(subject, *, width: int = 66, bracket: bool = False) -> li
                    "主星尊贵/损害", "主星状态"], body, align=["^"] + ["<"] * 7)
     L.append("  说明：主星尊贵/损害按本质尊贵（庙5/旺4/三分性3/界2/面1，埃及界；"
              "陷/落另计并计入总分）；状态按角/续/果宫、逆行、燃烧、太阳光束内（阈值见 references/07）")
+    # v1.16.0：三分性主星**落盘到每颗星**（日主/夜主/参与主 + 本盘采用哪一位）
+    L.append("  ── 三分性主星（Dorothean；**日盘取日主、夜盘取夜主**，参与主只列不计分）──")
+    body = [[r["planet_cn"], r["sign_cn"], _ELEMENT_CN.get(r["element"], r["element"]),
+             r["day_cn"], r["night_cn"], r["participating_cn"],
+             r["active_cn"], r["role_cn"]] for r in dignity.triplicity_rows(subject)]
+    L += md_table(["行星", "星座", "元素", "日主", "夜主", "参与主", "本盘采用", "该星角色"],
+                  body, align=["<", "<", "^", "<", "<", "<", "<", "^"])
+    L.append(f"    本盘为{'日盘（取日主）' if subject.is_diurnal else '夜盘（取夜主）'}；"
+             "「该星角色」＝这颗星在**它所在星座**的三分性表里是日主／夜主／参与主"
+             "（与它自己的尊贵档位是两件事）；参与主不进 `score`（references/07 §8.1）")
     return L
 
 
