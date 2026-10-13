@@ -722,15 +722,27 @@ def _check_synastry(d: Path, rep: Report) -> None:
         if progression:
             if title not in text:
                 rep.bad(f"chart-data.json 有时空次限字段，但报告缺段: {title}")
-            for mark in ("时空次限 ↔ 时空盘本命", "3.0°", "1.0° 紧容许度", "每年一个切片"):
+            for mark in ("时空盘是真实盘", "时空次限 ↔ 时空盘本命", "3.0°",
+                         "1.0° 紧容许度", "每年一个切片", "组合次限不做"):
                 if mark not in text:
                     rep.bad(f"时空次限段缺口径声明: {mark}")
             years = progression.get("years", [])
             if len(years) != progression.get("end_year", 0) - progression.get("start_year", 0) + 1:
                 rep.bad("时空次限年份切片数与起止年份不一致")
             for item in years:
+                if len(item.get("planets", {})) != 10:
+                    rep.bad(f"{item.get('year')} 年时空次限缺十大行星位置")
+                for point in item.get("planets", {}).values():
+                    if not all(k in point for k in ("sign_cn", "degree_in_sign", "abs_pos", "retrograde")):
+                        rep.bad(f"{item.get('year')} 年时空次限行星位置字段不全")
+                        break
+                if not item.get("progressed_utc_datetime") or not item.get("progressed_datetime"):
+                    rep.bad(f"{item.get('year')} 年时空次限缺 UTC 或当地时刻")
                 if any(abs(float(x.get("orb", 99))) > 1.0 for x in item.get("tight_aspects", [])):
                     rep.bad(f"{item.get('year')} 年时空次限紧相位超过 1.0°")
+                orbs = [abs(float(x.get("orb", 99))) for x in item.get("tight_aspects", [])]
+                if orbs != sorted(orbs):
+                    rep.bad(f"{item.get('year')} 年时空次限紧相位未按误差升序排列")
         elif title in text:
             rep.bad("报告有时空次限段，但 chart-data.json 缺机读字段")
 

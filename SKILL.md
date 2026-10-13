@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.19.0"
+  version: "1.19.1"
 
   category: astrology
 
@@ -462,6 +462,8 @@ $PY scripts/synastry.py --a 本人_params.json --b 叶_params.json \
 同时给 `--start-year` 与 `--end-year` 时，合盘报告追加【时空次限（Davison 的次限）】；
 机读结果在 `chart-data.json#/composite_progression`。不给年份就不计算、不出段。
 该段只比较时空次限与时空盘本命，每年一个切片，1.0° 紧容许度。
+目标年按元旦 00:00 UTC 取样；机读字段含十颗行星的星座、座内度数、黄经、逆行状态，
+以及按误差升序的紧相位。锚点见 `references/05` §7.2。
 
 口径：十大行星 + 凯龙 + 北交点 + 上升 + 天顶（共 14 点），主相位 + 半六合（30°）+
 

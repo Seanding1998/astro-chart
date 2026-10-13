@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 
 import pytest
@@ -144,6 +145,36 @@ def test_cli_outputs_and_counts(tmp_path, pair):
     assert "【时空盘（Davison）】" in report
     for mark in ("抽象盘", "没有自己的时刻与纬度", "不能直接拿它做推运", "地理中点"):
         assert mark in report, mark
+    assert "【时空次限（Davison 的次限）】" not in report
+    assert "composite_progression" not in json.loads(
+        (out / "chart-data.json").read_text(encoding="utf-8"))
+    assert "--start-year <起年> --end-year <止年>" in (
+        out / "06-继续深测.md").read_text(encoding="utf-8")
+
+
+def test_cli_with_years_outputs_davison_progression(tmp_path, pair):
+    """用现排的双盘实跑一次，核对段落、机读字段和闸门。"""
+    from lib import product_check
+
+    out = tmp_path / "合盘次限"
+    r = run(["scripts/synastry.py", "--a", str(PAIR_PATHS["本人"]),
+             "--b", str(PAIR_PATHS["叶"]), "--start-year", "2027",
+             "--end-year", "2028", "--outdir", str(out)])
+    assert r.returncode == 0, r.stderr[-2000:]
+    report = (out / "合盘_报告.md").read_text(encoding="utf-8")
+    data = json.loads((out / "chart-data.json").read_text(encoding="utf-8"))
+    assert "【时空次限（Davison 的次限）】" in report
+    assert [x["year"] for x in data["composite_progression"]["years"]] == [2027, 2028]
+    step = (out / "03-合盘报告.md").read_text(encoding="utf-8")
+    assert "时空次限已核：1.0° 紧容许度" in step
+    assert "按年附时空次限" in (out / "00-目录.md").read_text(encoding="utf-8")
+
+    # 删除机读字段后，命令中的年份仍应让产物闸门拒绝交付。
+    data.pop("composite_progression")
+    (out / "chart-data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    checked = product_check.check_products(out)
+    assert not checked.ok
+    assert any("命令给了年份" in p for p in checked.problems)
 
 
 def test_same_chart_overlay_is_identity(pair):

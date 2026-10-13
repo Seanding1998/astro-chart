@@ -453,6 +453,18 @@ def collect() -> list[Check]:
     checks.append(_bool("时空次限 / CLI 成对年份参数", "两个参数均存在",
                         "两个参数均存在" if all(x in _syn for x in ('--start-year', '--end-year')) else None,
                         "scripts/synastry.py", all(x in _syn for x in ('--start-year', '--end-year'))))
+    _prog = _read("scripts/lib/composite_progression.py")
+    checks.append(_bool("时空次限 / 十大行星位置与误差排序", "POINTS 与 sorted 均接线",
+                        "POINTS 与 sorted 均接线" if "for key in POINTS" in _prog
+                        and "tight = sorted" in _prog else None,
+                        "scripts/lib/composite_progression.py",
+                        "for key in POINTS" in _prog and "tight = sorted" in _prog))
+    checks.append(_bool("时空次限 / 05-7.2 锚点真实存在", "05-7.2 可解析",
+                        "05-7.2 可解析" if "### 7.2 时空次限" in _read("references/05-合盘.md")
+                        and '"05-7.2"' in _prog else None,
+                        "references/05-合盘.md ↔ scripts/lib/composite_progression.py",
+                        "### 7.2 时空次限" in _read("references/05-合盘.md")
+                        and '"05-7.2"' in _prog))
 
     # ---- 引擎版本：文档声明 vs requirements 钉子
     checks.append(_mk("引擎 / kerykeion（SKILL.md ↔ requirements.txt）",
@@ -798,7 +810,7 @@ def collect() -> list[Check]:
         ("scripts/lib/composite_progression.py", "TIGHT_ORB = 1.0",
          "时空次限紧容许度 1.0°（references/10 §5.1）"),
         ("scripts/lib/composite_progression.py", "FACT_ORB = 3.0",
-         "时空次限引擎事实层容许度 3.0°（references/05 §7.1）"),
+         "时空次限引擎事实层容许度 3.0°（references/05 §7.2）"),
         ("scripts/lib/tertiary.py", "SYNODIC_MONTH = 29.530588853",
          "三限换算的朔望月常量（references/10 §6.3.1）"),
         ("scripts/lib/tertiary.py", 'TERTIARY_SYSTEM = "T1"',

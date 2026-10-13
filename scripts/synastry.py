@@ -245,13 +245,17 @@ def main() -> int:
                    "selfcheck": ["落宫均在 1–12", "叠宫**不**用于判断吉凶（只有领域侧重）"]},
             "03": {"body": report_core.splitlines() + comp_lines,
                    "summary": "合盘事实层全文（跨盘相位 + 紧密相位 + 双向叠宫）；"
-                              "另含关系合成盘：组合盘（中点盘）与时空盘（Davison）",
+                              "另含关系合成盘：组合盘（中点盘）与时空盘（Davison）；"
+                              + ("按年附时空次限" if progression else "未给年份区间，不出时空次限"),
                    "data_source": "合盘_报告.md（本文件即其副本）+ chart-data.json#/composite"
                                   + (" + #/composite_progression" if progression else ""),
                    "command": cmd,
                    "selfcheck": ["口径已声明（跨盘相位沿用本命容许度；只给事实与功能触发）",
                                  "关系合成盘的边界已印（中点盘无独立时刻、不能推运；"
-                                 "时空盘可推演但地理中点可能无意义）"]},
+                                 "时空盘可推演但地理中点可能无意义）",
+                                 "时空次限已核：1.0° 紧容许度、每年一个切片、"
+                                 "仅与时空盘本命比较" if progression else
+                                 "未给年份区间，不计算时空次限；补上年份可解锁"]},
             "04": {"body": [
                 "## 本盘适用的断语模板（合盘）", "",
                 "1. **关系主题**：按 `references/05-合盘.md` 第三节的跨盘相位分层——"
