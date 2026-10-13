@@ -555,6 +555,76 @@ def primary_directions(subject, *, max_years: int = 80, start_year: int | None =
     return rows
 
 
+# ── 留与逆行段（v1.15.0；判据 references/03 §4.3）──────────────────────
+
+#: 引擎的 `station_type` ↔ 中文：SR＝由顺转逆、SD＝由逆转顺
+STATION_CN = {"SR": "转逆", "SD": "转顺"}
+
+
+def stations(start_year: int, end_year: int, *, planets: list[str] | None = None) -> dict:
+    """区间内的**留**（顺逆转换点）与**逆行区间**（引擎 `RetrogradeStationFactory`）。
+
+    为什么要有它：`references/03` §4.3 说「本 skill 的流年产物没有顺逆标记，所以『三次成相』
+    只能写中性措辞」——这一段就是把顺逆信息补上：**留的日期与度数**＋**每颗星的逆行区间**，
+    于是能把流年相位表里的成相时刻对到「是顺行那次还是逆行那次」。
+
+    口径（写死，改这里要同步 references/03 §4.3）：
+
+    - **留**（station）＝视运动几乎静止的那一刻；**SR**＝由顺转逆、**SD**＝由逆转顺。
+    - **逆行区间**＝该行星从 SR 到对应 SD 的一段（引擎配对给出）；区间端点可能被查询区间
+      **截断**（`start_clipped` / `end_clipped`），截断的端点**不是**真正的留。
+    - 时间由引擎按 **UTC** 给出，本函数原样返回 `iso_utc`；**当地时刻由渲染层按盘主的时区转**，
+      口径声明里必须写明是哪个时区。
+    """
+    from kerykeion.retrograde_stations import RetrogradeStationFactory
+
+    name = f"{int(start_year):04d}-01-01"
+    end = f"{int(end_year):04d}-12-31"
+    st = RetrogradeStationFactory.from_iso_range(name, end, planets=planets)
+    pe = RetrogradeStationFactory.retrograde_periods_from_iso_range(name, end, planets=planets)
+    rows = []
+    for s in st.model_dump()["stations"]:
+        rows.append({
+            "planet": str(s["planet"]), "planet_cn": cn(str(s["planet"])),
+            "type": str(s["station_type"]),
+            "type_cn": STATION_CN.get(str(s["station_type"]), str(s["station_type"])),
+            "iso_utc": str(s["iso_utc"]),
+            "sign_cn": SIGN_CN.get(str(s["sign"]), str(s["sign"])),
+            "degree": round(float(s["degree"]), 4),
+            "lon": round(float(s["ecliptic_longitude"]), 4),
+        })
+    rows.sort(key=lambda r: r["iso_utc"])
+    periods = []
+    for p in pe.model_dump()["periods"]:
+        periods.append({
+            "planet": str(p["planet"]), "planet_cn": cn(str(p["planet"])),
+            "start_utc": str(p["start"]), "end_utc": str(p["end"]),
+            "days": round(float(p["end_jd"]) - float(p["start_jd"]), 2),
+            "start_clipped": bool(p.get("start_clipped")),
+            "end_clipped": bool(p.get("end_clipped")),
+        })
+    periods.sort(key=lambda r: (r["start_utc"], r["planet"]))
+    return {
+        "range": {"start_year": int(start_year), "end_year": int(end_year)},
+        "stations": rows,
+        "periods": periods,
+        "engine": "kerykeion.retrograde_stations.RetrogradeStationFactory",
+        "note": "SR＝由顺转逆、SD＝由逆转顺；区间端点被截断时那不是真正的留",
+    }
+
+
+def in_retrograde(planet_cn: str, when_utc: str, periods: list[dict]) -> bool:
+    """某个时刻某颗星是否在**逆行区间**内（用 `stations()` 的 `periods` 判）。
+
+    用于把流年相位表的成相时刻标成「顺行那次 / 逆行那次」——这正是 `references/03` §4.3
+    要求「报告没有顺逆信息时只能写中性措辞」的那块信息。
+    """
+    for p in periods:
+        if p["planet_cn"] == planet_cn and p["start_utc"] <= when_utc <= p["end_utc"]:
+            return True
+    return False
+
+
 def timing_nodes(subject, start_year: int, end_year: int, *, sa_orb: float = 1.0,
                  include_primary_directions: bool = True) -> dict:
     """汇总一个年份区间的应期节点（报告与解读都从这里取）。

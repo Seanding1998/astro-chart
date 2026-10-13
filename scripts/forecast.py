@@ -462,13 +462,19 @@ def _natal_aspects(subject) -> list[dict]:
 
 
 def _timing_with_zr(timing_mod, subject, start_year: int, end_year: int) -> dict:
-    """应期数据 + 黄道释放（ZR）——`05-应期节点.md` 声明的来源必须真的存在（F-10）。"""
+    """应期数据 + 黄道释放（ZR）+ 留与逆行段——`05-应期节点.md` 声明的来源必须真的存在（F-10）。"""
     nodes = timing_mod.timing_nodes(subject, start_year, end_year)
     try:
         nodes = {**nodes, "zodiacal_releasing":
                  timing_mod.zodiacal_releasing(subject, f"{start_year}-06-01")}
     except Exception as exc:                      # noqa: BLE001 —— 引擎没实现时如实留痕
         nodes = {**nodes, "zodiacal_releasing": {"error": f"{type(exc).__name__}: {exc}"}}
+    # v1.15.0：留与逆行段（引擎 RetrogradeStationFactory）——顺逆信息进机读产物
+    try:
+        nodes = {**nodes, "retrograde_stations":
+                 timing_mod.stations(start_year, end_year)}
+    except Exception as exc:                      # noqa: BLE001
+        nodes = {**nodes, "retrograde_stations": {"error": f"{type(exc).__name__}: {exc}"}}
     return nodes
 
 
@@ -704,6 +710,9 @@ def main() -> None:
     lr_lines = returns_mod.render_lunar_block(lunar_returns, width=72)
     timing_lines = render_classical.timing_block(
         NATAL, args.start_year, args.end_year, width=72, bracket=True)
+    # v1.15.0：留与逆行段（把顺逆信息补进应期层；references/03 §4.3）
+    station_lines = render_classical.station_block(
+        NATAL, args.start_year, args.end_year, events=events, width=72, bracket=True)
     tpl_lines = render_classical.template_index_block(
         NATAL, args.start_year, width=72, bracket=True)
     from lib import classical as classical_mod
@@ -716,7 +725,8 @@ def main() -> None:
     report = "\n".join([
         natal_text, monthly_text, prog_text,
         "\n".join(rulers_lines + recept_lines + judge_lines + struct_lines
-                  + timing_lines + sr_lines + lr_lines + tpl_lines + verdict_lines),
+                  + timing_lines + station_lines + sr_lines + lr_lines
+                  + tpl_lines + verdict_lines),
     ])
     # v1.11.0：单文件报告也带「继续深测」这一节（与分层 `08-继续深测.md` 同源）
     from lib import layers as _layers_mod
@@ -847,12 +857,14 @@ def main() -> None:
                    "command": "无（由前序数据推导）",
                    "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分 / "
                                  "五生命点计分 / sect 三层次 / 气质取点 / 传光收光口径）"]},
-            "05": {"body": timing_lines,
-                   "summary": "应期节点：主星限（含月限）/法达/太阳弧/ZR/主限，附层级与叠加规则指引",
-                   "data_source": "chart-data.json#/timing（`lib/timing.py`）",
+            "05": {"body": timing_lines + station_lines,
+                   "summary": "应期节点：主星限（含月限）/法达/太阳弧/ZR/主限，附层级与叠加规则指引；"
+                              "另附**留与逆行段**（顺逆转换点 + 逆行区间 + 落在逆行期内的成相）",
+                   "data_source": "chart-data.json#/timing（`lib/timing.py`，含 `retrograde_stations`）",
                    "command": "无（由前序数据推导）",
                    "selfcheck": ["口径已印在正文（整宫主星限 / 月限年÷12 等分 / 真实太阳弧）",
-                                 "劫夺盘会逐行披露「整宫 vs 引擎宫头」的差异"]},
+                                 "劫夺盘会逐行披露「整宫 vs 引擎宫头」的差异",
+                                 "留与逆行段已印（SR=转逆、SD=转顺；被区间截断的端点不算留）"]},
             "06": {"body": tpl_lines + narrative_mod.verdict_body(
                     NATAL, start_year=args.start_year, end_year=args.end_year)
                     + progression_verdict_block(args.start_year, args.end_year),

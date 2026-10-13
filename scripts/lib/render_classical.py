@@ -23,6 +23,8 @@ TITLE_TEMPLATE = "断语模板索引（模板全文见 references/09）"
 #: v1.12.0：把 references/11–14 里「只有判据、没有字段」的几项接上引擎后新增的两段
 TITLE_JUDGE = "古典判定（得宗派·生命主·气质）"
 TITLE_STRUCTURE = "古典判定（围攻·传光·东西方与速度·月亮空亡）"
+#: v1.15.0：行运的留与逆行段（references/03 §4.3）
+TITLE_STATION = "留与逆行段（行运）"
 #: 各段的**库内锚点**（v1.8.0）：库内已无外链与来源出处，「这段的依据在哪」靠锚点回答。
 #: ⚠ 锚点印在标题**方括号之外**——`product_check` 与冻结基线都按 `【原标题】` 逐字校验，
 #: 把锚点塞进标题里会把那段契约字符串改掉（实测会让 forecast 直接 exit 1）。
@@ -31,6 +33,7 @@ ANCHOR_TIMING = "08-3.1"
 ANCHOR_TEMPLATE = "09-4.10"
 ANCHOR_JUDGE = "11-3.1 / 12-3.1 / 14-2.1"
 ANCHOR_STRUCTURE = "13-1.1 / 13-2.1 / 11-2.1 / 08-9.3"
+ANCHOR_STATION = "03-4.3"
 
 #: 报告里最多印几条主限方向（全量可到 200+ 条，报告只印最近的）
 PD_PRINT_LIMIT = 6
@@ -397,6 +400,84 @@ def structure_block(subject, *, width: int = 66, bracket: bool = False) -> list[
                  f"（{voc['engine']}）")
         L.append("    说明：空亡＝「不宜启动、事情悬而未决、开始的事难有结果」，问事里尤重；"
                  "流年相位表无入相/出相方向列，**流年产物不得据此判定**（references/08 §9.3）")
+    return L
+
+
+def station_block(subject, start_year: int, end_year: int, events: list | None = None, *,
+                  width: int = 72, bracket: bool = True) -> list[str]:
+    """留与逆行段（v1.15.0）：顺逆转换点的日期与度数 + 逆行区间 + 落在逆行期内的成相。
+
+    为什么单独一段：`references/03` §4.3 原先只能写中性措辞，因为流年相位表不带顺逆标记。
+    这一段把顺逆信息补上——**成相时刻落在哪段逆行区间里，那一次就是逆行过运**。
+    """
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    from lib import timing as tg
+    from lib.report import ASPECT_CN, POINT_CN
+
+    st = tg.stations(start_year, end_year)
+    tz = str(getattr(subject, "tz_str", "UTC"))
+    try:
+        zone = ZoneInfo(tz)
+    except Exception:                                  # noqa: BLE001 —— 时区坏了就退回 UTC 并声明
+        zone, tz = timezone.utc, "UTC"
+
+    def _local(iso_utc: str) -> str:
+        try:
+            dt = datetime.fromisoformat(str(iso_utc).replace("Z", "+00:00"))
+        except ValueError:
+            return str(iso_utc)
+        return dt.astimezone(zone).strftime("%Y-%m-%d %H:%M")
+
+    L = _head(TITLE_STATION, width, bracket, ANCHOR_STATION)
+    L.append(f"  口径：留＝视运动几乎静止的那一刻（**SR＝由顺转逆、SD＝由逆转顺**）；"
+             f"逆行区间＝该行星的 SR→SD；")
+    L.append(f"        时刻按盘主时区 {tz} 印出（引擎按 UTC 计算）；"
+             f"区间端点被查询范围截断时**不是**真正的留")
+    if st["stations"]:
+        body = [[_local(s["iso_utc"]), s["planet_cn"], s["type_cn"],
+                 f"{s['sign_cn']} {s['degree']:.2f}°"] for s in st["stations"]]
+        L.append(f"  ── 留（{start_year}–{end_year}，共 {len(body)} 次）──")
+        L += md_table(["日期（当地）", "行星", "类型", "星座 度数"], body,
+                      align=["<", "<", "^", "<"])
+    else:
+        L.append("    区间内没有留")
+    if st["periods"]:
+        body = [[p["planet_cn"], f"{_local(p['start_utc'])} → {_local(p['end_utc'])}",
+                 f"{p['days']:.1f}",
+                 "⚠ 端点被区间截断" if (p["start_clipped"] or p["end_clipped"]) else "—"]
+                for p in st["periods"]]
+        L.append(f"  ── 逆行区间（共 {len(body)} 段）──")
+        L += md_table(["行星", "逆行区间（当地）", "天数", "备注"], body,
+                      align=["<", "<", ">", "<"])
+    if events:
+        hits = []
+        for e in events:
+            raw = e.exact_moment
+            dt = raw if isinstance(raw, datetime) else datetime.fromisoformat(
+                str(raw).replace("Z", "+00:00"))
+            if dt.tzinfo is None:                      # 引擎给的时间可能是裸 UTC
+                dt = dt.replace(tzinfo=timezone.utc)
+            when_utc = dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            p1_cn = POINT_CN.get(str(e.p1_name), str(e.p1_name))
+            if tg.in_retrograde(p1_cn, when_utc, st["periods"]):
+                hits.append((dt, e))
+        hits.sort(key=lambda t: t[0])
+        L.append(f"  落在逆行期内的成相：**{len(hits)}** 条"
+                 + (f"（列最近 {min(8, len(hits))} 条，其余见 `流年相位.json`）"
+                    if len(hits) > 8 else ""))
+        if hits:
+            body = [[dt.astimezone(zone).strftime("%Y-%m-%d %H:%M"),
+                     POINT_CN.get(str(e.p1_name), str(e.p1_name)),
+                     ASPECT_CN.get(str(e.aspect), str(e.aspect)),
+                     POINT_CN.get(str(e.p2_name), str(e.p2_name))]
+                    for dt, e in hits[:8]]
+            L += md_table(["日期（当地）", "流年星", "相位", "本命点"], body)
+    L.append("    说明：流年相位表本身**不带顺逆标记**（references/03 §4.3）——把成相时刻对到上面的"
+             "逆行区间，就能说清「这一条是顺行那次还是逆行那次」；")
+    L.append("          同一相位在区间内出现多次时，仍按**三阶段**读（引入／深化／收束），"
+             "**不排名、不指定哪次最强**")
     return L
 
 

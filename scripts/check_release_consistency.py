@@ -718,6 +718,7 @@ def collect() -> list[Check]:
         "references/12-almuten与生命点.md": ("五生命点", "Almuten", "出生前朔望"),
         "references/13-围攻与传光.md": ("围攻", "传递", "收集"),
         "references/14-气质与体液.md": ("体液", "加总分"),
+        "references/03-行运.md": ("留与逆行段", "转逆", "转顺"),
     }
     for rel, tokens in ref_requirements.items():
         p = SKILL_ROOT / rel
@@ -765,6 +766,8 @@ def collect() -> list[Check]:
          "日返/月返的标题与有效期只在类型表里写一份"),
         ("scripts/lib/relocated.py", 'INVARIANT_CN = "行星黄经不变"',
          "重置盘的核心口径：行星黄经不变（references/10 §3.4 重置盘条）"),
+        ("scripts/lib/timing.py", 'STATION_CN = {"SR": "转逆", "SD": "转顺"}',
+         "留的类型口径：SR＝转逆、SD＝转顺（references/03 §4.3）"),
     ):
         src = _read(rel)
         checks.append(_bool(f"口径 / {why}", decl, decl if decl in src else None, rel,
@@ -784,6 +787,7 @@ def collect() -> list[Check]:
                   "太阳返照盘（逐年）",
                   "月亮返照盘（逐月）",
                   "重置盘（relocated）",
+                  "留与逆行段（行运）",
                   "断语模板索引"):
         checks.append(_bool(f"报告段 / 标题两处一致：{title}", "一致",
                             title if (title in rc_src and title in pc_src) else None,
