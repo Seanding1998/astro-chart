@@ -1,6 +1,6 @@
 # 03 · astro-chart references 领域知识库审计报告
 
-- **审计对象**：`C:\Users\Cyrux\.agents\skills\astro-chart\references\`（10 篇 .md）
+- **审计对象**：`<用户目录>\.agents\skills\astro-chart\references\`（10 篇 .md）
 - **对照物**：`SKILL.md`（782 行，第 5 层「强制加载路由表」）、`docs/maintenance.md`、以及 `scripts/lib/dignity.py`、`contexts.py`、`inputs.py`、`engine.py` 与 `venv/.../kerykeion 6.0.2` 源码
 - **方式**：只读；结构/覆盖/重复/标签/URL 由脚本统计（产物在 `%TEMP%\astro-refaudit\`）
 - **产出时间**：2026-10-04

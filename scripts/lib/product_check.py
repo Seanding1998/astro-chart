@@ -697,12 +697,19 @@ def _check_synastry(d: Path, rep: Report) -> None:
     # v1.17.0：关系合成盘两段（组合盘/时空盘）随合盘产物一起交付；口径必须印出来
     report_file = d / "合盘_报告.md"
     progression = None
+    requested = False
     chart_data = d / "chart-data.json"
     if chart_data.is_file():
         try:
-            progression = json.loads(_read(chart_data)).get("composite_progression")
+            payload = json.loads(_read(chart_data))
+            progression = payload.get("composite_progression")
+            requested = "--start-year" in str(payload.get("command") or "")
         except ValueError:
             pass  # JSON 结构错误由分层闸门单独报告
+    if requested and not progression:
+        rep.bad("合盘命令给了年份，但 chart-data.json 缺时空次限字段")
+    if progression and not requested:
+        rep.bad("chart-data.json 有时空次限字段，但生成命令缺年份参数")
     if report_file.is_file():
         text = _read(report_file)
         for sec in ("【组合盘（中点盘）】", "【时空盘（Davison）】"):

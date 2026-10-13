@@ -9,14 +9,14 @@
 
 | 序 | 文件（绝对路径） | 用途 | 读法 |
 |---|---|---|---|
-| 1 | `C:\Users\Cyrux\Desktop\26.10.04-astro-chart审计报告\08-给下一个session-修订目标书.md` | **本文件**：目标层级、验收判据、红线 | 全文 |
-| 2 | `C:\Users\Cyrux\Desktop\26.10.04-astro-chart审计报告\07-方法论复盘-六爻吠陀对照与改造方案.md` | **M-1～M-4 的原文证据与改造方案**（为什么这么做） | §1、§2 全文；§5 保留意见必读 |
-| 3 | `C:\Users\Cyrux\Desktop\26.10.04-astro-chart审计报告\06-修改计划-基于随机盘实测.md` | **F-01～F-26 缺陷清单**（改什么、证据 file:line、验收判据） | §2（问题清单）、§4（修改计划三批次） |
-| 4 | `C:\Users\Cyrux\Desktop\26.10.04-astro-chart审计报告\00-总报告.md` ～ `05-…审计报告.md` | 审计原始结论（P0/P1、13 组注入实验、151 项覆盖面） | **只作查找，不要逐篇通读**；实测数字直接采信 |
-| 5 | `C:\Users\Cyrux\Desktop\26.10.04-astro-chart审计报告\随机盘-甲-流年2026-2028\` | **评审样本**：本次实跑的完整产物（30 个文件） | 改完后用它做 A/B 对比；`本命盘\随机盘甲_params.json` 可喂 `verify.py` |
-| 6 | `C:\Users\Cyrux\.agents\skills\astro-chart\SKILL.md` | 硬规则 1–12、第 0–7 层门禁、维护原则「门禁只加不减」 | 全文（782 行） |
-| 7 | `C:\Users\Cyrux\.agents\skills\astro-chart\docs\maintenance.md` | **「改 X 必须同步 Y」矩阵的唯一权威** + 发布流程 + 基线回录规则 | §3、§7（发布）、§（基线） |
-| 8 | `C:\Users\Cyrux\.agents\skills\astro-chart\CHANGELOG.md` | 顶部条目 = 当前版本；输出变化必须先写原因 | 顶部 1–2 条 |
+| 1 | `<用户目录>\Desktop\26.10.04-astro-chart审计报告\08-给下一个session-修订目标书.md` | **本文件**：目标层级、验收判据、红线 | 全文 |
+| 2 | `<用户目录>\Desktop\26.10.04-astro-chart审计报告\07-方法论复盘-六爻吠陀对照与改造方案.md` | **M-1～M-4 的原文证据与改造方案**（为什么这么做） | §1、§2 全文；§5 保留意见必读 |
+| 3 | `<用户目录>\Desktop\26.10.04-astro-chart审计报告\06-修改计划-基于随机盘实测.md` | **F-01～F-26 缺陷清单**（改什么、证据 file:line、验收判据） | §2（问题清单）、§4（修改计划三批次） |
+| 4 | `<用户目录>\Desktop\26.10.04-astro-chart审计报告\00-总报告.md` ～ `05-…审计报告.md` | 审计原始结论（P0/P1、13 组注入实验、151 项覆盖面） | **只作查找，不要逐篇通读**；实测数字直接采信 |
+| 5 | `<用户目录>\Desktop\26.10.04-astro-chart审计报告\随机盘-甲-流年2026-2028\` | **评审样本**：本次实跑的完整产物（30 个文件） | 改完后用它做 A/B 对比；`本命盘\随机盘甲_params.json` 可喂 `verify.py` |
+| 6 | `<用户目录>\.agents\skills\astro-chart\SKILL.md` | 硬规则 1–12、第 0–7 层门禁、维护原则「门禁只加不减」 | 全文（782 行） |
+| 7 | `<用户目录>\.agents\skills\astro-chart\docs\maintenance.md` | **「改 X 必须同步 Y」矩阵的唯一权威** + 发布流程 + 基线回录规则 | §3、§7（发布）、§（基线） |
+| 8 | `<用户目录>\.agents\skills\astro-chart\CHANGELOG.md` | 顶部条目 = 当前版本；输出变化必须先写原因 | 顶部 1–2 条 |
 | 9 | 对照 skill（**可读、可学、⛔不可引用**） | 见 §6 | 按需 |
 
 ---
@@ -27,9 +27,9 @@
 
 | 项 | 实测值 |
 |---|---|
-| skill 根 | `C:\Users\Cyrux\.agents\skills\astro-chart` |
+| skill 根 | `<用户目录>\.agents\skills\astro-chart` |
 | 版本 / 提交 | `SKILL.md` frontmatter `metadata.version: "1.5.0"`；HEAD `02c25a0b40508a360e14f93701402fe7858f03e4`；tag 最新到 `v1.4.0`（1.5.0 标「待发布」） |
-| 解释器 | `C:\Users\Cyrux\.agents\skills\astro-chart\venv\Scripts\python.exe`（Python 3.14.4） |
+| 解释器 | `<用户目录>\.agents\skills\astro-chart\venv\Scripts\python.exe`（Python 3.14.4） |
 | 依赖 | kerykeion 6.0.2 / pyswisseph 2.10.3.2 / sxtwl 2.0.7 / tzdata 2026.4 |
 | 环境门禁 | **已就绪**：`preflight.py` exit 0，凭证 `.preflight.json`，`ts = 2026-10-04T04:25:32+00:00` |
 | 目标版本 | 本次升 **v1.6.0**（破坏性方法论改造 + 用户可见输出变化） |
@@ -73,7 +73,7 @@
 ## §2 开工前检查（5 分钟，硬规则 12）
 
 ```powershell
-$S='C:\Users\Cyrux\.agents\skills\astro-chart'; $PY="$S\venv\Scripts\python.exe"
+$S='<用户目录>\.agents\skills\astro-chart'; $PY="$S\venv\Scripts\python.exe"
 & $PY "$S\scripts\preflight.py"; "PREFLIGHT_EXIT=$LASTEXITCODE"      # 必须 0
 git -C $S status --porcelain                                          # 必须空
 git -C $S log --oneline -1                                            # 记录 HEAD
@@ -82,7 +82,7 @@ git -C $S log --oneline -1                                            # 记录 H
 
 要求：**贴命令 + 退出码 + 关键 stdout**。没有回执 = 视为没做。
 工作纪律：测试一律写 `%TEMP%`；只有用户要的产物才写桌面；桌面产物目录用
-`C:\Users\Cyrux\Desktop\26.10.04-astro-chart审计报告\` 下的新子目录（本次评审样本就在那里）。
+`<用户目录>\Desktop\26.10.04-astro-chart审计报告\` 下的新子目录（本次评审样本就在那里）。
 
 ---
 
@@ -261,7 +261,7 @@ E1..E5  ◄── 全部完成后
 
 ## §8 交付物清单（DoD）
 
-- [ ] 改完的 `C:\Users\Cyrux\.agents\skills\astro-chart`（v1.6.0）
+- [ ] 改完的 `<用户目录>\.agents\skills\astro-chart`（v1.6.0）
 - [ ] `scripts/generate_report.py` + `references/html-report-guide.md` + `references/独立审查协议.md`
 - [ ] `scripts/calibrate_sweep.py` + `_calibration/report.json` + `references/易错点清单.md`
 - [ ] `.github/workflows/astro-chart.yml`

@@ -57,6 +57,15 @@ def test_cli_optional_section_and_machine_field(tmp_path, years, expected):
     assert ("composite_progression" in data) is expected
     assert ("【时空次限（Davison 的次限）】" in report) is expected
     assert "--start-year <起年> --end-year <止年>" in (out / "06-继续深测.md").read_text(encoding="utf-8")
+    if expected:
+        from lib import product_check
+
+        # 同时删字段与报告段也不能绕过闸门：生成命令仍记录了年份请求。
+        data.pop("composite_progression")
+        (out / "chart-data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        checked = product_check.check_products(out)
+        assert not checked.ok
+        assert any("命令给了年份" in p for p in checked.problems)
 
 
 def test_cli_rejects_incomplete_year_window(tmp_path):
