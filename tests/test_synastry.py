@@ -139,6 +139,11 @@ def test_cli_outputs_and_counts(tmp_path, pair):
     report = (out / "合盘_报告.md").read_text(encoding="utf-8")
     assert "不含解读" in report
     assert "【三】" in report and "【四】" in report
+    # v1.17.0：关系合成盘两段随产物一起出，且口径必须印在报告里
+    assert "【组合盘（中点盘）】" in report
+    assert "【时空盘（Davison）】" in report
+    for mark in ("抽象盘", "没有自己的时刻与纬度", "不能直接拿它做推运", "地理中点"):
+        assert mark in report, mark
 
 
 def test_same_chart_overlay_is_identity(pair):

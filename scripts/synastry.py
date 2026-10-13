@@ -35,6 +35,26 @@ from lib.report import write_csv                # noqa: E402
 GOLD_14 = 14
 
 
+def subject_from(path: Path, label: str):
+    """从 `_params.json` 重建一张引擎盘（双轮盘与关系合成盘都要用）。
+
+    与 `scripts/chart.py` 的构造口径一致：同一出生数据、`online=False`、默认宫位制。
+    """
+    import json as _json
+    from kerykeion import AstrologicalSubjectFactory
+
+    d = _json.loads(Path(path).read_text(encoding="utf-8"))
+    p = d.get("params", d)
+    bb = p["birth"]
+    loc = bb["local_datetime"]
+    return AstrologicalSubjectFactory.from_birth_data(
+        name=label, year=int(loc[0:4]), month=int(loc[5:7]),
+        day=int(loc[8:10]), hour=int(loc[11:13]),
+        minute=int(loc[14:16]), lng=float(bb["longitude"]),
+        lat=float(bb["latitude"]), tz_str=bb["timezone"],
+        city=bb.get("city"), nation=bb.get("nation"), online=False)
+
+
 def main() -> int:
     from lib import console
     console.utf8_console()
@@ -138,7 +158,14 @@ def main() -> int:
                  for r in ov_ba],
               ["方向", "点", "落宫", "宫内偏移", "宫宽"])
 
-    report = contexts.render_report(a, b, fwd, ov_ab, ov_ba, args.orb_keep)
+    report_core = contexts.render_report(a, b, fwd, ov_ab, ov_ba, args.orb_keep)
+    # v1.17.0：关系合成盘（组合盘/时空盘）——两段追加在报告尾部，归入 03 层
+    # （01/02 的切分基于 report_core，所以追加不会把合成盘混进叠宫层）
+    from lib import composite as composite_mod
+    s1, s2 = subject_from(pa, args.name_a), subject_from(pb, args.name_b)
+    comp = composite_mod.pair(s1, s2, name=f"{args.name_a}×{args.name_b}")
+    comp_lines = composite_mod.render_block(comp, width=72)
+    report = report_core.rstrip("\n") + "\n" + "\n".join(comp_lines) + "\n"
     (outdir / "合盘_报告.md").write_text(report, encoding="utf-8")
     print(report)
 
@@ -157,7 +184,7 @@ def main() -> int:
             raise RuntimeError("合盘报告的节标记变了（【一】/【三】）：分层交付需要它们来切分")
         return text[i1:i3].splitlines(), text[i3:].splitlines()
 
-    cross_lines, overlay_lines = _split_report(report)
+    cross_lines, overlay_lines = _split_report(report_core)
     ver = {"a": selfcheck_mod.verify_one(pa), "b": selfcheck_mod.verify_one(pb)}
     both_ok = ver["a"]["ok"] and ver["b"]["ok"]
     pa_params = json.loads(pa.read_text(encoding="utf-8"))
@@ -170,22 +197,9 @@ def main() -> int:
     # 分层交付会立刻渲染 `report.html`，图晚一步写就会漏出报告。
     if args.chart:
         try:
-            from kerykeion import (AstrologicalSubjectFactory, ChartDataFactory,
-                                   ChartDrawer)
+            from kerykeion import ChartDataFactory, ChartDrawer
 
-            def subject_from(path: Path, label: str):
-                d = json.loads(path.read_text(encoding="utf-8"))
-                p = d.get("params", d)
-                bb = p["birth"]
-                loc = bb["local_datetime"]
-                return AstrologicalSubjectFactory.from_birth_data(
-                    name=label, year=int(loc[0:4]), month=int(loc[5:7]),
-                    day=int(loc[8:10]), hour=int(loc[11:13]),
-                    minute=int(loc[14:16]), lng=float(bb["longitude"]),
-                    lat=float(bb["latitude"]), tz_str=bb["timezone"],
-                    city=bb.get("city"), nation=bb.get("nation"), online=False)
-
-            s1, s2 = subject_from(pa, args.name_a), subject_from(pb, args.name_b)
+            # s1 / s2 已在上面（关系合成盘）建好，这里直接用，不再重复构造
             data = ChartDataFactory.create_synastry_chart_data(s1, s2)
             ChartDrawer(data, chart_language="CN").save_svg(
                 output_path=str(outdir), filename="合盘_双轮盘")
@@ -213,11 +227,14 @@ def main() -> int:
                    "data_source": "合盘_叠宫.csv（同一份数据）",
                    "command": "无（由前序数据推导）",
                    "selfcheck": ["落宫均在 1–12", "叠宫**不**用于判断吉凶（只有领域侧重）"]},
-            "03": {"body": report.splitlines(),
-                   "summary": "合盘事实层全文（跨盘相位 + 紧密相位 + 双向叠宫）",
-                   "data_source": "合盘_报告.md（本文件即其副本）",
+            "03": {"body": report_core.splitlines() + comp_lines,
+                   "summary": "合盘事实层全文（跨盘相位 + 紧密相位 + 双向叠宫）；"
+                              "另含关系合成盘：组合盘（中点盘）与时空盘（Davison）",
+                   "data_source": "合盘_报告.md（本文件即其副本）+ chart-data.json#/composite",
                    "command": cmd,
-                   "selfcheck": ["口径已声明（跨盘相位沿用本命容许度；只给事实与功能触发）"]},
+                   "selfcheck": ["口径已声明（跨盘相位沿用本命容许度；只给事实与功能触发）",
+                                 "关系合成盘的边界已印（中点盘无独立时刻、不能推运；"
+                                 "时空盘可推演但地理中点可能无意义）"]},
             "04": {"body": [
                 "## 本盘适用的断语模板（合盘）", "",
                 "1. **关系主题**：按 `references/05-合盘.md` 第三节的跨盘相位分层——"
@@ -257,6 +274,7 @@ def main() -> int:
               "classical": {"note": "合盘不计算单盘古典尊贵；见双方各自的本命任务"},
               "cross_aspects": {"forward": len(fwd), "reverse": len(rev)},
               "overlays": {"a_to_b": len(ov_ab), "b_to_a": len(ov_ba)},
+              "composite": comp,
               "validation": {"verify": ver}},
         title=f"合盘报告 · {args.name_a} × {args.name_b}",
         subtitle=f"跨盘相位 + 双向叠宫 · astro-chart v{skill_version()}",

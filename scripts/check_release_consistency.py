@@ -771,6 +771,8 @@ def collect() -> list[Check]:
          "留的类型口径：SR＝转逆、SD＝转顺（references/03 §4.3）"),
         ("scripts/lib/dignity.py", "def triplicity_rows",
          "三分性主星落盘到每颗星（references/07 §8.1）"),
+        ("scripts/lib/composite.py", "MAX_ELONGATION",
+         "抽象盘「不可能位置」的判据（水星/金星与太阳的最大距角，references/05 §7.1）"),
     ):
         src = _read(rel)
         checks.append(_bool(f"口径 / {why}", decl, decl if decl in src else None, rel,
@@ -782,7 +784,8 @@ def collect() -> list[Check]:
     # v1.14.0：重置盘段标题在 `lib/relocated.py`，所以「渲染层」这一侧取三者的并集。
     rc_src, pc_src = _read("scripts/lib/render_classical.py"), _read("scripts/lib/product_check.py")
     rc_src = (rc_src + _read("scripts/lib/returns.py")
-              + _read("scripts/lib/relocated.py"))
+              + _read("scripts/lib/relocated.py")
+              + _read("scripts/lib/composite.py"))
     for title in ("宫主星与接纳互容（古典技法）",
                   "应期节点（主星限·月限·法达·太阳弧·ZR·主限）",
                   "古典判定（得宗派·生命主·气质）",
@@ -791,6 +794,8 @@ def collect() -> list[Check]:
                   "月亮返照盘（逐月）",
                   "重置盘（relocated）",
                   "留与逆行段（行运）",
+                  "组合盘（中点盘）",
+                  "时空盘（Davison）",
                   "断语模板索引"):
         checks.append(_bool(f"报告段 / 标题两处一致：{title}", "一致",
                             title if (title in rc_src and title in pc_src) else None,

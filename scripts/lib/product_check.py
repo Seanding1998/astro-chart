@@ -693,6 +693,17 @@ def _check_synastry(d: Path, rep: Report) -> None:
         if bad:
             rep.bad(f"{len(bad)} 条叠宫的落宫不在 1–12")
 
+    # v1.17.0：关系合成盘两段（组合盘/时空盘）随合盘产物一起交付；口径必须印出来
+    report_file = d / "合盘_报告.md"
+    if report_file.is_file():
+        text = _read(report_file)
+        for sec in ("【组合盘（中点盘）】", "【时空盘（Davison）】"):
+            if sec not in text:
+                rep.bad(f"合盘_报告.md 缺关系合成盘段: {sec}")
+        for mark in ("抽象盘", "没有自己的时刻与纬度", "不能直接拿它做推运", "地理中点"):
+            if mark not in text:
+                rep.bad(f"关系合成盘段缺口径声明: {mark}")
+
     # v1.3.0 分层交付：合盘与排盘/推运同形态（终审 🟠4）
     _check_layered(d, rep, "synastry")
 

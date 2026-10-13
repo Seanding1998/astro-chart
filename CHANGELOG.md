@@ -6,6 +6,32 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.17.0 (2026-10-13)
+
+> **一件事**：接上**关系合成盘**——组合盘（中点盘）与时空盘（Davison）随合盘产物一起交付，
+> README 待补清单再划掉一项。
+
+- **新增 `scripts/lib/composite.py`**：引擎 `CompositeSubjectFactory` 打底
+  （先构造、再取：`get_midpoint_composite_subject_model()` / `get_davison_composite_subject_model()`）。
+  合盘产物每次运行都出两段：
+  - 【组合盘（中点盘）】：组合上升/天顶 + 十颗行星落宫；
+  - 【时空盘（Davison）】：盘面时刻、**地理中点**、时空上升/天顶 + 十颗行星落宫。
+  机读字段进 `chart-data.json#/composite`（`midpoint` / `davison`）。
+- **两张盘的边界分开印、不许混**：中点盘**没有自己的时刻与纬度**（引擎注释原文
+  *A midpoint composite has no latitude of its own*）→ **不能直接拿它做推运**；时空盘是**真实盘**、
+  可以做推演，但地理中点可能落在海上等无意义处。
+- **「抽象盘的不可能位置」当场核出来**：用内行星与太阳的最大距角（水星约 28°、金星约 46–48°）
+  检查组合盘，越界就逐条印出并标注「不得当作真实天象」——`references/10` §6.2 的说法从此有机器证据。
+- **`synastry.py`**：`subject_from()` 提到模块级（双轮盘与合成盘共用一次构造）；
+  合成盘两段归入 `03-合盘报告.md` 层（01/02 的切分改用 `report_core`，不会被混进叠宫层）。
+- 同步：`references/05` 新增 §7.1（两盘口径对照表）、`references/10`（§3.3 总表、§3.4 两条、
+  §5 合盘类表、§5.1 对外话术、§6.2、§7.1 B/C 表、§7.2 用词纪律、§7.3 落地顺序）、`README` 清单、
+  `SKILL.md` 版本、`lib/layers.py`（未接入清单 + 合盘引导两处）、`lib/product_check.py`
+  （合盘新增两段与口径串）、`check_release_consistency.py`（新增判据）、`docs/audit/交付说明.md`。
+- 测试：新增 `tests/test_composite.py` 七例（中点对两盘等距、中点盘无自己的时刻、时空盘是真实盘
+  且经纬度＝地理中点、两盘位置不重合、不可能位置被标出、两段口径已印）；
+  `tests/test_synastry.py` 的端到端用例补上两段与口径断言。
+
 ## v1.16.0 (2026-10-13)
 
 > **一件事**：把**三分性主星落盘到每颗星**（此前只有宫主星表附注一句），README 待补清单再划掉一项。
