@@ -15,7 +15,7 @@
   **解读层**（按 `references/` 里那几篇领域知识的规则整理，含流派分歧与不确定项）。
   报告本身只印事实层，解读由使用它的 AI 助手按规则生成，不是凭记忆瞎说。
 
-当前版本 **v1.13.0**。
+当前版本 **v1.14.0**。
 
 ---
 
@@ -33,7 +33,6 @@
 > 下面是**剩下的**缺口，按优先级排列。**看到本节即视为待办**——直接照对应判据实现/接线，
 > 不必再等确认。
 
-- [ ] **重置盘 relocated** —— 引擎 `relocated_chart` 有实现、未接线（→ `references/10` §7.1）
 - [ ] **组合盘（中点盘）/ 时空盘（Davison）** —— 引擎 `composite_subject` 有实现、未接线（→ `references/05`）
 - [ ] **三分性主星落盘** —— 引擎 `dignities/triplicity_lords.py` 有实现；报告目前只在宫主星表附注
 - [ ] **留与逆行段** —— 引擎 `RetrogradeStationFactory` 有实现、未接线（→ `references/03`）
@@ -224,7 +223,20 @@ venv\Scripts\python.exe scripts\chart.py --name 叶 `
 0.48°」）和**会变**的（上升/天顶度数、宫头、以及会换宫的星体）。实测叶的盘在 22:45 前后
 ±30 分钟里火星就在第 3、4 宫之间移动——所以凡是拿「火星落第 3 宫」当前提的结论都得标注不可靠。
 
-**③ 两个人的合盘**
+**③ 换城市（迁移／择地）：重置盘**
+
+```powershell
+venv\Scripts\python.exe scripts\chart.py --name 张三 `
+  --date 1990-01-20 --time 09:20 --city 郑州 --nation CN `
+  --relocate-city 上海 --outdir "D:\占星\张三-重置盘"
+```
+
+它回答「换到新地方，我的盘怎么变」。口径写死并印在报告里：**同一个出生时刻**、
+**行星黄经不变**，重算的只有宫位、四轴与由上升派生的点（报告会列出哪些星改了宫）；
+它**不是**本命盘的升级版，不能据此改写本命结论。没有城市表条目时可以只给
+`--relocate-lat/--relocate-lng/--relocate-tz`；不给现居地就不出这一段。
+
+**④ 两个人的合盘**
 
 ```powershell
 venv\Scripts\python.exe scripts\synastry.py `

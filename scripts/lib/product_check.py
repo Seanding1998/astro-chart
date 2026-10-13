@@ -637,6 +637,18 @@ def _check_chart(d: Path, rep: Report) -> None:
     rep.facts["degraded"] = degraded
     if degraded and report_path.is_file() and "数据降级" not in _read(report_path):
         rep.bad("params 标了降级，但报告抬头没有降级标记")
+    # v1.14.0：重置盘是**按输入决定**的一段——给了 `--relocate-*` 就必须有段与口径，
+    # 而且「行星黄经不变」这句要由机器查真（声明过的事不能只写在正文里）。
+    relocated = p.get("relocated")
+    if relocated:
+        if report_path.is_file() and "重置盘（relocated）" not in _read(report_path):
+            rep.bad(f"{report_path.name} 有 relocated 字段，但缺【重置盘（relocated）】段")
+        for mark in ("行星黄经不变", "同一出生时刻"):
+            if report_path.is_file() and mark not in _read(report_path):
+                rep.bad(f"重置盘段缺口径声明: {mark}")
+        delta = float(relocated.get("max_lon_delta") or 0.0)
+        if delta > 0.01:
+            rep.bad(f"重置盘声明「行星黄经不变」，但实测各点黄经最大偏差 {delta}°（>0.01°）")
 
 
 # ─────────────────────────── synastry（合盘）

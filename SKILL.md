@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.13.0"
+  version: "1.14.0"
 
   category: astrology
 
@@ -428,6 +428,17 @@ $PY scripts/chart.py --name 张三 --date 1990-01-20 --time 09:20 \
 第三方文本、不参与中立性基线）、`_本命盘.svg`。
 
 加 `--verify` 会在排完盘后跑五项自检，不过则退出码 1；`--json` 给机读结果。
+
+**换城市看盘（重置盘）**：给现居地就会多出一段【重置盘（relocated）】——
+
+```bash
+$PY scripts/chart.py --name 张三 --date 1990-01-20 --time 09:20 \
+  --city 郑州 --nation CN --relocate-city 上海
+```
+
+口径写死在实现里、并印在报告里：**同一个出生时刻（UT 不变）**、**行星黄经不变**，
+重算的只是宫位、四轴与由上升派生的阿拉伯点；它**不是**本命盘的升级版，不得据此改写本命结论。
+也可给 `--relocate-lat/--relocate-lng/--relocate-tz`（没有城市表条目时）；不给现居地就不出这一段。
 
 无论是否 `--verify`，**产物完整性闸门一定会跑**（第 7 层）：不通过即 `exit 1`、**不交付**；
 自检（`verify.py` 五项）从 v1.6.0 起**默认影响退出码**——`ok=False` 也 `exit 1`（硬规则 5）。

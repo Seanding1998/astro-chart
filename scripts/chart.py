@@ -184,6 +184,13 @@ def main() -> None:
                     help="只重渲染 report.html 与行数登记（agent 补齐 06 后用），不重算数值")
     ap.add_argument("--gender", default=None,
                     help="只写进报告抬头与文件名后缀的提示；日/夜盘由出生时刻判定，与性别无关（不给则不写）")
+    # v1.14.0：重置盘（relocated）——给了新地点才出这一段（行星黄经不变，只重算宫位与四轴）
+    ap.add_argument("--relocate-city", default=None,
+                    help="重置盘：现居城市（查表拿经纬度与时区）；与 --relocate-lat/--relocate-lng 二选一")
+    ap.add_argument("--relocate-lat", type=float, default=None, help="重置盘：现居地纬度")
+    ap.add_argument("--relocate-lng", type=float, default=None, help="重置盘：现居地经度")
+    ap.add_argument("--relocate-tz", default=None,
+                    help="重置盘：现居地时区；不给＝沿用出生地时区（UT 不变，只是钟表表示）")
     args = console.parse(ap)
 
     # v1.6.0（A7）：--republish-layers —— 只重渲染报告与行数登记，**不重算任何数值**。
@@ -317,6 +324,24 @@ def main() -> None:
             degraded = {"affected_points": [_pt],
                         "reason": f"house-system-silent-switch: {_hs_used['note']}"}
 
+    # v1.14.0：重置盘（relocated）——**必须在写 `_params.json` 之前算**，否则机读字段落不了盘。
+    # 口径：同一出生时刻（UT 不变）换到新地点；行星黄经不变，重算的是宫位/四轴/上升派生的阿拉伯点。
+    relocated: dict | None = None
+    if args.relocate_city or (args.relocate_lat is not None and args.relocate_lng is not None):
+        from lib import relocated as relocated_mod
+        try:
+            rloc = cities.resolve(city=args.relocate_city, lat=args.relocate_lat,
+                                  lng=args.relocate_lng, tz=args.relocate_tz,
+                                  assume_beijing=False,
+                                  when=str(params["birth"]["local_datetime"])[:16])
+        except cities.NeedInput as exc:
+            print(f"重置盘地点不可用：{exc}", file=sys.stderr)
+            sys.exit(exitcodes.INPUT)
+        relocated = relocated_mod.relocate(
+            subject, lat=rloc.lat, lng=rloc.lng, tz=rloc.tz,
+            city=args.relocate_city, nation=args.nation)
+        params["relocated"] = relocated
+
     natal = ChartDataFactory.create_natal_chart_data(subject)
     aspects = sorted(
         ({"aspect": a.aspect, "aspect_degrees": a.aspect_degrees,
@@ -355,6 +380,12 @@ def main() -> None:
     tpl_lines = render_classical.template_index_block(subject, None, width=66, bracket=False)
     from lib import classical as classical_mod
     classical_summary = classical_mod.summary(subject)
+    # v1.14.0：重置盘段（跟着 01 本命段走；数值在写 `_params.json` 之前已算好）
+    reloc_lines: list[str] = []
+    if relocated is not None:
+        from lib import relocated as relocated_mod
+        reloc_lines = relocated_mod.render_block(relocated, width=66, bracket=False)
+        base_text = base_text.rstrip("\n") + "\n" + "\n".join(reloc_lines)
     from lib import narrative as narrative_mod
     from lib import verdicts as verdicts_mod
     verdict_lines = narrative_mod.report_section(subject)
@@ -475,6 +506,7 @@ def main() -> None:
                            "tz": loc.tz, "notes": loc.notes},
               "params": params, "aspects": aspects, "patterns": patterns,
               "classical": {**dignity_mod.summary(subject), "judgement": classical_summary},
+              "relocated": relocated,
               "validation": {"verify": ver_res}},
         title=f"星盘报告 · {args.name}",
         subtitle=(f"本命盘（{args.date} {args.time}，{loc.tz}）"

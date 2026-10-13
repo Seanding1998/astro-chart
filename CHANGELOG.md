@@ -6,6 +6,25 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.14.0 (2026-10-13)
+
+> **一件事**：接上重置盘（relocated）——「换到新地方，我的盘怎么变」，README 待补清单再划掉一项。
+
+- **新增 `scripts/lib/relocated.py`**：引擎 `relocated_chart.RelocatedChartFactory` 打底，
+  给出**四轴前后对照**、各天体（十大行星＋凯龙＋北交点）的**本命落宫 vs 重置后落宫**、**改宫清单**。
+- **命令行**：`chart.py` 新增 `--relocate-city`（或 `--relocate-lat/--relocate-lng/--relocate-tz`）；
+  **不给现居地就不出这一段**（不替用户假定），给了才在报告里追加【重置盘（relocated）】，
+  机读字段进 `_params.json` 与 `chart-data.json#/relocated`。
+- **「行星黄经不变」由机器查真**：`relocate()` 把各点黄经最大偏差写成 `max_lon_delta`，
+  产物闸门断言它 ≤0.01°（声明过的事不能只写在正文里）；另印「同一出生时刻」「昼夜沿用本命」
+  「不得当成本命盘的升级版」。
+- 同步：`README`（用例③与清单）、`SKILL.md`（版本、重置盘用法）、`references/06`（推运技术表与
+  技术前提）、`references/10`（§3.3 总表、§3.4 重置盘条、§7.1 B/C 表、§7.2 用词纪律、§7.3 落地顺序）、
+  `lib/layers.py`（未接入清单 + 「继续深测」新增「给出现居城市」一行）、`lib/product_check.py`
+  （按输入决定的重置盘段 + 口径串 + 不变式断言）、`check_release_consistency.py`（新增 2 项判据）。
+- 测试：新增 `tests/test_relocated.py`（黄经不变 / 宫位与四轴真的重算 / 口径已印 / 端到端 CLI
+  出段并通过闸门 / 不给地点则不出段）。
+
 ## v1.13.0 (2026-10-13)
 
 > **一件事**：接上月亮返照盘（月返），README 待补清单里的「月返」划掉。
