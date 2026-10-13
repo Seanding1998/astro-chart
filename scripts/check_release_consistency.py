@@ -714,7 +714,8 @@ def collect() -> list[Check]:
         "references/08-应期与断事.md": ("75 年", "阿布·马谢尔", "真实太阳弧",
                                        "年 ÷ 12", "0.98564733"),
         "references/09-断语模板与判断流程.md": ("反证条件", "references/08"),
-        "references/10-盘型选择与优先级.md": ("本版未接入", "三限", "马盘"),
+        "references/10-盘型选择与优先级.md": ("本版未接入", "三限", "马盘", "6.3.1",
+                                            "SYNODIC_MONTH"),
         "references/11-sect昼夜与得宗派.md": ("hayz", "阳性星座", "夜盘"),
         "references/12-almuten与生命点.md": ("五生命点", "Almuten", "出生前朔望"),
         "references/13-围攻与传光.md": ("围攻", "传递", "收集"),
@@ -773,6 +774,12 @@ def collect() -> list[Check]:
          "三分性主星落盘到每颗星（references/07 §8.1）"),
         ("scripts/lib/composite.py", "MAX_ELONGATION",
          "抽象盘「不可能位置」的判据（水星/金星与太阳的最大距角，references/05 §7.1）"),
+        ("scripts/lib/tertiary.py", "SYNODIC_MONTH = 29.530588853",
+         "三限换算的朔望月常量（references/10 §6.3.1）"),
+        ("scripts/lib/tertiary.py", 'TERTIARY_SYSTEM = "T1"',
+         "三限主用 T I（references/10 §6.3.1 第 1 条）"),
+        ("scripts/lib/tertiary.py", "TROPICAL_MONTH = 27.32158218",
+         "月长分歧的另一套通行口径（回归月）也写死在代码里（references/10 §6.3.1 第 2 条）"),
     ):
         src = _read(rel)
         checks.append(_bool(f"口径 / {why}", decl, decl if decl in src else None, rel,
@@ -785,7 +792,8 @@ def collect() -> list[Check]:
     rc_src, pc_src = _read("scripts/lib/render_classical.py"), _read("scripts/lib/product_check.py")
     rc_src = (rc_src + _read("scripts/lib/returns.py")
               + _read("scripts/lib/relocated.py")
-              + _read("scripts/lib/composite.py"))
+              + _read("scripts/lib/composite.py")
+              + _read("scripts/lib/tertiary.py"))
     for title in ("宫主星与接纳互容（古典技法）",
                   "应期节点（主星限·月限·法达·太阳弧·ZR·主限）",
                   "古典判定（得宗派·生命主·气质）",
@@ -796,6 +804,7 @@ def collect() -> list[Check]:
                   "留与逆行段（行运）",
                   "组合盘（中点盘）",
                   "时空盘（Davison）",
+                  "三限（tertiary progression）",
                   "断语模板索引"):
         checks.append(_bool(f"报告段 / 标题两处一致：{title}", "一致",
                             title if (title in rc_src and title in pc_src) else None,

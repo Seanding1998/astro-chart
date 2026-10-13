@@ -713,6 +713,11 @@ def main() -> None:
     # v1.15.0：留与逆行段（把顺逆信息补进应期层；references/03 §4.3）
     station_lines = render_classical.station_block(
         NATAL, args.start_year, args.end_year, events=events, width=72, bracket=True)
+    # v1.18.0：三限（自研；口径方案见 references/10 §6.3.1）——每年一个切片，随次限层走
+    from lib import tertiary as tertiary_mod
+    tertiary_charts = tertiary_mod.series(NATAL, args.start_year, args.end_year)
+    tertiary_lines = tertiary_mod.block(NATAL, args.start_year, args.end_year,
+                                        width=72, charts=tertiary_charts)
     tpl_lines = render_classical.template_index_block(
         NATAL, args.start_year, width=72, bracket=True)
     from lib import classical as classical_mod
@@ -725,7 +730,7 @@ def main() -> None:
     report = "\n".join([
         natal_text, monthly_text, prog_text,
         "\n".join(rulers_lines + recept_lines + judge_lines + struct_lines
-                  + timing_lines + station_lines + sr_lines + lr_lines
+                  + timing_lines + station_lines + tertiary_lines + sr_lines + lr_lines
                   + tpl_lines + verdict_lines),
     ])
     # v1.11.0：单文件报告也带「继续深测」这一节（与分层 `08-继续深测.md` 同源）
@@ -845,11 +850,13 @@ def main() -> None:
                                  "解读时按 `references/03` 第七节降级",
                                  "日返/月返口径已印（按出生地起盘、sect 按返照时刻重判、"
                                  "月返不下月度结论）"]},
-            "03": {"body": prog_text.splitlines(),
-                   "summary": "次限推运：每年 1 月 1 日切片 + 次限→本命相位（3° 内）",
-                   "data_source": "完整报告.md（次限段）",
+            "03": {"body": prog_text.splitlines() + tertiary_lines,
+                   "summary": "次限推运：每年 1 月 1 日切片 + 次限→本命相位（3° 内）；"
+                              "另附**三限**（T I：1 天 ≙ 1 朔望月，1.0° 紧容许度，每年一切片）",
+                   "data_source": "完整报告.md（次限段）+ chart-data.json#/tertiary",
                    "command": cmd,
-                   "selfcheck": ["口径：引擎默认 `aspect_orb=3.0`、每年一切片、单向"]},
+                   "selfcheck": ["口径：引擎默认 `aspect_orb=3.0`、每年一切片、单向",
+                                 "三限口径已印（换算 T I/T II、常量、offset 天数、容许度、切片粒度）"]},
             "04": {"body": rulers_lines + recept_lines + judge_lines + struct_lines,
                    "summary": "宫主星（古典庙主 + 现代守护星）与状态；接纳/互容（存在与生效分栏）；"
                               "得宗派/生命主/气质；围攻/传光/东西方与速度/月亮空亡",
@@ -915,6 +922,7 @@ def main() -> None:
               "classical": {**dignity_mod.summary(NATAL), "judgement": classical_summary},
               "solar_returns": solar_returns,
               "lunar_returns": lunar_returns,
+              "tertiary": tertiary_charts,
               # v1.6.0（D10 / F-10）：ZR 段进 `chart-data.json`——`05-应期节点.md` 印了
               # ZR 却声明来源是 `chart-data.json#/timing`，而那份 JSON 里根本没有 ZR，
               # 于是「二层只到 2027-08-02」这条关键限制无法机器复核。
