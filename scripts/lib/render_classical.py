@@ -46,6 +46,29 @@ def _rule(width: int) -> str:
     return RULE_CHAR * width
 
 
+# ── v1.20.0：口径声明（坐标系）─────────────────────────────────────
+
+def _coordinate_cn(frame) -> str:
+    """本次古典层用的是哪套**宫位**坐标。"""
+    if frame.primary_is_whole_sign():
+        return "整宫制（上升星座起算，自算；与引擎宫位制无关）"
+    return f"引擎宫位制（{getattr(frame.subject, 'houses_system_name', '—')}）"
+
+
+def _aspect_coordinate_cn(frame) -> str:
+    """本次古典层用的是哪套**相位**坐标。"""
+    if frame.primary_is_whole_sign():
+        return "整宫相位（只按星座关系，不看度数）"
+    return "引擎 orb 相位表"
+
+
+def _coordinate_line(frame) -> str:
+    from lib import frames as _fr
+
+    return (f"  坐标：{_fr.tradition_cn(frame.tradition)}；"
+            f"宫位＝{_coordinate_cn(frame)}；相位＝{_aspect_coordinate_cn(frame)}")
+
+
 def _head(title: str, width: int, bracket: bool, anchor: str | None = None) -> list[str]:
     label = f"  【{title}】" if bracket else f"  {title}"
     if anchor:
@@ -55,22 +78,42 @@ def _head(title: str, width: int, bracket: bool, anchor: str | None = None) -> l
 
 def house_rulers_block(subject, *, width: int = 66, bracket: bool = False) -> list[str]:
     """宫主星表：宫头星座 →（古典庙主 / 现代守护星）→ 主星落座落宫与状态。"""
-    rows = dignity.house_rulers(subject)
+    from lib import frames as _fr
+
+    fr = _fr.resolve(subject)
+    rows = dignity.house_rulers(subject, frame=fr)
     L = _head(TITLE_HOUSE, width, bracket, ANCHOR_HOUSE)
     L.append("  口径：宫主星取「宫头所在星座」的古典庙主；现代守护星仅作说明（断事以古典为准）")
+    # v1.20.0：**宫头取哪套坐标**必须印出来——这正是「拿现代盘套古典」的病灶所在。
+    L.append(_coordinate_line(fr))
     body = []
     for r in rows:
         # 尊贵与损害合并一栏（终审 🟠2：原来只印尊贵，土星在白羊的「落」显示成「—」）
         dig = "+".join(r["ruler_dignity_cn"] + r["ruler_harm_cn"]) or "—"
         modern = r["modern_cn"] + ("（同）" if r["same_ruler"] else "")
         state = "、".join(r["ruler_accidental"]) or "—"
-        body.append([r["house"], r["sign_cn"], r["classical_cn"], modern,
-                     r["ruler_sign_cn"], f"{r['ruler_house']}宫", dig, state])
+        row = [r["house"], r["sign_cn"], r["classical_cn"], modern,
+               r["ruler_sign_cn"], f"{r['ruler_house']}宫", dig, state]
+        if fr.shows_quadrant_comparison():
+            # 双轨对照列：同一颗主星在**象限制**下的落宫（换制会换宫，读者需要能自己核对）
+            same = r.get("engine_same_as_primary")
+            row.append(f"{r.get('engine_sign_cn', '')}→{r.get('engine_classical_cn', '')}"
+                       f"@{r.get('engine_ruler_house')}宫" + ("（同位）" if same else "（换宫）"))
+        body.append(row)
     # v1.8.3：生成端直接输出 Markdown 表格（HTML 渲染成 <table>；纯文本里按显示宽度对齐）
-    L += md_table(["宫", "宫头", "古典主星", "现代守护星", "主星落座", "落宫",
-                   "主星尊贵/损害", "主星状态"], body, align=["^"] + ["<"] * 7)
+    cols = ["宫", "宫头", "古典主星", "现代守护星", "主星落座", "落宫",
+            "主星尊贵/损害", "主星状态"]
+    if fr.shows_quadrant_comparison():
+        cols.append("象限制对照")
+    L += md_table(cols, body, align=["^"] + ["<"] * (len(cols) - 1))
     L.append("  说明：主星尊贵/损害按本质尊贵（庙5/旺4/三分性3/界2/面1，埃及界；"
              "陷/落另计并计入总分）；状态按角/续/果宫、逆行、燃烧、太阳光束内（阈值见 references/07）")
+    if fr.primary_is_whole_sign():
+        L.append("        整宫制下宫头＝该宫所辖星座本身（不是上升度数）；"
+                 + ("「象限制对照」列给出引擎宫位制下的宫头星座与主星落宫——"
+                    "两套制在**劫夺盘**上会不同，主列一律以整宫为准（references/01 §5.3）"
+                    if fr.shows_quadrant_comparison()
+                    else "本产物现代段（01-本命盘等）同样按整宫制输出，故不另印象限制对照列"))
     # v1.16.0：三分性主星**落盘到每颗星**（日主/夜主/参与主 + 本盘采用哪一位）
     L.append("  ── 三分性主星（Dorothean；**日盘取日主、夜盘取夜主**，参与主只列不计分）──")
     body = [[r["planet_cn"], r["sign_cn"], _ELEMENT_CN.get(r["element"], r["element"]),
@@ -86,12 +129,18 @@ def house_rulers_block(subject, *, width: int = 66, bracket: bool = False) -> li
 
 def receptions_block(subject, *, width: int = 66, bracket: bool = False) -> list[str]:
     """接纳与互容：**存在**与**生效**分两栏（R1 调研：生效要求两星之间有相位）。"""
-    rc = dignity.receptions(subject)
+    from lib import frames as _fr
+
+    fr = _fr.resolve(subject)
+    rc = dignity.receptions(subject, frame=fr)
     bonus = dignity._mutual_bonus(subject)
     L = [""]
     L.append(f"  接纳与互容（互容 {len(rc['mutual'])} 条／单向接纳 {len(rc['one_way'])} 条）"
              f"（锚点 07-5.4）")
-    L.append("  口径：接纳「存在」= 落在对方尊贵里；「生效」= 两星之间还有相位（Bonatti/Schoener）")
+    L.append("  口径：接纳「存在」= 落在对方尊贵里；「生效」= 两星之间还有相位（Bonatti/Schoener）"
+             "——「生效」按"
+             + ("**整宫相位**（同座即合、星座相隔 3/9 即刑，不看度数）判"
+                if fr.primary_is_whole_sign() else "**引擎 orb 相位表**判"))
     # v1.8.3：互容/单向接纳改成表格（原先是缩进对齐的定宽行）
     body = []
     for i in rc["mutual"]:
@@ -256,16 +305,23 @@ def _join_cn(items) -> str:
 def judge_block(subject, *, width: int = 66, bracket: bool = False) -> list[str]:
     """得宗派 / 生命主 / 气质（v1.12.0 新增；判据在 references/11、12、14）。"""
     from lib import classical as cl
+    from lib import frames as _fr
 
-    sect = cl.sect_state(subject)
+    fr = _fr.resolve(subject)
+    sect = cl.sect_state(subject, frame=fr)
     alm = cl.almuten(subject)
     log = cl.lord_of_geniture(subject)
-    temp = cl.temperament(subject)
+    temp = cl.temperament(subject, frame=fr)
     L = _head(TITLE_JUDGE, width, bracket, ANCHOR_JUDGE)
     L.append("  口径：sect＝太阳在地平线上/下（日盘/夜盘）；得宗派三层次＝①行星派系与盘同派"
              "②星座极性同派 ③半球（日派宜在地平线上、夜派宜下），全中为 hayz；")
     L.append("        生命主 Almuten Figuris＝五生命点**必然尊贵**累加（庙5/旺4/三分性3/界2/面1），不含偶然尊贵；")
     L.append("        气质以上升星座定主档、上升主星与日月落座作加重项（**不做**冷热干湿加总分）")
+    # v1.20.0：第③层「半球」的判法必须写出来——原先按宫号判（宫号 ∈ 7–12），
+    # 那只在象限制成立；整宫制下会把 hayz 判反。
+    L.append("        半球判法：**按几何判**——黄经落在「下降点→沿黄道顺行→上升点」弧上＝地平线上，"
+             "不按宫号；气质「角宫微调」的角宫按本节坐标取")
+    L.append(_coordinate_line(fr))
     if "error" in sect:
         L.append(f"  ⚠ 得宗派判定不可用：{sect['error']}")
     else:
@@ -322,14 +378,21 @@ def judge_block(subject, *, width: int = 66, bracket: bool = False) -> list[str]
 def structure_block(subject, *, width: int = 66, bracket: bool = False) -> list[str]:
     """围攻 / 传光收光 / 东西方与速度 / 月亮空亡（v1.12.0 新增；判据在 references/13、11、08）。"""
     from lib import classical as cl
+    from lib import frames as _fr
 
-    siege = cl.besiegement(subject)
-    light = cl.light_transfer(subject)
+    fr = _fr.resolve(subject)
+    siege = cl.besiegement(subject, frame=fr)
+    light = cl.light_transfer(subject, frame=fr)
     ori = cl.orientality(subject)
     voc = cl.void_of_course(subject)
     L = _head(TITLE_STRUCTURE, width, bracket, ANCHOR_STRUCTURE)
     L.append("  口径：围攻＝被**两颗**凶星从两侧夹住且**无吉星射线**（夹角 ≤7° 为强判）；"
              "传光/收光以**入相位**为前提、只作旁证；")
+    # v1.20.0：围攻/传光吃的是哪张相位表必须写出来（古典整宫相位 vs 引擎 orb）
+    L.append(f"        相位表：{_aspect_coordinate_cn(fr)}"
+             + ("——「在体」＝**同星座**（希腊化的合就是同座，不看度数）、"
+                "「在光线」＝成整宫相位" if fr.primary_is_whole_sign()
+                else "——「在体」＝黄经 ≤7°、or「在光线」＝引擎相位表有成相"))
     L.append("        东方/西方＝行星黄经相对太阳的位置（东出＝先于太阳东升）；"
              "快慢按与该天体**自身**平均速度比较，Lilly 表 +2/−2（「留」按 −2）；")
     L.append("        月亮空亡＝月亮离开当前星座前不再与其他六颗古典行星形成入相主相位（只算七曜、只算五大主相位）")

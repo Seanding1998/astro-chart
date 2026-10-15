@@ -271,5 +271,17 @@ def report_block(items: list[dict], *, width: int = 66) -> list[str]:
                           rows, align=["^", "<", "<", "^", ">", "^", "<"])
     lines.append("  注：本工具**不判** Jones 图形格局与合盘跨盘格局；格局的读法与失效条件"
                  "见 `references/格局速查.md`")
+    # v1.20.0：格局横跨两张盘，必须说清哪一项读哪张——否则读者会拿现代盘去核古典项。
+    from lib import frames as _fr
+
+    _t = _fr.get_tradition()
+    if _fr.is_whole_sign():
+        lines.append("  ⚠ 坐标（两张盘）：**GK-06 互容是古典技法**——它吃的「有没有相位」按**古典盘**"
+                     "（整宫相位：同座即合、星座相隔 3/9 即刑，不看度数，见 `04` 段段头）；"
+                     "GK-05 劫夺、GK-01/02/03/07 的 orb 与 GK-08 孤星按**现代盘**"
+                     "（引擎 orb 相位表）判。**不要跨盘核对同一条**。")
+    else:
+        lines.append(f"  坐标：{_fr.tradition_cn(_t)}——本块按引擎 orb 相位表判"
+                     "（互容的「生效」同此）")
     lines.append("")
     return lines

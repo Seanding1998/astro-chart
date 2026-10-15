@@ -26,6 +26,22 @@ HOUSES_EN = ("First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh",
              "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth")
 
 
+@pytest.fixture(autouse=True)
+def _engine_doctrine():
+    """本文件用**桩盘**测判据层，桩盘是按「引擎 orb 相位表 + 7° 在体」那套写的。
+
+    v1.20.0 起默认流派是 `dual`（古典层按整宫相位、在体＝同星座），桩盘的合成角度
+    并不满足「同星座」，于是围攻用例会换含义。所以这里把本模块钉在 `modern`
+    —— **测的是现代那一套判据**；古典那一套（同座在体、整宫相位）另有
+    `tests/test_tradition.py::test_besiegement_classical_doctrine_uses_same_sign`。
+    """
+    from lib import frames as _fr
+
+    _fr.set_tradition(_fr.TRADITION_MODERN)
+    yield
+    _fr.set_tradition(_fr.DEFAULT_TRADITION)
+
+
 @pytest.fixture(scope="module")
 def ben() -> NatalChart:
     return NatalChart.from_params(CHARTS["本人"])
@@ -86,17 +102,26 @@ def test_hayz_requires_planet_in_its_own_sect_chart():
 
     回归点：初版把「盘级」写成「所有行星都满足」，于是**日盘的上方月亮**也拿到 hayz——
     与古典定义正好相反（夜派行星在日盘本就出派）。这里两向都锁死。
+
+    ⚠ v1.20.0：第③层「半球」改为**几何判**（黄经落在 DSC→ASC 弧内），不再看宫号
+    （宫号判只在象限制等价，整宫制下会把 hayz 判反——见 `tests/test_tradition.py`）。
+    所以桩盘必须把**上升点度数**摆到与 `houses` 自洽的位置，否则「house=4」与
+    「几何上在地平线下」会互相矛盾。这里 ASC 取 180°（天秤 0）：
+    地平线上＝黄经 [0°, 180°)，于是 220°（月亮）与 200°（太阳）在下、130°（木星）在上，
+    与注释里的 houses 一一对应。
     """
     # 夜盘 + 月亮在天蝎（阴性、下方）+ 太阳也在下方 → 得宗派 hayz
     night = cl.sect_state(_stub(is_day=False, lons={
-        "Moon": 220.0, "Sun": 200.0, "Jupiter": 130.0},
+        "Moon": 220.0, "Sun": 200.0, "Jupiter": 130.0, "Ascendant": 180.0},
         houses={"Moon": 4, "Sun": 3, "Jupiter": 10}))
     moon = {r["planet"]: r for r in night["planets"]}["Moon"]
     assert moon["polarity_ok"] is True and moon["hemisphere_ok"] is True
     assert moon["sect_matches_chart"] is True and moon["hayz"] is True
 
     # 同一颗月亮放到日盘（上方）：出派 + 不满足① → 不是 hayz
-    day = cl.sect_state(_stub(is_day=True, lons={"Moon": 220.0, "Sun": 200.0},
+    # ASC 取 0°：地平线上＝黄经 [180°, 360°)，月亮 220° 在上方（与 houses={Moon:8} 自洽）
+    day = cl.sect_state(_stub(is_day=True, lons={"Moon": 220.0, "Sun": 200.0,
+                                                 "Ascendant": 0.0},
                               houses={"Moon": 8, "Sun": 9}))
     moon_day = {r["planet"]: r for r in day["planets"]}["Moon"]
     assert moon_day["sect_matches_chart"] is False

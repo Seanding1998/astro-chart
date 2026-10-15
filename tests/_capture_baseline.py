@@ -43,6 +43,11 @@ CHARTS = {
 # 这些文件只记录 sha256，不留在 fixture 里
 HASH_ONLY_SUFFIX = (".svg", ".xml")
 
+#: v1.20.0：两张盘的分目录**不进 fixture**（它们各带一张 SVG，会把 fixture 撑大一个量级）。
+#: 它们不是无人看守——`test_baseline_hashes.py::test_two_chart_folders_exist_and_are_registered`
+#: 用结构判据看着（存在 + 非空 + 已登记进 `00-目录.md`）。
+CHART_SUBDIRS = ("现代盘", "古典盘")
+
 # 这些文件留在 fixture 里，方便回归失败时直接 diff
 KEEP_CHART = ("{n}_params.json", "{n}_report.md")
 KEEP_FORECAST = ("完整报告.md", "流年相位.csv")
@@ -76,6 +81,16 @@ def record(dir_: Path, entry: dict, keeps: tuple[str, ...]) -> None:
     for f in sorted(dir_.glob("*")):
         if f.is_file() and f.suffix in HASH_ONLY_SUFFIX:
             f.unlink()
+
+
+def prune_twin_dirs(dir_: Path) -> None:
+    """v1.20.0：把「两张盘」子目录从 fixture 里清掉（顶层文件的哈希不受影响）。"""
+    import shutil
+
+    for name in CHART_SUBDIRS:
+        p = dir_ / name
+        if p.is_dir():
+            shutil.rmtree(p)
 
 
 def main() -> int:
@@ -119,6 +134,7 @@ def main() -> int:
                 f.unlink()
         doc["charts"][name] = entry
         print(f"chart {name}: exit={rc} files={len(entry['files'])}")
+        prune_twin_dirs(cdir)
 
     for name, extra in CHARTS.items():
         fdir = bdir / "forecast" / f"{name}_{args.start_year}_{args.end_year}"
@@ -142,6 +158,7 @@ def main() -> int:
         doc["forecast"][name] = entry
         print(f"forecast {name}: exit={rc} events={entry.get('events')} "
               f"chiron={entry.get('chiron_events')}")
+        prune_twin_dirs(fdir)
 
     out.write_text(json.dumps(doc, ensure_ascii=False, indent=2),
                    encoding="utf-8")

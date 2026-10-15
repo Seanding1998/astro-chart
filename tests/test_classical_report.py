@@ -109,8 +109,41 @@ def test_appended_sections_do_not_touch_old_lines(chart_report):
     old = (FROZEN / "v1.1.0_本人报告.txt").read_text(encoding="utf-8")
     new_lines = chart_report.splitlines()
     cut = _cut_index(new_lines)
-    assert _norm("\n".join(new_lines[:cut])) == _norm(old), \
-        "新段落之外的内容被改动了（应只追加）"
+    stripped, dropped_head, stripped_cells = _strip_v120_two_charts(new_lines[:cut])
+    # 归零检查：这两处改动必须**真的发生了**，否则下面的比对会因为「什么都没删」而假通过
+    assert dropped_head == 3, dropped_head
+    assert stripped_cells >= 12, stripped_cells
+    assert _norm("\n".join(stripped)) == _norm(old), \
+        "新段落之外的内容被改动了（v1.20.0 允许的只有抬头 3 行 + 行星表尾的整宫列）"
+
+
+#: v1.20.0 有意加在**抬头**的两张盘说明（3 行，逐字）
+_V120_HEAD_LINES = ("  现代盘:", "  古典盘:", "  ⓘ 两盘的")
+
+
+def _strip_v120_two_charts(lines: list[str]) -> tuple[list[str], int, int]:
+    """把 v1.20.0「两张盘」在**追加点之前**加的东西去掉，好让「旧行未动」这条继续可判。
+
+    加的两样（都是有意的、已写进 CHANGELOG 的 UX 改动）：
+      ① 抬头 3 行：现代盘/古典盘/位置相同提示；
+      ② 行星表尾多一列「整宫宫位」（表头多一个词、每行多一个 `第 N 宫` 单元格）。
+    其余任何差异都仍然会让断言失败。
+    """
+    out: list[str] = []
+    dropped_head = 0
+    stripped_cells = 0
+    for line in lines:
+        if line.startswith(_V120_HEAD_LINES):
+            dropped_head += 1
+            continue
+        if "整宫宫位" in line:
+            line = line.replace("整宫宫位", "")
+        new_line = re.sub(r"\s*第 \d+ 宫\s*$", "", line)
+        if new_line != line:
+            stripped_cells += 1
+            line = new_line
+        out.append(line)
+    return out, dropped_head, stripped_cells
 
 
 def test_template_index_points_to_references(chart_report):

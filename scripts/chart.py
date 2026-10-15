@@ -111,27 +111,52 @@ def extract(subject, raw: dict) -> dict:
 
 def render_text(params: dict, aspects: list[dict],
                 degraded: dict | None = None) -> str:
+    from lib import frames
+
     b, cfg = params["birth"], params["config"]
+    tradition = cfg.get("tradition") or frames.DEFAULT_TRADITION
+    whole_sign = tradition in frames.WHOLE_SIGN_TRADITIONS
     L = ["=" * 66, f"  {b['name']} — 本命盘参数", "=" * 66,
          f"  出生: {b['local_datetime']}  (UTC {b['utc_datetime']})",
          f"  经纬: {b['latitude']}, {b['longitude']}   时区: {b['timezone']}",
          f"  儒略日: {b['julian_day']}   "
          f"{'日盘' if params['diurnal'] else '夜盘'}",
          f"  黄道: {cfg['zodiac_type']}  宫位制: {cfg['house_system']}"]
+    # v1.20.0：**两张盘**各在哪一段，抬头就说清（默认 dual）。行星位置两张盘完全相同，
+    # 差的是「宫位」与「相位」两套坐标——不写这一句，读者会以为两处数字打架。
+    if tradition == frames.TRADITION_DUAL:
+        L.append(f"  现代盘: {cfg['house_system']} + 引擎 orb 相位"
+                 f"（01 本命盘 / 流年 / 次限 等段）")
+        L.append("  古典盘: 整宫制（上升星座起算，自算）+ 整宫相位"
+                 "（04 宫主星 / 古典判定 / 06 断语 等段）")
+        L.append("  ⓘ 两盘的**行星位置完全相同**（同一批星历数值），"
+                 "只有「落宫」与「相位口径」不同；古典题读古典盘、现代题读现代盘")
+    elif whole_sign:
+        L.append("  流派: classical —— 全产物按**整宫制 + 整宫相位**（自算）")
     if degraded:
         L.append(f"  ⚠ 数据降级: {', '.join(degraded['affected_points'])}"
                  f"（{degraded['reason']}）")
-    L += ["", "-" * 66, "  行星 / 虚点", "-" * 66,
-         "  " + pad("天体", 10) + pad("星座", 6) + pad("度数", 9, ">")
-         + "  " + pad("宫位", 14) + pad("逆行", 6)]
+    asc_sign = params.get("houses", {}).get("1宫", {}).get("sign")
+    head = ("  " + pad("天体", 10) + pad("星座", 6) + pad("度数", 9, ">")
+            + "  " + pad("宫位", 14) + pad("逆行", 6))
+    if whole_sign:
+        head += pad("整宫宫位", 10)
+    L += ["", "-" * 66, "  行星 / 虚点", "-" * 66, head]
 
     for p in params["planets"].values():
-        L.append("  " + pad(p.get("name_cn", p["name"]), 10)
-                 + pad(p["sign_cn"], 6)
-                 + pad(f"{p['degree_in_sign']:.2f}", 9, ">") + "  "
-                 + pad(HOUSE_LABEL_CN.get(p["house"] or "",
-                                          (p["house"] or "").replace("_", " ")), 10)
-                 + pad("是" if p["retrograde"] else "", 6))
+        # ⚠ 旧列宽**一个字符都不动**（表头 14／行内 10／逆行 6，原样保留）：
+        # `test_appended_sections_do_not_touch_old_lines` 拿 v1.1.0 冻结报告比对「只追加」，
+        # 整宫那列只能**接在行尾**。
+        line = ("  " + pad(p.get("name_cn", p["name"]), 10)
+                + pad(p["sign_cn"], 6)
+                + pad(f"{p['degree_in_sign']:.2f}", 9, ">") + "  "
+                + pad(HOUSE_LABEL_CN.get(p["house"] or "",
+                                         (p["house"] or "").replace("_", " ")), 10)
+                + pad("是" if p["retrograde"] else "", 6))
+        if whole_sign:
+            h = frames.whole_sign_house_of_sign(asc_sign or "", p["sign"])
+            line += pad(f"第 {h} 宫" if h else "—", 10)
+        L.append(line)
 
     L += ["", "-" * 66, "  宫位 / 四轴", "-" * 66]
     for label, h in params["houses"].items():
@@ -151,7 +176,7 @@ def render_text(params: dict, aspects: list[dict],
 
 
 def main() -> None:
-    from lib import console
+    from lib import console, frames
     console.utf8_console()
     ap = console.parser("排出西方占星本命盘参数")
     ap.add_argument("--name", default="命盘")
@@ -164,7 +189,18 @@ def main() -> None:
     ap.add_argument("--nation", default=None, help="仅标注用")
     ap.add_argument("--assume-beijing-time", action="store_true",
                     help="用户确认按北京时间（UTC+8）处理时用；会在产物里留痕并提示经度差")
-    ap.add_argument("--house-system", default="P", help="P=Placidus")
+    ap.add_argument("--house-system", default=None,
+                    help="P=Placidus（现代默认）、W=整宫、A=等分、K=Koch…；"
+                         "不给则按 --tradition 取默认（modern→P，classical→W，dual→P）")
+    ap.add_argument("--tradition", default=frames.DEFAULT_TRADITION,
+                    metavar="modern|classical|dual",
+                    help="流派坐标系。**默认 dual＝一次排盘两张盘都出**："
+                         "现代段（01-本命盘/流年/次限…）按引擎宫位制 + 引擎 orb 相位，"
+                         "古典技法段（04-宫主星/古典判定/断语取用神）按**整宫制 + 整宫相位**，"
+                         "并并排印出「象限制对照」列。"
+                         "另可选 modern（只出现代盘）、classical（只出古典盘；未显式给 "
+                         "--house-system 时默认 W）。"
+                         "古典技法一律按这里选的坐标系取数")
     ap.add_argument("--outdir", default=None,
                     help="产物目录；不给则在桌面建 <今天>_<盘名>/（顶层放报告、_scratch/ 放工程文件）")
     ap.add_argument("--verbose", action="store_true",
@@ -224,6 +260,15 @@ def main() -> None:
     # （终审 N-N1：原先首检在前，环境没就绪时同一个「日期写错」会得到 2 ENV，契约不一致。）
     y, mo, d = inputs.date_tuple(args.date)
     h, mi = inputs.time_tuple(args.time)
+    # v1.20.0：流派（坐标系）先定，再决定宫位制的默认值——用户显式给的 --house-system 永远优先。
+    try:
+        frames.set_tradition(args.tradition)
+    except frames.TraditionError as exc:
+        print(f"chart.py: {exc}", file=sys.stderr)
+        sys.exit(exitcodes.INPUT)
+    args.tradition = frames.get_tradition()
+    if args.house_system is None:
+        args.house_system = frames.default_house_system()
     hs = inputs.house_system(args.house_system)   # 非法 id → INPUT(3)，不抛裸 traceback
     # v1.6.0（C5）：三条以前会漏成「1 + traceback」的输入，现统一 INPUT(3)
     args.name = inputs.name_token(args.name)
@@ -306,6 +351,11 @@ def main() -> None:
     # v1.6.0（C1）：把**实际使用的宫位制 id**记进 params——自检与闸门据此复算，
     # 不再靠宫位制显示名反查（那是 P0-2 假 FAIL 的根因之一）。
     params["config"]["house_system_id"] = hs
+    # v1.20.0：流派坐标必须落盘——报告抬头与各处段头都要靠它说明「读的是哪张盘」
+    params["config"]["tradition"] = args.tradition
+    params["config"]["classical_coordinate"] = (
+        "whole_sign+sign_aspect" if frames.is_whole_sign()
+        else "engine+engine_orb")
     # v1.6.0（C2 / P0-3）：**写盘前核对引擎真的用了我们要的宫位制**。
     # 高纬（实测 lat 66.57 起）kerykeion 会静默换成 Porphyry 而 config 仍写 Placidus，
     # 于是报告谎报宫位制、闸门根本没跑、退出码 1 还把 agent 引向「去查数据」。
@@ -407,6 +457,12 @@ def main() -> None:
             output_path=str(outdir), filename=f"{stem}_本命盘")
     except Exception as exc:
         print(f"\n星盘图生成失败（不影响其它产出）: {exc}")
+
+    # v1.20.0：两张盘各一个子目录（导读 + 本命盘图 + 整宫相位表）。
+    # 必须在 `layers.refresh_toc` **之前**写——目录登记是「目录 = 磁盘」双向判据。
+    from lib import twins
+    twins_result = twins.write(outdir, birth=params["birth"],
+                               house_system_id=hs, stem=stem, kind="chart")
 
     sens_lines: list[str] = []
     if args.time_sensitive is not None:
@@ -533,6 +589,8 @@ def main() -> None:
         print("\n产物检查未通过：**不交付**（修完再重跑）。")
         sys.exit(exitcodes.FAIL)
     print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
+    if twins.render_status(twins_result):
+        print(twins.render_status(twins_result))
 
     # v1.6.0（C11 / R11）：**自检结果必须影响退出码**。
     # v1.5.0 只在显式 `--verify` 时 exit 1，默认路径可以把一份自带「结论：FAIL」页的

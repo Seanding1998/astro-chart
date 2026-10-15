@@ -186,8 +186,24 @@ def test_combust_uses_absolute_longitude_not_degree_in_sign(ben):
     assert "太阳光束内" in saturn_tags and "燃烧（combust）" not in saturn_tags
 
 
-def test_aspect_between_defers_to_engine_aspect_table(ben):
-    """回归测试（真实 bug）：相位判定必须与报告印的那张表同源。
+@pytest.fixture
+def _modern_only():
+    """把这两个用例钉在**现代**那一套相位口径上。
+
+    v1.20.0 起默认流派是 `dual`：古典层改吃**整宫相位**（只按星座关系），
+    所以「水星×木星」在本人盘是**冲**（摩羯-巨蟹），引擎 orb 表里却没有这一条。
+    这两条用例测的是「**现代口径**下必须与引擎相位表同源」，故显式选 `modern`；
+    古典口径的同源判据在 `tests/test_tradition.py`。
+    """
+    from lib import frames as _fr
+
+    _fr.set_tradition(_fr.TRADITION_MODERN)
+    yield
+    _fr.set_tradition(_fr.DEFAULT_TRADITION)
+
+
+def test_aspect_between_defers_to_engine_aspect_table(ben, _modern_only):
+    """回归测试（真实 bug）：**现代口径**下相位判定必须与报告印的那张表同源。
 
     本人盘引擎相位表里有「月亮 六合 土星」，没有「水星—木星」；初版自算 8° 口径会把
     它们判成别的相位（因用宫内度数），与报告自相矛盾。
@@ -198,12 +214,39 @@ def test_aspect_between_defers_to_engine_aspect_table(ben):
     assert frozenset({"Moon", "Saturn"}) in engine_pairs
 
 
-def test_reception_operational_matches_engine_aspects(ben):
-    """凡判为「生效」的接纳，其相位必须真的在引擎相位表里（不许自说自话）。"""
+def test_reception_operational_matches_engine_aspects(ben, _modern_only):
+    """**现代口径**下：凡判为「生效」的接纳，其相位必须真的在引擎相位表里（不许自说自话）。"""
     engine_pairs = set(dignity._engine_aspects(ben.subject))
     for item in dignity.receptions(ben.subject)["mutual"] + dignity.receptions(ben.subject)["one_way"]:
         pair = frozenset({item["located"], item["receiver"]})
         assert item["operational"] == (pair in engine_pairs), item
+
+
+def test_reception_operational_follows_sign_aspects_in_classical_mode(ben):
+    """**古典口径**下：与整宫相位表同源，而引擎 orb 表**不再是**判据。
+
+    必须能指出至少一条「引擎表没有、但古典判为生效」的接纳——否则这条用例没有鉴别力。
+    实测本人盘：金星↔土星同落摩羯（相距 10.05°）→ 引擎无相位、古典是「合」。
+    """
+    from lib import classical as cl
+    from lib import frames as _fr
+
+    _fr.set_tradition(_fr.TRADITION_CLASSICAL)
+    try:
+        sign_map = cl.sign_aspect_map(ben.subject, _fr.resolve(ben.subject))
+        engine_pairs = set(dignity._engine_aspects(ben.subject))
+        rows = dignity.receptions(ben.subject)["mutual"] + dignity.receptions(ben.subject)["one_way"]
+        only_sign = [i for i in rows
+                     if i["operational"]
+                     and frozenset({i["located"], i["receiver"]}) in sign_map
+                     and frozenset({i["located"], i["receiver"]}) not in engine_pairs]
+        assert only_sign, "这张盘上应当至少有一条「整宫成相、引擎表无」的生效接纳"
+        for item in rows:
+            pair = frozenset({item["located"], item["receiver"]})
+            expect = pair in sign_map and item["aspect_between"] is not None
+            assert item["operational"] == expect, item
+    finally:
+        _fr.set_tradition(_fr.DEFAULT_TRADITION)
 
 
 # ── 4. 接纳与互容 ────────────────────────────────────────────────

@@ -479,10 +479,17 @@ def _limits(subject, topic, v) -> str:
 
 
 def report_section(subject, *, start_year: int | None = None,
-                   end_year: int | None = None) -> list[str]:
+                   end_year: int | None = None, frame=None) -> list[str]:
     """报告正文那一节【断语】：剖析段落（证据收在每节末尾一行）。"""
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     head = ["", "------------------------------------------------------------------------",
             "  【断语 · 剖析】按 references/09 的五段式推出；证据收在每节末尾一行",
+            # v1.20.0：断语吃的是哪套坐标必须印出来（宫位取用神与相位口径都随流派）
+            f"  坐标：{_fr.tradition_cn(fr.tradition)}；"
+            f"宫位＝{'整宫制（上升星座起算，自算；与引擎宫位制无关）' if fr.primary_is_whole_sign() else f'引擎宫位制（{getattr(subject, "houses_system_name", "—")}）'}；"
+            f"相位＝{'整宫相位（只按星座关系）' if fr.primary_is_whole_sign() else '引擎 orb 相位'}",
             f"  范围：{start_year}–{end_year}（应期用主星限/月限/太阳弧叠加，两套同指才算窗口）"
             if start_year is not None and end_year is not None
             else "  本命盘（应期见 `forecast.py` 的流年产物）"]

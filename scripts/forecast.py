@@ -150,6 +150,19 @@ def natal_section(birth: dict, label: str, degraded: dict | None = None) -> str:
          f"  儒略日: {round(n['julian_day'], 5)}    "
          f"昼夜: {'日盘' if NATAL.is_diurnal else '夜盘'}",
          f"  黄道: {n['zodiac_type']}   宫位制: {n['houses_system_name']}"]
+    # v1.20.0：两张盘的段位分工，抬头就说清（默认 dual）
+    from lib import frames as _fr
+
+    _t = _fr.get_tradition()
+    if _t == _fr.TRADITION_DUAL:
+        L.append(f"  现代盘: {n['houses_system_name']} + 引擎 orb 相位"
+                 f"（本命盘表 / 流年天象 / 次限 / 应期 等段）")
+        L.append("  古典盘: 整宫制（上升星座起算，自算）+ 整宫相位"
+                 "（宫主星与接纳互容 / 古典判定 / 断语取用神 等段）")
+        L.append("  ⓘ 两盘**行星位置完全相同**，只有「落宫」与「相位口径」不同；"
+                 "古典题读古典盘、现代题读现代盘")
+    elif _fr.is_whole_sign():
+        L.append("  流派: classical —— 全产物按**整宫制 + 整宫相位**（自算）")
     if degraded:
         L.append(f"  ⚠ 数据降级: {', '.join(degraded['affected_points'])}"
                  f"（{degraded['reason']}）")
@@ -547,7 +560,7 @@ def progression_verdict_block(start_year: int, end_year: int) -> list[str]:
 def main() -> None:
     global NATAL, NATAL_CUSPS
 
-    from lib import console
+    from lib import console, frames
     console.utf8_console()
     ap = console.parser(
         description="本命盘 + 逐月流年天象 + 次限推运")
@@ -564,7 +577,18 @@ def main() -> None:
     ap.add_argument("--assume-beijing-time", action="store_true",
                     help="用户确认按北京时间（UTC+8）处理时用；会在产物里留痕并提示经度差")
     ap.add_argument("--gender", default="", help="男/女，仅写入报告抬头")
-    ap.add_argument("--house-system", default="P", help="P=Placidus（默认）")
+    ap.add_argument("--tradition", default=frames.DEFAULT_TRADITION,
+                    metavar="modern|classical|dual",
+                    help="流派坐标系。**默认 dual＝一次排盘两张盘都出**："
+                         "现代段（01-本命盘/流年/次限…）按引擎宫位制 + 引擎 orb 相位，"
+                         "古典技法段（04-宫主星/古典判定/断语取用神）按**整宫制 + 整宫相位**，"
+                         "并并排印出「象限制对照」列。"
+                         "另可选 modern（只出现代盘）、classical（只出古典盘；未显式给 "
+                         "--house-system 时默认 W）。"
+                         "古典技法一律按这里选的坐标系取数")
+    ap.add_argument("--house-system", default=None,
+                    help="P=Placidus（现代默认）、W=整宫、A=等分…；"
+                         "不给则按 --tradition 取默认（modern→P，classical→W，dual→P）")
     ap.add_argument("--start-year", type=int, default=None, help="流年起始年（除 --republish-layers 外必填）")
     ap.add_argument("--end-year", type=int, default=None, help="流年结束年（除 --republish-layers 外必填）")
     ap.add_argument("--outdir", default=None,
@@ -618,6 +642,15 @@ def main() -> None:
     inputs.year_range(args.start_year, args.end_year)
     y, mo, d = inputs.date_tuple(args.date)
     h, mi = inputs.time_tuple(args.time)
+    # v1.20.0：流派（坐标系）先定，再决定宫位制默认值——显式 --house-system 永远优先。
+    try:
+        frames.set_tradition(args.tradition)
+    except frames.TraditionError as exc:
+        print(f"forecast.py: {exc}", file=sys.stderr)
+        sys.exit(exitcodes.INPUT)
+    args.tradition = frames.get_tradition()
+    if args.house_system is None:
+        args.house_system = frames.default_house_system()
     hs = inputs.house_system(args.house_system)   # 非法 id → INPUT(3)，不抛裸 traceback
     if args.time_sensitive is not None:
         args.step = inputs.step_minutes(args.step)   # v1.6.0（C5/F-19）
@@ -750,6 +783,10 @@ def main() -> None:
             birth_info,
             {"zodiac_type": NATAL.model_dump()["zodiac_type"],
              "house_system": NATAL.model_dump()["houses_system_name"],
+             # v1.20.0：流派坐标系（`_provenance.json` 天生不可逐字节复现，故恒写）
+             "tradition": args.tradition,
+             "classical_coordinate": ("whole_sign+sign_aspect" if frames.is_whole_sign()
+                                      else "engine+engine_orb"),
              "start_year": args.start_year, "end_year": args.end_year,
              "transit_points": TRANSIT_POINTS,
              "event_count": len(events),
@@ -783,6 +820,11 @@ def main() -> None:
                           if k != "detail"}
     # v1.6.0（C1）：记下实际使用的宫位制 id（自检据此复算，不再写死 Placidus）
     fc_params.setdefault("config", {})["house_system_id"] = hs
+    # v1.20.0：流派坐标落盘（默认 dual＝两张盘）
+    fc_params["config"]["tradition"] = args.tradition
+    fc_params["config"]["classical_coordinate"] = (
+        "whole_sign+sign_aspect" if frames.is_whole_sign()
+        else "engine+engine_orb")
     # forecast 不产出完整 _params.json（只在降级时写占位），所以自检在**临时文件**上做，
     # 不往产物目录里塞额外文件。
     import tempfile
@@ -824,6 +866,17 @@ def main() -> None:
             output_path=str(outdir), filename=f"{args.name}_本命盘")
     except Exception as exc:                      # 画图失败不影响文字报告
         print(f"  星盘图生成失败（不影响报告）: {exc}")
+
+    # v1.20.0：两张盘各一个子目录（导读 + 本命盘图 + 整宫相位表）——必须在
+    # `layers.refresh_toc` 之前写（目录登记是「目录 = 磁盘」双向判据）。
+    from lib import twins as _twins_mod
+    _twins_result = _twins_mod.write(
+        outdir,
+        birth={"name": args.name,
+               "local_datetime": f"{args.date}T{args.time}:00",
+               "latitude": loc.lat, "longitude": loc.lng,
+               "timezone": loc.tz, "city": args.city, "nation": args.nation},
+        house_system_id=hs, stem=args.name, kind="forecast")
 
     layers_mod.write_layered(
         outdir, kind="forecast", version=skill_version(), command=cmd,
@@ -954,6 +1007,8 @@ def main() -> None:
         print("\n产物检查未通过：**不交付**（修完再重跑）。")
         sys.exit(exitcodes.FAIL)
     print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
+    if _twins_mod.render_status(_twins_result):
+        print(_twins_mod.render_status(_twins_result))
 
     # v1.6.0（F-19）：--verify 只是把明细打出来；**自检结果始终影响退出码**（见下）
     if args.verify:

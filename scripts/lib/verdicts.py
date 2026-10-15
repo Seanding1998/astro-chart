@@ -41,22 +41,27 @@ STRONG_AT, WEAK_BELOW = 5, 2
 
 #: v1.12.0：本盘的宗派 / 围攻 / 快慢（`lib/classical.py`），按盘缓存一次。
 #: 断语侧只把它当**加减项与说明**用——宗派与围攻是权重调整，不单独成结论（Rule of 3）。
+#: ⚠ 缓存键必须含**流派**：同一张盘在 classical 与 modern 下判出的围攻/气质不同，
+#: 只用盘名+时刻做键会让第二种流派拿到第一种的结论（本库硬规则 4 的反面教材）。
 _CLASSICAL_FACTS_CACHE: dict[tuple, dict] = {}
 
 
-def _classical_facts(subject) -> dict:
+def _classical_facts(subject, frame=None) -> dict:
     from lib import classical as cl
+    from lib import frames as _fr
 
+    fr = frame or _fr.resolve(subject)
     key = (str(getattr(subject, "name", "")),
-           str(getattr(subject, "iso_formatted_local_datetime", "")))
+           str(getattr(subject, "iso_formatted_local_datetime", "")),
+           fr.tradition)
     if key not in _CLASSICAL_FACTS_CACHE:
         try:
             _CLASSICAL_FACTS_CACHE[key] = {
-                "sect": cl.sect_state(subject),
-                "siege": cl.besiegement(subject),
+                "sect": cl.sect_state(subject, frame=fr),
+                "siege": cl.besiegement(subject, frame=fr),
                 "ori": cl.orientality(subject),
                 "void": cl.void_of_course(subject),
-                "temperament": cl.temperament(subject),
+                "temperament": cl.temperament(subject, frame=fr),
             }
         except Exception:                            # noqa: BLE001 —— 判不了就不加项，不留空话
             _CLASSICAL_FACTS_CACHE[key] = {}
@@ -271,30 +276,34 @@ def _rows_by_planet(subject) -> dict[str, dict]:
     return {r["planet"]: r for r in dg.essential_rows(subject)}
 
 
-def _rulers_by_house(subject) -> dict[int, dict]:
-    return {r["house"]: r for r in dg.house_rulers(subject)}
+def _rulers_by_house(subject, frame=None) -> dict[int, dict]:
+    return {r["house"]: r for r in dg.house_rulers(subject, frame=frame)}
 
 
-def _planet_state(subject, name: str) -> dict:
+def _planet_state(subject, name: str, frame=None) -> dict:
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     p = dg._point(subject, name)                       # noqa: SLF001 — 同包内取的原始点位
     row = _rows_by_planet(subject).get(name, {})
-    facts = _classical_facts(subject)
+    facts = _classical_facts(subject, frame=fr)
     sect_rows = {r["planet"]: r for r in (facts.get("sect") or {}).get("planets", [])}
     ori_rows = {r["planet"]: r for r in (facts.get("ori") or {}).get("rows", [])}
     besieged = set((facts.get("siege") or {}).get("besieged_planets", []))
     sr, orow = sect_rows.get(name, {}), ori_rows.get(name, {})
+    h = fr.house_of_point(p)
     return {
         "name": name, "cn": POINT_CN.get(name, name),
         "sign": str(getattr(p, "sign", "")),
         "sign_cn": SIGN_CN.get(str(getattr(p, "sign", "")), str(getattr(p, "sign", ""))),
         "deg": round(dg._pos_in_sign(p), 2),           # noqa: SLF001
-        "house": dg._house_number(p),                  # noqa: SLF001
-        "angular": dg.angularity(dg._house_number(p)),  # noqa: SLF001
+        "house": h,
+        "angular": dg.angularity(h),
         "retro": bool(getattr(p, "retrograde", False)),
         "levels": row.get("levels", []), "levels_cn": row.get("levels_cn", []),
         "harm": row.get("harm", []),
         "score": row.get("score", 0),
-        "tags": dg.accidental_tags(subject, name),
+        "tags": dg.accidental_tags(subject, name, frame=fr),
         # v1.12.0：宗派（入派/出派/hayz）、围攻、快慢（Lilly +2/−2）
         "in_sect": sr.get("in_sect"),
         "in_sect_cn": sr.get("in_sect_cn", "—"),
@@ -359,8 +368,23 @@ def _grade(total: int) -> str:
     return "中等"
 
 
-def _aspect_between(subject, a: str, b: str) -> tuple[str, float, str] | None:
-    """两星之间的相位：(相位中文, 容许度, 方向)。方向取引擎的 `movement`（本命才有）。"""
+def _aspect_between(subject, a: str, b: str, frame=None) -> tuple[str, float, str] | None:
+    """两星之间的相位：(相位中文, 容许度/偏差, 方向)。
+
+    口径随流派（`lib/frames.py`）：modern 用引擎本命相位表（方向取引擎 `movement`）；
+    classical/dual 用**整宫相位**（同座即合、星座相隔 3/9 即刑，不看度数），
+    方向由 `frames` 按黄经速度差自算。
+    """
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
+    if fr.primary_is_whole_sign():
+        hit = fr.sign_aspect_between(dg._point(subject, a), dg._point(subject, b))  # noqa: SLF001
+        if not hit:
+            return None
+        mv_cn = {"Applying": "入相", "Separating": "出相"}.get(hit["movement"], "—")
+        return (ASPECT_CN.get(hit["aspect"], hit["aspect"]),
+                round(float(hit["separation"]), 2), mv_cn)
     from kerykeion import ChartDataFactory
     for asp in ChartDataFactory.create_natal_chart_data(subject).aspects:
         pair = {str(asp.p1_name), str(asp.p2_name)}
@@ -372,10 +396,14 @@ def _aspect_between(subject, a: str, b: str) -> tuple[str, float, str] | None:
     return None
 
 
-def _receptions_for(subject, a: str, b: str) -> list[str]:
+def _receptions_for(subject, a: str, b: str, frame=None) -> list[str]:
     """a 与 b 之间的接纳：谁接纳谁、哪一档、是否生效（同一颗星不比）。"""
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     if a == b:
         return []
+    rc = dg.receptions(subject, frame=fr)
     out = []
     for who, whom in ((a, b), (b, a)):
         lv = dg.reception_levels(subject, located=who, receiver=whom)
@@ -383,7 +411,7 @@ def _receptions_for(subject, a: str, b: str) -> list[str]:
             names = "、".join(dg.LEVEL_CN.get(x, x) for x in lv)
             eff = "生效" if any(
                 (r["located"], r["receiver"]) == (who, whom) and r.get("operational")
-                for group in dg.receptions(subject).values() for r in group) else "存在但未生效"
+                for group in rc.values() for r in group) else "存在但未生效"
             out.append(f"{POINT_CN.get(who, who)}被{POINT_CN.get(whom, whom)}以{names}接纳（{eff}）")
     return out
 
@@ -473,9 +501,9 @@ def _reading(subject, topic: Topic, states: list[tuple[str, dict, str]],
     return s1 + s2 + s3 + s4
 
 
-def _chief(subject, topic: Topic) -> list[tuple[str, str]]:
+def _chief(subject, topic: Topic, frame=None) -> list[tuple[str, str]]:
     """主象征星：主题各宫的宫主星（附「哪一宫头→哪颗」的来路）。"""
-    rulers = _rulers_by_house(subject)
+    rulers = _rulers_by_house(subject, frame=frame)
     out = []
     for h in topic.houses:
         r = rulers.get(h)
@@ -485,21 +513,24 @@ def _chief(subject, topic: Topic) -> list[tuple[str, str]]:
     return out
 
 
-def _asc_ruler(subject) -> tuple[str, str]:
-    rulers = _rulers_by_house(subject)
+def _asc_ruler(subject, frame=None) -> tuple[str, str]:
+    rulers = _rulers_by_house(subject, frame=frame)
     r1 = rulers.get(1, {})
     return (r1.get("classical") or "Sun",
             f"1 宫头{r1.get('sign_cn', '')}→{r1.get('classical_cn', '')}")
 
 
 def build_topic(subject, topic: Topic, *, start_year: int | None = None,
-                end_year: int | None = None) -> Verdict:
+                end_year: int | None = None, frame=None) -> Verdict:
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     v = Verdict(topic=topic)
-    asc_ruler, asc_why = _asc_ruler(subject)
-    moon = _planet_state(subject, "Moon")
+    asc_ruler, asc_why = _asc_ruler(subject, frame=fr)
+    moon = _planet_state(subject, "Moon", frame=fr)
 
     # ── P1 取用神 ──
-    chief = _chief(subject, topic)
+    chief = _chief(subject, topic, frame=fr)
     v.p1 = [f"问的是：{topic.ask}",
             "主看宫位：" + "、".join(f"{h} 宫（{HOUSE_TOPIC_CN.get(h, '')}）" for h in topic.houses),
             "主象征星：" + "；".join(f"{POINT_CN.get(p, p)}（{why}）" for p, why in chief),
@@ -515,7 +546,7 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     self_topic = bool(chief) and chief[0][0] == asc_ruler and len({p for p, _ in chief}) == 1
     states: list[tuple[str, dict, str]] = []
     for p, why in chief:
-        st = _planet_state(subject, p)
+        st = _planet_state(subject, p, frame=fr)
         states.append((p, st, why))
         total, parts = _strength(st)
         v.p2.append(
@@ -526,11 +557,11 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
             + ("／**被两凶夹击**" if st.get("besieged") else "")
             + f"〔强度 {total:+d} = {' '.join(parts) or '0'} → {_grade(total)}〕")
     # v1.12.0：月亮空亡（references/08 §9.3）——只在主象征星含月亮时提，且只作旁证
-    _facts = _classical_facts(subject)
+    _facts = _classical_facts(subject, frame=fr)
     if (_facts.get("void") or {}).get("is_void_of_course") and any(p == "Moon" for p, _ in chief):
         v.p2.append("月亮空亡：出生时月亮在离开当前星座前不再与其他古典行星形成入相主相位 →"
                     "「事情悬而未决、开始的事难有结果」（references/08 §9.3；作旁证，不单独成结论）")
-    asp = _aspect_between(subject, asc_ruler, chief[0][0]) if chief else None
+    asp = _aspect_between(subject, asc_ruler, chief[0][0], frame=fr) if chief else None
     _shared_here = bool(chief) and asc_ruler == chief[0][0]
     if asp and not _shared_here:
         v.p2.append(f"上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)} 与主象征星 "
@@ -548,7 +579,7 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
                     "（古典所谓「无接触管道」）")
     # v1.8.6（回归实测 P0-3）：`has_rec` 要用在后面的成事判定里，所以这里**始终**给 recs 赋值；
     # 两宫共主只是「不比这一对」的正文改法，不影响 has_rec 的口径（那一对本就是同一颗星）。
-    recs = _receptions_for(subject, asc_ruler, chief[0][0]) if chief else []
+    recs = _receptions_for(subject, asc_ruler, chief[0][0], frame=fr) if chief else []
     if not self_topic and chief:
         if asc_ruler == chief[0][0]:
             # v1.8.6（回归实测 P0-3）：两宫共主时「自比接纳」没有意义，旧代码返回空表 →
@@ -585,7 +616,7 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
         inner = []
         for i in range(len(chief)):
             for j in range(i + 1, len(chief)):
-                hit = _aspect_between(subject, chief[i][0], chief[j][0])
+                hit = _aspect_between(subject, chief[i][0], chief[j][0], frame=fr)
                 if hit:
                     inner.append(f"{POINT_CN.get(chief[i][0], chief[i][0])} {hit[0]} "
                                  f"{POINT_CN.get(chief[j][0], chief[j][0])}"
@@ -634,7 +665,7 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     v.strength = _grade(main_total)
     v.reading = _reading(subject, topic, states, recs,
                          path is not None and not shared_ruler,
-                         cusp_sign_cn=(_rulers_by_house(subject).get(topic.houses[0], {})
+                         cusp_sign_cn=(_rulers_by_house(subject, frame=fr).get(topic.houses[0], {})
                                        .get("sign_cn", "")),
                          shared_ruler=shared_ruler)
     v.p5_basis = [f"主象征星强度 {main_total:+d}（门槛：≥{STRONG_AT} 有力、<{WEAK_BELOW} 无力；分项见 P2）"]
@@ -642,10 +673,10 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
         v.p5_basis.append(f"「{pair_verdict}」的判据：{why}")
 
     # ── P4 应期（必须给区间；尽量两套技法叠加）──
-    v.p4 = _timing_lines(subject, topic, start_year=start_year, end_year=end_year)
+    v.p4 = _timing_lines(subject, topic, start_year=start_year, end_year=end_year, frame=fr)
 
     # ── P5 反证条件（照各模板第 ⑦ 行）──
-    trig = _triggered(subject, topic, states, path, has_rec, asc_ruler, chief)
+    trig = _triggered(subject, topic, states, path, has_rec, asc_ruler, chief, frame=fr)
     for cond, _ in trig:
         v.p5_falsify.append(f"⚠ **已触发**：出现「{_COND_CN.get(cond, cond)}」→ 本条要按此改写")
     known = {c for c, _ in trig}
@@ -748,7 +779,8 @@ def falsify_keywords(topic_key: str, cond: str) -> tuple[str, ...]:
     return FALSIFY_KEYWORDS_BY_TOPIC.get((topic_key, cond)) or FALSIFY_KEYWORDS.get(cond, ())
 
 
-def _triggered(subject, topic: Topic, states, path, has_rec, asc_ruler, chief) -> list[tuple[str, str]]:
+def _triggered(subject, topic: Topic, states, path, has_rec, asc_ruler, chief,
+               frame=None) -> list[tuple[str, str]]:
     """检查哪些反证条件**当前已经成立**（成立的就必须改写，不许装作没看见）。"""
     out: list[tuple[str, str]] = []
     if not states:
@@ -766,7 +798,7 @@ def _triggered(subject, topic: Topic, states, path, has_rec, asc_ruler, chief) -
         out.append(("no_contact", ""))
     if path in ("刑", "冲") and has_rec:
         out.append(("square_with_reception", ""))
-    asc = _planet_state(subject, asc_ruler)
+    asc = _planet_state(subject, asc_ruler, frame=frame)
     if asc["retro"]:
         out.append(("asc_ruler_retrograde", ""))
     if asc["harm"]:
@@ -778,13 +810,17 @@ def _triggered(subject, topic: Topic, states, path, has_rec, asc_ruler, chief) -
     return [(c, r) for c, r in out if c in allowed]
 
 
-def _house_of_sign_wholesign(subject, sign: str) -> int:
-    """整宫口径：上升星座顺推，sign 是第几宫（与 `timing.profection` 同口径）。"""
-    asc = str(subject.first_house.sign)
-    order = tg.SIGN_ORDER
-    if sign not in order or asc not in order:
-        return 0
-    return (order.index(sign) - order.index(asc)) % 12 + 1
+def _house_of_sign_wholesign(subject, sign: str, frame=None) -> int:
+    """整宫口径：上升星座顺推，sign 是第几宫（与 `timing.profection` 同口径）。
+
+    走 `frames.Frame`（不用 `subject.first_house.sign`）：整宫制下 `first_house`
+    就是星座起点、象限制下是上升度数——虽然 `sign` 一样，但**只有一处实现**才不会再分叉
+    （本库硬规则 4）。
+    """
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
+    return fr.whole_sign_house_of_sign(sign)
 
 
 def _cluster_months(months: list[tuple[int, int]]) -> list[str]:
@@ -804,7 +840,7 @@ def _cluster_months(months: list[tuple[int, int]]) -> list[str]:
 
 
 def _timing_lines(subject, topic: Topic, *, start_year: int | None,
-                  end_year: int | None) -> list[str]:
+                  end_year: int | None, frame=None) -> list[str]:
     if start_year is None or end_year is None:
         return ["本产物是**本命盘**，没有流年范围 → 应期需用 `scripts/forecast.py` 取年份；"
                 "照 §4.0 P4，本条暂不给时间窗（也不给单点日期）"]
@@ -849,7 +885,7 @@ def _timing_lines(subject, topic: Topic, *, start_year: int | None,
     # 太阳弧的命中点用 `natal_cn`（实测：行星名 + 「上升」「天顶」，**没有**宫位名）。
     # 与本主题相关 = 本命点是本主题的宫主星 / 自然象征 / 上升（主题含 1 宫）/ 天顶（含 10 宫）。
     relevant = {dg._point(subject, p) and POINT_CN.get(p, p)          # noqa: SLF001
-                for p, _ in _chief(subject, topic)}
+                for p, _ in _chief(subject, topic, frame=frame)}
     relevant |= {POINT_CN.get(p, p) for p in topic.natural}
     if 1 in topic.houses:
         relevant.add("上升")
@@ -1068,20 +1104,35 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
 
 
 def report_section(subject, *, start_year: int | None = None,
-                   end_year: int | None = None) -> list[str]:
+                   end_year: int | None = None, frame=None) -> list[str]:
     """报告正文里那一节【断语】（纯文本，与报告其它段同风格）。"""
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     head = ["", "------------------------------------------------------------------------",
             "  【断语（按 references/09 的五段式生成；每条结论都可回到上面的盘面核对）】"]
+    head.append(f"  坐标：{_fr.tradition_cn(fr.tradition)}；"
+                f"宫位＝{_house_coordinate_label(fr)}；"
+                f"相位＝{'整宫相位（只按星座关系）' if fr.primary_is_whole_sign() else '引擎 orb 相位'}")
     if start_year is not None and end_year is not None:
         head.append(f"  范围：{start_year}–{end_year}（应期用主星限/月限/太阳弧叠加，"
                     "两套同指才算窗口）")
     else:
         head.append("  本命盘（应期见 `forecast.py` 的流年产物）")
-    return head + render(build(subject, start_year=start_year, end_year=end_year),
+    return head + render(build(subject, start_year=start_year, end_year=end_year, frame=fr),
                          markdown=False)
 
 
+def _house_coordinate_label(frame) -> str:
+    if frame.primary_is_whole_sign():
+        return "整宫制（上升星座起算，自算；与引擎宫位制无关）"
+    return f"引擎宫位制（{getattr(frame.subject, 'houses_system_name', '—')}）"
+
+
 def build(subject, *, start_year: int | None = None, end_year: int | None = None,
-          topics: tuple[Topic, ...] | None = None) -> list[Verdict]:
-    return [build_topic(subject, t, start_year=start_year, end_year=end_year)
+          topics: tuple[Topic, ...] | None = None, frame=None) -> list[Verdict]:
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
+    return [build_topic(subject, t, start_year=start_year, end_year=end_year, frame=fr)
             for t in (topics or TOPICS)]

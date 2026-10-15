@@ -337,13 +337,21 @@ def essential_rows(subject) -> list[dict]:
     return rows
 
 
-def accidental_tags(subject, name: str) -> list[str]:
-    """偶然状态（引擎能算的部分）。"""
+def accidental_tags(subject, name: str, frame=None) -> list[str]:
+    """偶然状态（引擎能算的部分）。
+
+    **角/续/果宫按本次任务的坐标系判**（`lib/frames.py`）：偶然尊贵里的宫位那一项
+    直接决定「角宫 +2 / 续宫 +1 / 果宫 0」，换宫制就会换分——所以它必须跟流派走，
+    不能在古典模式下还读引擎的 Placidus 宫号。
+    """
+    from lib import frames as _fr
+
     p = _point(subject, name)
     if p is None:
         return []
+    fr = frame or _fr.resolve(subject)
     tags = []
-    h = _house_number(p)
+    h = fr.house_of_point(p)
     if h:
         tags.append(f"{angularity(h)}（{h}宫）")
     if getattr(p, "retrograde", False):
@@ -387,13 +395,18 @@ def reception_levels(subject, located: str, receiver: str) -> list[str]:
     return out
 
 
-def receptions(subject) -> dict:
+def receptions(subject, frame=None) -> dict:
     """五档接纳：单向（有来无回）与互容（双向）。
 
     与引擎 `MutualReceptionsFactory` 的关系：引擎只判庙/旺的双向互容；本函数包含它，
     并额外给出三分性/界/面三档与单向接纳，逐项带 `aspect_between`（承接与接纳之间
     有没有相位——古典上「接纳要能生效」通常还要求这一点）。
+
+    `frame` 决定「有没有相位」用哪套口径（整宫相位 / 引擎 orb），见 `_aspect_between`。
     """
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     present = [n for n in CLASSICAL_PLANETS if _point(subject, n) is not None]
     mutual, one_way = [], []
     seen = set()
@@ -405,6 +418,7 @@ def receptions(subject) -> dict:
             if not levels:
                 continue
             back = reception_levels(subject, located=receiver, receiver=located)
+            aspect_between = _aspect_between(subject, located, receiver, frame=fr)
             item = {
                 "located": located, "receiver": receiver,
                 "located_cn": POINT_CN.get(located, located),
@@ -413,12 +427,12 @@ def receptions(subject) -> dict:
                 "strongest": max(levels, key=lambda x: LEVEL_WEIGHT[x]),
                 "score": max(LEVEL_WEIGHT[x] for x in levels),
                 "located_sign_cn": SIGN_CN.get(_sign_of(_point(subject, located)), ""),
-                "aspect_between": _aspect_between(subject, located, receiver),
+                "aspect_between": aspect_between,
                 # 「存在」与「生效」分两栏（R1 调研：最大分歧点）
                 "exists": True,
                 "operational_requires_aspect": RECEPTION_OPERATIONAL_REQUIRES_ASPECT,
-                # 「生效」= 两星之间确有相位（本 skill 的 8° 口径；更严格的入相位要求见 07 号文件）
-                "operational": _aspect_between(subject, located, receiver) is not None,
+                # 「生效」= 两星之间确有相位（口径随流派；更严格的入相位要求见 07 号文件）
+                "operational": aspect_between is not None,
                 # Bonatti/Dykes：接待会把「客人性质」转移给主人 —— 接纳不止有利，也会「污染」
                 "nature_transfers_to_receiver": True,
             }
@@ -479,8 +493,23 @@ def natal_aspects(subject) -> dict[frozenset, tuple[str, float]]:
     return _engine_aspects(subject)
 
 
-def _aspect_between(subject, a: str, b: str) -> str | None:
-    """两颗星是否成相位——**以引擎的本命相位表为准**（报告印的就是这张表）。"""
+def _aspect_between(subject, a: str, b: str, frame=None) -> str | None:
+    """两颗星是否成相位——**口径随流派**（`lib/frames.py`）。
+
+    - **modern（只出现代盘时）**：以引擎的本命相位表为准（报告印的就是这张表）。
+    - **classical / dual（dual 是默认）**：以**整宫相位**（只按星座关系）为准——
+      两颗星落进成相位的星座即为相位，不看度数（`references/02` §5.1）。
+    """
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
+    if fr.primary_is_whole_sign():
+        hit = fr.sign_aspect_between(_point(subject, a), _point(subject, b))
+        if not hit:
+            return None
+        from lib.report import ASPECT_CN as _CN
+
+        return _CN.get(hit["aspect"], hit["aspect"])
     hit = _engine_aspects(subject).get(frozenset({a, b}))
     if not hit:
         return None
@@ -490,25 +519,33 @@ def _aspect_between(subject, a: str, b: str) -> str | None:
             "semi-sextile": "半六合"}.get(aspect, aspect)
 
 
-def house_rulers(subject) -> list[dict]:
+def house_rulers(subject, frame=None) -> list[dict]:
     """每宫宫主星（古典 + 现代）及其状态。
 
-    宫主星 = 该宫**宫头所在星座**的庙主（整宫与象限制都用这一条；截夺宫另有说明）。
-    """
-    from lib.engine import CUSP_KEYS
+    宫主星 = 该宫**宫头所在星座**的庙主。**宫头取哪套坐标由流派决定**
+    （`lib/frames.py`）：`modern`＝引擎宫位制的宫头（默认 Placidus）；
+    `classical` / `dual`＝**整宫制**宫头（上升星座顺推）。
 
+    整宫与象限制在**劫夺盘**上会给出不同的宫头星座 → 不同的宫主星、不同的落宫
+    （实测哈尔滨 1980-06-15 14:30 那张盘 12 宫里 6 个宫头星座不同）。
+    所以整宫模式下每行额外带 `engine_*` 字段，供报告并排印出象限制对照。
+    """
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     is_diurnal = bool(subject.is_diurnal)
+    whole_sign = fr.primary_is_whole_sign()
     rows = []
-    for i, key in enumerate(CUSP_KEYS, 1):
-        cusp = getattr(subject, key, None)
-        if cusp is None:
+    for i in range(1, 13):
+        sign = fr.cusp_sign(i)
+        if not sign:
             continue
-        sign = _sign_of(cusp)
         classical = get_domicile_ruler(sign)
         modern = MODERN_RULERS.get(sign)
         rp = getattr(subject, FIELD_OF[classical], None)
         rsign, rpos = _sign_of(rp), _deg_of(rp)
-        rows.append({
+        ruler_house = fr.house_of_point(rp)
+        row = {
             "house": i,
             "sign_cn": SIGN_CN.get(sign, sign),
             "classical": classical,
@@ -517,21 +554,34 @@ def house_rulers(subject) -> list[dict]:
             "modern_cn": POINT_CN.get(modern or "", "—"),
             "same_ruler": modern == classical,
             "ruler_sign_cn": SIGN_CN.get(rsign, rsign),
-            "ruler_house": _house_number(rp),
+            "ruler_house": ruler_house,
             "ruler_dignity_cn": [LEVEL_CN[x] for x in dignity_of(classical, rsign, rpos, is_diurnal)],
             "ruler_harm_cn": harm_of(classical, rsign),
-            "ruler_accidental": accidental_tags(subject, classical),
-            "ruler_in_own_house": _house_number(rp) == i,
-        })
+            "ruler_accidental": accidental_tags(subject, classical, frame=fr),
+            "ruler_in_own_house": ruler_house == i,
+        }
+        if whole_sign:
+            # 双轨：并排给出**象限制（引擎）**坐标，让读者能自己核对两套宫制的差异
+            engine_sign = fr.engine_cusp_sign(i)
+            engine_lord = get_domicile_ruler(engine_sign) if engine_sign else ""
+            row["engine_sign_cn"] = SIGN_CN.get(engine_sign, engine_sign)
+            row["engine_classical"] = engine_lord
+            row["engine_classical_cn"] = POINT_CN.get(engine_lord, "—")
+            row["engine_ruler_house"] = _house_number(rp)
+            row["engine_same_as_primary"] = bool(engine_sign) and engine_sign == sign
+        rows.append(row)
     return rows
 
 
-def summary(subject) -> dict:
+def summary(subject, frame=None) -> dict:
     """一次性给出报告与解读要用的全部古典技法材料。"""
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     return {
         "is_diurnal": bool(subject.is_diurnal),
-        "house_rulers": house_rulers(subject),
+        "house_rulers": house_rulers(subject, frame=fr),
         "essential": essential_rows(subject),
         "triplicity": triplicity_rows(subject),
-        "receptions": receptions(subject),
+        "receptions": receptions(subject, frame=fr),
     }

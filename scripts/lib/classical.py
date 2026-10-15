@@ -159,6 +159,61 @@ def aspect_map(subject) -> dict[frozenset, dict]:
     return out
 
 
+#: 整宫相位表的缓存：`(盘名, 本地时间) -> {frozenset({p1, p2}) -> 行}`。
+_SIGN_ASPECT_MAP_CACHE: dict[tuple, dict] = {}
+
+
+def sign_aspect_map(subject, frame) -> dict[frozenset, dict]:
+    """**整宫相位表**：只覆盖古典七曜，只按星座关系判（`lib/frames.py`）。
+
+    为什么单独一张表而不是复用引擎那张：希腊化的相位定义**不看度数**——
+    同落一座即「合」、星座相隔 3/9 即「刑」，哪怕实际相距 82° 也算。
+    实测三张盘：古典七曜两两之间，整宫有成相而引擎报「无相位」的分别有
+    **9 / 12 / 8** 条（如郑州太阳×土星同落摩羯、相距 11.9°，引擎因超 orb 判无相位）。
+
+    入相/出相由两天体的黄经速度差自算（引擎的方向字段只覆盖它认得出来的 orb 相位）。
+    """
+    key = (str(getattr(subject, "name", "")),
+           str(getattr(subject, "iso_formatted_local_datetime", "")),
+           str(getattr(frame, "tradition", "")))
+    cached = _SIGN_ASPECT_MAP_CACHE.get(key)
+    if cached is not None:
+        return cached
+    out: dict[frozenset, dict] = {}
+    for i, a in enumerate(CLASSICAL_PLANETS):
+        pa = _point(subject, a)
+        if pa is None:
+            continue
+        for b in CLASSICAL_PLANETS[i + 1:]:
+            pb = _point(subject, b)
+            if pb is None:
+                continue
+            hit = frame.sign_aspect_between(pa, pb)
+            if not hit:
+                continue
+            out[frozenset({a, b})] = {
+                "p1": a, "p2": b,
+                "aspect": hit["aspect"], "orb": hit["deviation"],
+                "movement": hit["movement"],
+                "separation": hit["separation"],
+                "figure": hit["figure"],
+                "system": "sign",
+            }
+    _SIGN_ASPECT_MAP_CACHE[key] = out
+    return out
+
+
+def aspect_source(subject, frame) -> tuple[dict[frozenset, dict], bool]:
+    """取「本次该用哪张相位表」：返回 (相位表, 是否整宫口径)。
+
+    - modern（只出现代盘时）→ 引擎本命相位表（带 `movement`）；
+    - classical / dual（dual 是**默认**）→ **整宫相位表**（只按星座关系，只算七曜）。
+    """
+    if frame.primary_is_whole_sign():
+        return sign_aspect_map(subject, frame), True
+    return aspect_map(subject), False
+
+
 def _aspect_cn(aspect: str) -> str:
     return ASPECT_CN.get(aspect, aspect)
 
@@ -180,7 +235,7 @@ def _planet_sect(name: str) -> str:
     return "无固定派系"
 
 
-def sect_state(subject) -> dict:
+def sect_state(subject, frame=None) -> dict:
     """得宗派 / 失宗派（references/11 §3 的三层判据）。
 
     - 第①层是**盘级**：太阳在地平线上＝日盘，之下＝夜盘（`is_diurnal`）。
@@ -188,9 +243,17 @@ def sect_state(subject) -> dict:
     - 第③层是**半球**：行星与太阳同在地平线上或之下。
     - 三层全中＝**hayz**（最强入派状态）。
 
+    **第③层按几何判**（`frames.Frame.above_horizon`：黄经落在 DSC→ASC 弧内），
+    **不按宫号判**。原先的实现写成「宫号 ∈ 7–12」，那只在**象限制**成立：
+    实测 240 张盘（5 地 × 48 个时刻），Placidus 下与几何事实矛盾 0 处，
+    整宫制下矛盾 **140** 处——hayz 会被错误授予/剥夺，且不留痕。
+
     另外按 §1–2 给出「入派/出派」（吉星与凶星的权能调整）：
     日盘木星入派、火星入派；夜盘金星入派、土星入派；水星无固定派系（随东西方）。
     """
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     is_day = bool(getattr(subject, "is_diurnal", False))
     sect_key = "day" if is_day else "night"
     members = SECT_MEMBERSHIP[sect_key]
@@ -209,8 +272,11 @@ def sect_state(subject) -> dict:
             planet_diurnal = None                     # 水星：无固定派系
         want = None if planet_diurnal is None else ("阳性" if planet_diurnal else "阴性")
         polarity_ok = None if want is None else (polarity == want)
-        h = _house(p)
-        above = None if h is None else (h in ABOVE_HORIZON_HOUSES)
+        h = fr.house_of_point(p)
+        above = fr.above_horizon(_lon(p))
+        if above is None:
+            # 没有上升点（出生时间不可用）→ 退回宫号口径，并如实标未知
+            above = None if h is None else (h in ABOVE_HORIZON_HOUSES)
         # ① 盘级落到行星上：行星自身的派系要与盘同派（日派行星在日盘）。
         #    ⚠ 不能写成「所有行星都满足①」——那会让**夜盘的月亮在日盘拿 hayz**，
         #    与古典定义正好相反（hayz 的要件之一就是行星与盘同派）。
@@ -246,7 +312,7 @@ def sect_state(subject) -> dict:
             "in_sect_cn": ("入派" if in_sect else "出派") if in_sect is not None else "无固定派系",
         })
     out_of_sect = [r for r in rows if r["in_sect"] is False]
-    return {
+    out = {
         "sect": "日盘" if is_day else "夜盘",
         "sect_en": sect_key,
         "sect_light": SECT_LIGHT[sect_key],
@@ -259,6 +325,22 @@ def sect_state(subject) -> dict:
         "out_of_sect": [r["planet"] for r in out_of_sect],
         "out_of_sect_cn": [r["planet_cn"] for r in out_of_sect],
     }
+    if fr.primary_is_whole_sign():
+        # 只在古典坐标系下加字段：**默认（modern）路径的 chart-data.json 必须逐字节不变**
+        # ——它被 `tests/baseline.json` 的 sha256 钉死（输出中立性）。
+        out["hemisphere_method"] = "geometry_dsc_to_asc_arc"
+        out["hemisphere_method_cn"] = (
+            "按几何判：黄经落在「下降点→沿黄道顺行→上升点」弧上＝地平线上"
+            "（不按宫号；宫号判只在象限制等价）")
+        out["house_coordinate_cn"] = house_coordinate_cn(fr, subject)
+    return out
+
+
+def house_coordinate_cn(frame, subject) -> str:
+    """本次古典层用的是哪套宫位坐标（写进机读字段与报告声明）。"""
+    if frame.primary_is_whole_sign():
+        return "整宫制（上升星座起算，与引擎宫位制无关）"
+    return f"引擎宫位制（{getattr(subject, 'houses_system_name', '—')}）"
 
 
 # ── ② Almuten Figuris / 生命主 ──────────────────────────────────────
@@ -379,12 +461,28 @@ def lord_of_geniture(subject) -> dict:
 
 # ── ③ 围攻 besiegement ─────────────────────────────────────────────
 
-def _how_connected(subject, amap, x: str, other: str) -> tuple[str | None, float]:
-    """两颗星「在体或在光线」：≤7° 算在体（同宫/合相），否则看引擎相位表有无相位。"""
+def _how_connected(subject, amap, x: str, other: str, *,
+                   sign_mode: bool = False) -> tuple[str | None, float]:
+    """两颗星「在体或在光线」。
+
+    - **modern（sign_mode=False）**：≤7° 算在体（同宫/合相），否则看引擎相位表有无相位。
+    - **classical / dual（sign_mode=True）**：**同星座＝在体**（希腊化的「合」就是同座，
+      不看度数），**成整宫相位＝在光线**。
+
+    为什么古典模式不能沿用「≤7° 算在体」：它既不是希腊化的同座口径，也不是中世纪的
+    moiety 口径，而是一个混合体。实测哈尔滨那张盘火星×木星同落处女、相距 12.9°：
+    古典是「合」，而 ≤7° 判否、引擎相位表也判否 → 这条关系**整个丢失**。
+    """
     px, po = _point(subject, x), _point(subject, other)
     if px is None or po is None:
         return None, 0.0
     sep = _sep(_lon(px), _lon(po))
+    if sign_mode:
+        if _sign(px) and _sign(px) == _sign(po):
+            return "在体", sep
+        if amap.get(frozenset({x, other})):
+            return "在光线", sep
+        return None, sep
     if sep <= BESIEGE_ORB_DEG:
         return "在体", sep
     row = amap.get(frozenset({x, other}))
@@ -399,20 +497,26 @@ def _flank_side(subject, x: str, other: str) -> str:
     return "东侧" if d < 180.0 else "西侧"
 
 
-def besiegement(subject) -> dict:
+def besiegement(subject, frame=None) -> dict:
     """围攻（besiegement）：被**两颗凶星**从两侧夹住、且**没有吉星射线插入**（references/13 §1）。
 
     判据逐项核：
 
     1. 夹持者是**火星与土星两颗**（只被一颗凶星夹不算）；
-    2. 夹持**在体或光线上**（≤7° 或成相）；
+    2. 夹持**在体或光线上**（reference 口径随流派，见 `_how_connected`）；
     3. 两颗凶星分列被围者**两侧**（黄经一前一后）；
     4. **无吉星救应**（木星/金星的射线插入 → 降为「受困但可解」）；
     5. sect 缓和：被围者或夹持凶星之一**入派**时伤害减轻。
 
     反向：被**两颗吉星**夹住＝**援助**（muawana），单独列出。
+
+    口径（本次任务）：**相位表**与**在体判据**都由 `frame` 决定——
+    modern＝引擎 orb 表 + ≤7° 在体；classical/dual＝整宫相位表 + 同座在体。
     """
-    amap = aspect_map(subject)
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
+    amap, sign_mode = aspect_source(subject, fr)
     besieged, aided = [], []
     for name in CLASSICAL_PLANETS:
         if name in MALEFICS:
@@ -422,7 +526,7 @@ def besiegement(subject) -> dict:
             continue
         flank = []
         for m in MALEFICS:
-            how, sep = _how_connected(subject, amap, name, m)
+            how, sep = _how_connected(subject, amap, name, m, sign_mode=sign_mode)
             if how:
                 flank.append({"planet": m, "planet_cn": POINT_CN.get(m, m),
                               "side": _flank_side(subject, name, m), "how": how,
@@ -431,7 +535,7 @@ def besiegement(subject) -> dict:
         for b in BENEFICS:
             if b == name:                  # 自己不算「吉星救应」（否则木星/金星永不被围攻）
                 continue
-            how, sep = _how_connected(subject, amap, name, b)
+            how, sep = _how_connected(subject, amap, name, b, sign_mode=sign_mode)
             if how:
                 benefic_flank.append({"planet": b, "planet_cn": POINT_CN.get(b, b),
                                       "side": _flank_side(subject, name, b), "how": how,
@@ -466,7 +570,7 @@ def besiegement(subject) -> dict:
         item["out_of_sect_flankers_cn"] = out_sect_flankers
         item["sect_relief"] = bool(in_sect_flankers)
         item["sect_escalation"] = bool(out_sect_flankers)
-    return {
+    out = {
         "besieged": besieged,
         "aided": aided,
         "besieged_planets": [b["planet"] for b in besieged if b["is_besieged"]],
@@ -476,6 +580,14 @@ def besiegement(subject) -> dict:
         "variants": "夹角上限各家不一（3°/6°/7°/10°/12° 乃至无上限）；吉星救应容许度常见 3° 或 7°，"
                     "「吉星的硬相位算不算救应」也有分歧——本库统一按 7° 在体或引擎相位表在光线判",
     }
+    if sign_mode:
+        # 只在古典坐标系下加/改字段（默认路径的 chart-data.json 必须逐字节不变）
+        out["variants"] = ("夹角上限各家不一（3°/6°/7°/10°/12° 乃至无上限）；吉星救应容许度常见 3° 或 7°，"
+                           "「吉星的硬相位算不算救应」也有分歧——"
+                           "古典模式下统一按「同座在体、成整宫相位在光线」判")
+        out["aspect_system"] = "sign(整宫相位)"
+        out["how_rule_cn"] = "同星座＝在体、成整宫相位＝在光线（希腊化口径）"
+    return out
 
 
 # ── ④ 光的传递与收集 ───────────────────────────────────────────────
@@ -486,7 +598,7 @@ def _speed_of(subject, name: str) -> float:
     return abs(float(s)) if s is not None else 0.0
 
 
-def light_transfer(subject) -> dict:
+def light_transfer(subject, frame=None) -> dict:
     """光的传递（translation）与收集（collection）（references/13 §2）。
 
     - **传递**：一颗**较快的轻星**从 A 分离、入相 B，把 A 的光带给 B（象征经中间人促成）。
@@ -496,8 +608,14 @@ def light_transfer(subject) -> dict:
     两个技法都以**入相位**为前提；出相不算。**本命盘**的本命相位表带方向
     （`_params.json#/aspects[].movement`），所以本命可判；**流年相位表没有方向列**，
     流年产物不得做此判定（references/13 §4）。
+
+    相位表随流派（`aspect_source`）：classical/dual 用**整宫相位表**（含自算的入相/出相），
+    modern 用引擎那张 orb 表——两张表的方向字段同名，下面的判定逻辑共用一份。
     """
-    amap = aspect_map(subject)
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
+    amap, _sign_mode = aspect_source(subject, fr)
     translations, collections = [], []
     for t in CLASSICAL_PLANETS:
         for a in CLASSICAL_PLANETS:
@@ -710,7 +828,7 @@ def _humor_of(sign: str) -> str:
     return HUMOR_BY_QUALITY.get(q, "未知") if q else "未知"
 
 
-def temperament(subject) -> dict:
+def temperament(subject, frame=None) -> dict:
     """气质与体液（references/14）：**以最有力量的那个点定气质**，不用加总分。
 
     取点优先级（本库口径，照 references/14 §2）：
@@ -718,10 +836,13 @@ def temperament(subject) -> dict:
     1. **上升星座**的四质（第一优先；上升前 15° 内最明确）；
     2. **上升主星**落座的四质；
     3. **太阳、月亮**落座的四质（发光体加重）；
-    4. 恰在**角宫**的行星作微调。
+    4. 恰在**角宫**的行星作微调（角宫按本次任务的坐标系，见 `lib/frames.py`）。
 
     **明确不做**：把各行星的冷/热/干/湿求和当气质——references/14 §2 点名批评这种做法。
     """
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     asc = getattr(subject, "ascendant", None)
     if asc is None:
         return {"available": False, "note": "无上升点（出生时间不可用）→ 气质判定撤回"}
@@ -754,7 +875,7 @@ def temperament(subject) -> dict:
         p = _point(subject, name)
         if p is None:
             continue
-        h = _house(p)
+        h = fr.house_of_point(p)
         if h in dignity.ANGULAR_HOUSES:
             angular.append({"planet": name, "planet_cn": POINT_CN.get(name, name),
                             "house": h, "sign_cn": SIGN_CN.get(_sign(p), _sign(p)),
@@ -782,13 +903,31 @@ def temperament(subject) -> dict:
 
 # ── 汇总 ──────────────────────────────────────────────────────────
 
-def summary(subject) -> dict:
+def summary(subject, frame=None) -> dict:
     """一次给出全部古典技法材料（供 `chart-data.json#/classical` 与报告段使用）。
+
+    所有技法都按**本次任务的坐标系**判（`lib/frames.py`）：modern 读引擎宫位制与 orb 表，
+    classical/dual 读自算整宫坐标与整宫相位表。
 
     任何一项失败都不许把整盘带崩：各自 try/except 后留 `error` 字段，
     报告端按「该项不可用」呈现（硬规则 9：不许静默降级）。
     """
+    from lib import frames as _fr
+
+    fr = frame or _fr.resolve(subject)
     out: dict = {}
+    if fr.primary_is_whole_sign():
+        # 只在古典坐标系下写「框架」块：默认（modern）路径的 `chart-data.json`
+        # 被 `tests/baseline.json` 的 sha256 钉死，加字段会破坏输出中立性。
+        out["framework"] = {
+            "tradition": fr.tradition,
+            "tradition_cn": _fr.tradition_cn(fr.tradition),
+            "house_coordinate": "whole_sign",
+            "house_coordinate_cn": house_coordinate_cn(fr, subject),
+            "aspect_coordinate": "sign",
+            "hemisphere": "geometry_dsc_to_asc_arc",
+            "note": "古典层按整宫制（上升星座起算）与整宫相位取数；半球按几何判",
+        }
     for key, fn in (("sect", sect_state), ("almuten", almuten),
                     ("lord_of_geniture", lord_of_geniture),
                     ("orientality", orientality), ("besiegement", besiegement),
@@ -796,7 +935,10 @@ def summary(subject) -> dict:
                     ("void_of_course", void_of_course),
                     ("temperament", temperament)):
         try:
-            out[key] = fn(subject)
+            if fn in (sect_state, besiegement, light_transfer, temperament):
+                out[key] = fn(subject, frame=fr)
+            else:
+                out[key] = fn(subject)
         except Exception as exc:                      # noqa: BLE001 —— 留痕，不静默
             out[key] = {"error": f"{type(exc).__name__}: {exc}"}
     return out
