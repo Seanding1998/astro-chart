@@ -1246,16 +1246,18 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
     分工：脚本给结构化底稿与槽位；LLM 读底稿 + `references/` 规则改写成普通人能读的话。
     所以这里**不判断写得好不好**（那是第 6 层审查的事），只查两件确定的事：
     ① **要素有没有丢**：可用时间窗、已触发的改判、转介提醒；槽位是否还挂着 ⛔；
-    ② **禁语**：人话层里不许出现内部流程词与元话语（「底稿」「判据」「白话就是」…）。
+    ② **禁语**：AI解读里不许出现内部流程词与元话语（「底稿」「判据」「白话就是」…）；
+    ③ **重点加粗**：每张卡至少 3 处 `**…**`（结论/关键依据/时间窗或撤回），只给 warning。
     """
     errors: list[str] = []
     warnings: list[str] = []
     md = (rd.get("md_full") or {}).get("06") or ""
     if not md:
         return errors, warnings
-    # v1.8.6（回归子代理实测）：**不再依赖「人话解读」这几个字**。旧实现只要这句话不在文件里
+    # v1.8.6（回归子代理实测）：**不再依赖字段标记这几个字**。旧实现只要这句话不在文件里
     # 就整体短路——而 `fill_plain_layer` 早期版本正好把字段标记一起替换掉，于是卡片填满后
     # 判据空跑（「填了卡但漏了窗口/转介/撤回」全都查不出来）。现在按**已知主题名**定位卡片。
+    # v1.23.0：字段标签由「人话解读」改为「AI解读」；旧产物仍兼容「人话解读」。
     from lib.verdicts import PLAIN_TOPICS, TOPICS
     known = {t.name for t in TOPICS if t.key in PLAIN_TOPICS}
     blocks = re.split(r"(?m)^### ", md)
@@ -1264,12 +1266,14 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
         # 不切断的话最后一个主题会把复核段整段吞进来，误报「丢了窗口/丢了转介」。
         blk = re.split(r"(?m)^## ", blk)[0]
         topic = blk.splitlines()[0].strip() if blk.splitlines() else ""
+        _m = re.search(r"(?:AI解读|人话解读)(?:\*\*)?：", blk)
+        _marker = _m.group(0) if _m else ""
         # 卡片带字段标记 → 一律查（兼容旧产物/测试桩的任意主题名）；
-        # 没有标记时，只有**已知主题名**才认（否则会把 04/05 等小节误当人话卡）
-        if topic not in known and "人话解读" not in blk:
+        # 没有标记时，只有**已知主题名**才认（否则会把 04/05 等小节误当 AI 解读卡）
+        if topic not in known and not _marker:
             continue
-        if "人话解读" in blk:
-            head, _, tail = blk.partition("人话解读")
+        if _marker:
+            head, tail = re.split(r"(?:AI解读|人话解读)(?:\*\*)?：", blk, maxsplit=1)
             human = _card_human(tail)
             draft = tail.split("#### 底稿", 1)[1] if "#### 底稿" in tail else ""
         else:
@@ -1278,12 +1282,16 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
             human = _card_human(body)
             head, draft = "", blk.split("#### 底稿", 1)[1] if "#### 底稿" in blk else ""
         if "⛔" in human:
-            warnings.append(f"「{topic}」的**底稿已生成**；人话解读仍待 LLM 改写"
+            warnings.append(f"「{topic}」的**底稿已生成**；AI解读仍待 LLM 改写"
                             "（⛔ 槽位，交付前必须改写）")
             continue
         plain = human.strip()
+        _bold = plain.count("**") // 2
+        if _bold < 3:
+            warnings.append(f"「{topic}」的 AI解读加粗重点只有 {_bold} 处（要求 ≥3："
+                            "结论 / 关键盘面依据 / 时间窗或撤回条件）")
         if len(plain) < 150:
-            errors.append(f"「{topic}」的人话解读只有 {len(plain)} 字符：改写要成段，不能一句话打发")
+            errors.append(f"「{topic}」的 AI解读只有 {len(plain)} 字符：改写要成段，不能一句话打发")
         def _norm(s: str) -> str:
             return re.sub(r"[\s*＊`、,，]", "", s)
         win = re.search(r"可用应期窗口[*＊]{0,2}[：:]\s*[*＊`]{0,2}([0-9]{4}-[0-9]{2}-[0-9]{2}\s*→\s*[0-9]{4}-[0-9]{2}-[0-9]{2})", draft + head)
@@ -1330,24 +1338,34 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
         if not any(w in plain for w in _WITHDRAW):
             errors.append(f"「{topic}」的人话解读没交代不确定性（出生时间误差 → 本条撤回 之类）"
                           "——这是 references/06 §3.5 自检第 7 项")
-        # v1.8.7（回归遗留）：行话首次出现要就地解释——文风类问题只给 warning（不阻断）
+        # v1.24.0：术语解释改用「正文 [n] + 卡末 **注释** 列表」（IEEE 式参考文献），
+        # 不再用括号夹注（用户 2026-10-23 口径）。文风类问题只给 warning（不阻断）。
         from lib.verdicts import JARGON_NEEDS_GLOSS
-        # v1.8.8（验收跑盘实测）：解释也可能写在**术语前面**（「（接纳）指的是…」更自然），
-        # 或写成「也就是」——判据两边都看，别逼人写倒装句。
-        _GLOSS = ("就是", "也就是", "意思是", "即", "指的是", "（", "(")
+        _notes = ""
+        _note_m = re.search(r"\*\*(?:注释|术语说明)\*\*", plain)
+        if _note_m:
+            _notes = plain[_note_m.end():]
+        _old_style = re.search(r"（[^）]{1,24}[＝=][^）]{1,120}）", plain)
+        if _old_style:
+            warnings.append(f"「{topic}」的 AI解读仍有括号夹注「{_old_style.group(0)[:18]}…」："
+                            "请改为正文 [n] ＋ 卡末「**注释**」列表（IEEE 式）")
+        _missing: list[str] = []
         for _term in JARGON_NEEDS_GLOSS:
             _k = plain.find(_term)
             if _k < 0:
                 continue
-            _win = plain[max(0, _k - 28): _k + len(_term) + 28]
-            if not any(m in _win for m in _GLOSS):
-                warnings.append(f"「{topic}」的人话解读里「{_term}」首次出现没就地解释"
-                                "（改写要求 6：普通读者第一眼就该懂——加个括号或「就是」即可）")
+            _near = plain[max(0, _k - 4): _k + len(_term) + 18]
+            if re.search(r"\[\d+\]", _near) or _term in _notes:
+                continue
+            _missing.append(_term)
+        if _missing and not _old_style:
+            warnings.append(f"「{topic}」的 AI解读里「{'、'.join(_missing[:3])}」"
+                            "未按 [n]＋卡末「**注释**」说明（改写要求 6）")
         # v1.8.1：独立「证据」段不强制——紧随其后的底稿就是证据来源（用户认可的那版没有独立证据段）
         for _bad in ("底稿", "判据", "白话就是", "是方向，不是命令", "本库", "综上所述",
                      "值得一提的是", "成色"):
             if _bad in plain:
-                errors.append(f"「{topic}」的人话解读出现内部流程词/元话语「{_bad}」"
+                errors.append(f"「{topic}」的 AI解读出现内部流程词/元话语「{_bad}」"
                               "——那是工作语言，读报告的人不该看到")
     return errors, warnings
 

@@ -21,10 +21,10 @@ def _make_06(d: Path, *, filled: bool = False) -> Path:
             "## 解读（人话层：每题一卡，由 LLM 读底稿后改写）\n\n"
             "> 改写要求与术语对照见第一节。\n\n"
             "### 求财\n\n"
-            + ("**人话解读**：钱这条线靠攒，**无成事机制**，得自己搭桥；"
+            + ("**AI解读**：钱这条线靠攒，**无成事机制**，得自己搭桥；"
                "具体决定请找持牌的专业人士；出生时间误差超过 ±15 分钟则本条整体撤回。\n\n"
                if filled else
-               "**人话解读**：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）\n\n")
+               "**AI解读**：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）\n\n")
             + "> 改写要求见本文件第一节。\n\n"
             "#### 底稿（脚本生成：判据、强度算式与锚点，供改写与复核）\n\n"
             "- （已触发〔ruler_harm〕）体质偏弱或与环境的摩擦大\n")
@@ -82,7 +82,7 @@ def test_rejects_unknown_topic(tmp_path):
 def test_fill_keeps_the_field_marker_so_judgment_still_runs(tmp_path):
     """**回归子代理实测的坑**：字段标记被一起替换掉 → 人话层判据短路空跑。
 
-    这里锁住两件事：① 写回后 `**人话解读**：` 仍在；② 判据真的在查这张卡
+    这里锁住两件事：① 写回后 `**AI解读**：` 仍在；② 判据真的在查这张卡
     （正文缺撤回条件时必须报错，而不是静默通过）。
     """
     from lib import report_render as rr
@@ -94,7 +94,7 @@ def test_fill_keeps_the_field_marker_so_judgment_still_runs(tmp_path):
     assert fpl.main(["--outdir", str(tmp_path), "--topic", "求财", "--from", str(src),
                      "--no-republish"]) == 0
     text = p.read_text(encoding="utf-8")
-    assert "**人话解读**：" in text, "字段标记必须保留（否则判据认不出这张卡）"
+    assert "**AI解读**：" in text, "字段标记必须保留（否则判据认不出这张卡）"
     errs, _w = rr._validate_plain_layer({"md_full": {"06": text}})
     assert any("不确定" in e for e in errs), errs
 

@@ -1,4 +1,4 @@
-"""把 LLM 改写的「人话层」安全写进 `06-断语与解读.md` 的槽位（v1.8.6 / 子代理实跑 B6·B8 的治本件）。
+"""把 LLM 改写的「AI解读」安全写进 `06-断语与解读.md` 的槽位（v1.8.6 / 子代理实跑 B6·B8 的治本件）。
 
 ## 为什么要有它
 
@@ -38,7 +38,7 @@ from lib import exitcodes  # noqa: E402
 
 STEP06 = "06-断语与解读.md"
 SCRATCH = "_scratch"
-SLOT_RE = re.compile(r"^\s*\*\*人话解读\*\*：\s*⛔\s*待\s*(?:agent|LLM)")
+SLOT_RE = re.compile(r"^\s*\*\*(?:AI解读|人话解读)\*\*：\s*⛔\s*待\s*(?:agent|LLM)")
 
 
 def _topics() -> list[str]:
@@ -90,7 +90,7 @@ def cmd_list(outdir: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="把改写文本写进 06 的人话层槽位（只改槽位，不碰底稿）")
+    ap = argparse.ArgumentParser(description="把改写文本写进 06 的 AI解读槽位（只改槽位，不碰底稿）")
     ap.add_argument("--outdir", required=True, help="产物目录")
     ap.add_argument("--topic", help="主题名（如 求财、事业、自身与性情）")
     ap.add_argument("--from", dest="src", help="改写文本文件（只有它的正文会被写入）")
@@ -131,12 +131,12 @@ def main(argv: list[str] | None = None) -> int:
         if not args.force:
             print(f"✗ 「{args.topic}」已经改写过了（要覆盖请加 --force）", file=sys.stderr)
             return exitcodes.INPUT
-        # `--force`：找到现有的「**人话解读**：」字段行，把它后面的旧正文删掉再写新的
+        # `--force`：找到现有的「**AI解读**：」（或旧标签「**人话解读**：」）字段行，把它后面的旧正文删掉再写新的
         # （`_slot_line()` 只认槽位标记，所以这里必须另找字段行——否则 i 会是 None）
         i = next((k for k in range(b[0], b[1])
-                  if lines[k].lstrip().startswith("**人话解读**：")), None)
+                  if lines[k].lstrip().startswith(("**AI解读**：", "**人话解读**："))), None)
         if i is None:
-            print(f"✗ 「{args.topic}」小节里连「**人话解读**：」字段都没有，请人工检查 06",
+            print(f"✗ 「{args.topic}」小节里连「**AI解读**：」字段都没有，请人工检查 06",
                   file=sys.stderr)
             return exitcodes.INPUT
         j = i + 1
@@ -147,9 +147,9 @@ def main(argv: list[str] | None = None) -> int:
     if not body:
         print("✗ 改写文本是空的", file=sys.stderr)
         return exitcodes.INPUT
-    # 写进槽位：**保留「**人话解读**：」字段标记**（回归子代理实测：把标记一起替换掉，
+    # 写进槽位：**保留「**AI解读**：」字段标记**（回归子代理实测：把标记一起替换掉，
     # 判据就再也认不出这张卡 → 人话层判据短路空跑，`--force` 也找不到字段行）
-    lines[i] = "**人话解读**：" + body + "\n"
+    lines[i] = "**AI解读**：" + body + "\n"
 
     # 备份到 `_scratch/`（**不往交付目录留 `.bak`**——闸门会拦）
     scratch = outdir / SCRATCH

@@ -204,7 +204,7 @@ def test_events_are_stratified_by_age():
 def _plain_layer_errors(tmp_path, human: str, draft_line: str) -> list[str]:
     """造一份最小 06，跑 `_validate_plain_layer` 的改判检查。"""
     from lib import report_render as rr
-    md = ("### 测试主题\n\n**人话解读**：" + human
+    md = ("### 测试主题\n\n**AI解读**：" + human
           + "\n\n#### 底稿（脚本生成：判据、强度算式与锚点）\n" + draft_line + "\n")
     errs, _warns = rr._validate_plain_layer({"md_full": {"06": md}})
     return [e for e in errs if "改判" in e]
@@ -271,18 +271,23 @@ def test_industry_list_printed_once_per_sign(ben):
     assert pointer >= 1, "至少有一条线要指路（本盘同星座）"
 
 
-def test_jargon_must_be_glossed_inline():
-    """行话首次出现要就地解释——没解释给 warning，解释了不报。"""
+def test_jargon_must_use_footnote_notes():
+    """v1.24.0：术语说明走「正文 [n] + 卡末 **注释**」（IEEE 式）；没标/没注释给 warning。"""
     from lib import report_render as rr
 
     def warns(human: str) -> list[str]:
-        md = ("### 求财\n\n**人话解读**：" + human
+        md = ("### 求财\n\n**AI解读**：" + human
               + "\n\n#### 底稿（脚本生成：判据、强度算式与锚点）\n")
         return [w for w in rr._validate_plain_layer({"md_full": {"06": md}})[1]
-                if "就地解释" in w]
+                if "注释" in w or "括号夹注" in w]
 
     bare = "这一年年主星走到互容的位置，土星接纳木星，主星限也指向它。" * 3
-    glossed = ("这一年主星限（按年推进的推运法）走到互容"
-               "（两颗星互相落在对方家里）的位置，土星接纳木星（木星落在土星家里）。" * 3)
-    assert warns(bare), "没解释必须报"
-    assert warns(glossed) == [], warns(glossed)
+    noted = ("这一年主星限[1]走到互容[2]的位置，土星接纳[3]木星，主星限也指向它。" * 2
+             + "\n\n**注释**\n\n- [1] 主星限：按年推进的推运法\n"
+               "- [2] 互容：两颗星互相落在对方家里\n"
+               "- [3] 接纳：一颗星落在另一颗星有尊贵的位置上\n")
+    old_inline = ("这一年主星限（按年推进的推运法）走到互容"
+                  "（两颗星互相落在对方家里）的位置。" * 3)
+    assert warns(bare), "没标 [n]、没注释必须报"
+    assert warns(noted) == [], warns(noted)
+    assert warns(old_inline), "括号夹注要提醒改用 [n]＋注释"

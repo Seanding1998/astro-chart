@@ -6,6 +6,40 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.24.0 (2026-10-23)
+
+> **一件事**：术语说明改成**正文 `[n]` ＋ 卡末「注释」**的 IEEE 式参考文献（不再括号夹注）；
+> 审查协议升级为「完整性→一致性→七项→缺陷类型→逆向」五段 + 判据纪律；
+> 并写入**改动分级**：标签/文案类（L1）只跑相关单测，不跑全量回归。
+
+**为什么可以变**（硬规则 8 要求先写明再重录参照）：只改**展示要求**与**审查流程**，算法/数值未变；
+但 06 的改写要求文本与字段说明进入产物骨架，`tests/baseline/` 据此重录（按 L1 流程只跑单点测试）。
+
+- `lib/verdicts.py`：改写要求第 6 条改为「正文 `[n]` + 卡末 `**注释**`，禁止括号夹注」。
+- `lib/report_render.py`：行话判据改为查「`[n]` 标记 + 注释条目」；出现括号夹注给 warning；加粗 <3 处继续 warning。
+- `references/06` §3.6、`docs/runbook-fast.md` §2/§3/§9、`SKILL.md` 第 5/6 层同步。
+- `references/独立审查协议.md`：重写为 A 完整性 / B 一致性 / C 七项 / D 缺陷类型 P1–P10 / E 逆向思维 + 判据纪律；
+  审查 prompt 要求「只回结论与未通过项，不写长报告」。
+- `docs/runbook-fast.md` §9：**改动分级 L0–L3**——L0 纯文档只跑一致性；L1 展示串/文案只跑相关单测
+  （产物字节变化才重录基线并只跑 `test_baseline_hashes.py`）；L2/L3 才跑 `release_check.py --changed` 全量。
+- 测试：`test_verdicts`/`test_review_protocol` 的行话用例改为「[n]+注释」口径。
+
+## v1.23.0 (2026-10-23)
+
+> **一件事**：06 的解读字段由「人话解读」改名为 **「AI解读」**，并要求**每张卡至少 3 处加粗重点**
+> （结论 / 关键盘面依据 / 时间窗或撤回条件）。
+
+**为什么可以变**（硬规则 8 要求先写明再重录参照）：只改**展示字串**与**写作要求**，算法与数值不变；
+但 06 的槽位骨架、判据 warning 文本会进入产物，`tests/baseline/` 据此按新标签重录。
+旧产物仍兼容：判据与 `fill_plain_layer` 同时认「AI解读」与「人话解读」两种字段标记。
+
+- `lib/verdicts.py`：槽位 `**AI解读**：⛔…`；改写要求新增「重点加粗 ≥3 处（结论/依据/时间窗或撤回）」。
+- `lib/report_render.py`：判据读取新标签（旧标签兼容）；新增 **加粗 <3 处 → warning**；错误文案统一为「AI解读」。
+- `scripts/fill_plain_layer.py`：写入新标签；读旧槽位仍可用；`--force` 两种标签都能定位。
+- 文档同步：`SKILL.md` / `docs/runbook-fast.md` / `references/06` §3.6 / `references/易错点清单.md`
+  统一用「AI解读」，并写明加粗规则。
+- 测试：`test_fill_plain_layer` / `test_review_protocol` / `test_verdicts` 的字段标记改为新标签。
+
 ## v1.22.0 (2026-10-23)
 
 > **一件事**：默认流派由 `dual` 改为 **`modern`**——常规请求（本命/流年/次限/合盘）只排现代盘；
@@ -1797,3 +1831,5 @@ Jina Reader + archive.org 后全部成功——这条已记入维护经验（工
 - 测试从 0 到 69 条（pytest，含逐字节中立性、分块一致性、时区/夏令时、合盘、首检闸门）。
 - 冷装验证：删掉 venv 从零 `setup.py` 全链路通过；期间抓出「星历被下到系统 Python」
   的发布级缺陷（`ephe_dir()` 用 `sys.prefix` 推导），已修并改为始终落 skill venv。
+
+

@@ -62,7 +62,7 @@ def test_review_panel_renders_both_states():
 
 def _plain_errors(human: str) -> list[str]:
     draft = "- （已触发〔ruler_retrograde〕）反复、先得后失"
-    md = ("### 测试\n\n**人话解读**：" + human
+    md = ("### 测试\n\n**AI解读**：" + human
           + "\n\n#### 底稿（脚本生成：判据、强度算式与锚点）\n" + draft + "\n")
     return rr._validate_plain_layer({"md_full": {"06": md}})[0]
 
@@ -82,7 +82,7 @@ _CARD_WITH_SCAFFOLD = """# 06
 
 ### 求财
 
-**人话解读**：钱这条线靠自己搭桥，本命里没有自动送钱的机制，得主动去接；
+**AI解读**：钱这条线靠自己搭桥，本命里没有自动送钱的机制，得主动去接；
 体质偏弱、与环境的摩擦也比一般人大一些，所以前期以稳为主、别指望一次到位。
 进项与支出都会在这两年里出现明显变化，具体决定请找持牌的专业人士一起看；
 出生时间误差超过 ±15 分钟则本条整体撤回——这条线的判断全压在宫头上，宫头一移结论就变。
@@ -120,20 +120,23 @@ def test_scaffold_in_first_card_is_not_treated_as_human_text():
     assert human.strip() == "正文一行", human
 
 
-def test_jargon_gloss_may_come_before_the_term():
-    """解释写在术语**前面**（更自然的写法）也要认；「也就是」也算解释标记。"""
+def test_jargon_must_use_footnote_notes():
+    """v1.24.0：术语说明走「正文 [n] + 卡末 **注释**」；括号夹注要被提醒改用注释。"""
     from lib import report_render as rr
 
     def warns(human: str) -> list[str]:
-        md = ("### 求财\n\n**人话解读**：" + human
+        md = ("### 求财\n\n**AI解读**：" + human
               + "\n\n#### 底稿（脚本生成：判据、强度算式与锚点）\n")
         return [w for w in rr._validate_plain_layer({"md_full": {"06": md}})[1]
-                if "就地解释" in w]
+                if "注释" in w or "括号夹注" in w]
 
     tail = "，这条线要靠自己搭桥，具体以专业人士意见为准，出生时间误差超 ±15 分钟则本条撤回。"
-    assert warns("所谓主星限，就是按年推进的一种推运法" + tail) == []
-    assert warns("这里说的互容也就是两颗星互相落在对方家里" + tail) == []
-    assert warns("（接纳）指的是两颗星互相落在对方的尊贵里" + tail) == []
+    noted = ("这一年主星限[1]指向互容[2]" + tail
+             + "\n\n**注释**\n\n- [1] 主星限：按年推进的推运法\n"
+               "- [2] 互容：两颗星互相落在对方家里\n")
+    inline = "这一年主星限（按年推进的推运法）指向互容（两颗星互相落在对方家里）" + tail
+    assert warns(noted) == [], warns(noted)
+    assert warns(inline), "括号夹注要提示改用 [n]＋注释"
 
 
 def test_skeleton_scan_ignores_quoted_placeholder_lines():
