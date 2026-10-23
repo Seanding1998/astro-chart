@@ -6,6 +6,39 @@
 > 必须与它一致，由 `scripts/check_release_consistency.py` 机器校验（漂移即退出码 1），
 > 并由 `scripts/release_check.py` 纳入发布闸门。
 
+## v1.26.0 (2026-10-23)
+
+> **一件事**：06 的「能做的方向」改成**独立建议框 + 分行短句**（每行一个动作），
+> 不确定/撤回另起一段；顺手修掉报告 HTML 里 **加粗 class 被转义**的老 bug（`class=\"md-strong\"`）。
+
+**为什么可以变**：展示层（06 写作要求 + 渲染器 + CSS）变化，算法/数值不变；06 骨架要求文本进入产物，
+`tests/baseline/` 重录（按 L1/L2：相关单测 + 基线单点，不跑全量）。
+
+- `lib/report_render.py`：
+  - 新增行动段块解析：`**能做的方向**：` 单独一行 + 后续每行一条建议 → `.md-advice` 建议框
+    （15px / 600 / 左侧强调条 / 项目符号）；单行旧写法仍兼容。
+  - **修 bug**：`_inline` 的 `**…**`/`` `…` `` 替换用了 `r"...\"..."`，输出 `class=\"md-strong\"` →
+    CSS 不匹配、加粗一直没真正生效；改为正常引号。
+- `lib/verdicts.py`：行动段要求改为「≥2 条分行、只放做法，不混不确定/撤回」。
+- `lib/report_render._validate_plain_layer`：新增 warning——行动段混入撤回/出生时间、建议少于 2 条、
+  缺独立 `**不确定与撤回**：` 段。
+- `references/06` §3.6、`docs/runbook-fast.md` §2.2/§2.5、`references/html-report-guide.md` 同步。
+- 测试/基线：`test_report_chart` / `test_product_check` / `test_baseline_hashes` 等单点复核。
+
+## v1.25.0 (2026-10-23)
+
+> **一件事**：06 每张卡的**行动建议段**固定为 `**能做的方向**：` 开头，报告把它整段**加粗、字号略大**
+> （渲染为 `.md-advice`）——不再靠读者从大段正文里自己找。
+
+**为什么可以变**：展示样式 + 写作要求变化，算法/数值不变；06 骨架的改写要求文本进入产物，
+`tests/baseline/` 据此重录（按 L1 只跑相关单测 + 基线单点，不跑全量）。
+
+- `lib/report_render.py`：段落渲染识别 `**能做的方向**` 开头 → `class="md-p md-advice"`；
+  CSS 新增 `.md-advice`（15px / 600 / 左侧强调条）；判据对缺失该段的主题给 warning。
+- `lib/verdicts.py`：改写要求新增「固定行动段」一条。
+- `references/06` §3.6、`docs/runbook-fast.md` §2.2/§2.5、`references/html-report-guide.md` 同步。
+- 测试/基线：按新要求重录 baseline；`test_report_chart` / `test_baseline_hashes` 等单点复核。
+
 ## v1.24.1 (2026-10-23)
 
 > **一件事**：修正 v1.24.0 审查协议里「C 七项审查项」的**呈现方式**——补上来源、每项防的失效模式、

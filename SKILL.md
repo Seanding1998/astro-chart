@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.24.1"
+  version: "1.26.0"
 
   category: astrology
 
@@ -1056,5 +1056,7 @@ venv/Scripts/python.exe scripts/release_check.py             # 发布前全量
 > 🔒 **节级入口是机器看守的**：`check_release_consistency.py` 会逐篇解析 `## 第X节`，与上表
 > 求差——**任何一节没有入口即 FAIL**（v1.6.0 审计实测 38.9% 字符无入口，v1.7.0 收敛到 0）。
 > 加节、改节号、搬节，都必须同步上表。
+
+
 
 

@@ -15,7 +15,7 @@
   **解读层**（按 `references/` 里那几篇领域知识的规则整理，含流派分歧与不确定项）。
   报告本身只印事实层，解读由使用它的 AI 助手按规则生成，不是凭记忆瞎说。
 
-当前版本 **v1.24.1**。（跑单流程与时间预算见 `docs/runbook-fast.md`。）
+当前版本 **v1.26.0**。（跑单流程与时间预算见 `docs/runbook-fast.md`。）
 
 > **v1.22.0 起默认只排现代盘**（引擎宫位制＋现代 orb 相位）；**古典盘按需开启**：
 > 用户明确点名古典占星，或用古典技法**占卜某件具体事**时，才加 `--tradition classical`
@@ -339,5 +339,7 @@ venv\Scripts\python.exe scripts\forecast.py ... --outdir "D:\占星\张三-流�
 - 变更记录见 `CHANGELOG.md`（顶部条目 = 当前版本）。
 - Kerykeion / libephemeris 是 AGPL-3.0，所以本 skill 同样以 **AGPL-3.0** 发布（见 `LICENSE`）。
   转发给他人时保留 LICENSE 与署名；每份产出的 `_provenance.json` 里也带了 `license` 段。
+
+
 
 

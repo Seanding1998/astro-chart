@@ -113,8 +113,8 @@ def _esc(s: str) -> str:
 
 def _inline(s: str) -> str:
     s = _esc(s)
-    s = re.sub(r"\*\*(.+?)\*\*", r"<strong class=\"md-strong\">\1</strong>", s)
-    s = re.sub(r"`(.+?)`", r"<code class=\"md-code\">\1</code>", s)
+    s = re.sub(r"\*\*(.+?)\*\*", r'<strong class="md-strong">\1</strong>', s)
+    s = re.sub(r"`(.+?)`", r'<code class="md-code">\1</code>', s)
     return s
 
 
@@ -482,6 +482,23 @@ def md_to_html(md: str, *, skip_title: str | None = None) -> str:
             i += 1
             continue
         close_pre()
+        # v1.26.0：行动段块——`**能做的方向**：` 单独一行 + 后续短行（每行一条建议），
+        # 整块渲染成加粗、字号略大的建议框；不确定/撤回另起一段，不混进这里。
+        if re.match(r"^\*\*能做的方向\*\*[：:]\s*$", ln.strip()):
+            close_list()
+            j = i + 1
+            items: list[str] = []
+            while (j < len(lines) and lines[j].strip()
+                   and not lines[j].lstrip().startswith("#")):
+                item = re.sub(r"^[-*]\s*", "", lines[j].strip())
+                if item:
+                    items.append(item)
+                j += 1
+            lis = "".join(f"<li>{_inline(x)}</li>" for x in items)
+            out.append('<div class="md-advice"><p class="md-advice-title">能做的方向</p>'
+                       f'<ul class="md-advice-list">{lis}</ul></div>')
+            i = j
+            continue
         if ln.startswith(">"):
             close_list()
             out.append(f'<blockquote class="md-quote">{_inline(ln.lstrip("> "))}</blockquote>')
@@ -502,7 +519,8 @@ def md_to_html(md: str, *, skip_title: str | None = None) -> str:
             i += 1
             continue
         close_list()
-        out.append(f'<p class="md-p">{_inline(ln)}</p>')
+        _advice = ln.lstrip().startswith(("**能做的方向**", "能做的方向"))
+        out.append(f'<p class="md-p{" md-advice" if _advice else ""}">{_inline(ln)}</p>')
         i += 1
     close_table(); close_list(); close_pre()
     if in_code:
@@ -673,6 +691,11 @@ code,.md-code{background:var(--code);border-radius:4px;padding:1px 5px;
 .md-list{margin:6px 0 6px 4px;padding-left:20px}
 .md-list-ordered{list-style:decimal}
 .md-strong{font-weight:600}
+.md-advice{font-size:15px;font-weight:600;line-height:1.75;background:var(--code);
+  border-left:3px solid var(--accent);border-radius:6px;padding:9px 13px;margin:12px 0}
+.md-advice-title{margin:0 0 4px;font-size:15px;font-weight:700}
+.md-advice-list{margin:2px 0 0;padding-left:18px}
+.md-advice-list li{margin:3px 0}
 .step-meta{color:var(--muted);font-size:12.5px;margin:0 0 8px}
 /* v1.8.1：工程信息（加载清单 / 本节·输出 / 模板索引）默认收起，不占正文视线 */
 .eng-info{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
@@ -1290,6 +1313,23 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
         if _bold < 3:
             warnings.append(f"「{topic}」的 AI解读加粗重点只有 {_bold} 处（要求 ≥3："
                             "结论 / 关键盘面依据 / 时间窗或撤回条件）")
+        if topic in known and "**能做的方向**" not in plain:
+            warnings.append(f"「{topic}」的 AI解读缺「**能做的方向**：」段"
+                            "（报告会把它整段加粗、字号略大）")
+        if topic in known:
+            _m_adv = re.search(r"\*\*能做的方向\*\*[：:]\s*(.*?)(?=\n\s*\n|\Z)", plain, re.S)
+            if _m_adv:
+                _adv = _m_adv.group(1)
+                if any(w in _adv for w in ("撤回", "出生时间", "误差", "15 分钟", "±15")):
+                    warnings.append(f"「{topic}」的「能做的方向」混进了不确定/撤回："
+                                    "另起一段 `**不确定与撤回**：` 写，别放进行动段")
+                _bullets = [x for x in _adv.splitlines() if x.strip().startswith("-")]
+                if len(_bullets) < 2:
+                    warnings.append(f"「{topic}」的「能做的方向」建议拆成 ≥2 条分行（每条一个动作），"
+                                    "不要写成一大段")
+            if "不确定与撤回" not in plain:
+                warnings.append(f"「{topic}」缺单独的「**不确定与撤回**：」段"
+                                "（出生时间误差→本条撤回；不要并进行动段）")
         if len(plain) < 150:
             errors.append(f"「{topic}」的 AI解读只有 {len(plain)} 字符：改写要成段，不能一句话打发")
         def _norm(s: str) -> str:
