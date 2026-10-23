@@ -25,7 +25,7 @@
 | AR-04 | 上升/宫位读 `_params.json`，禁止反推或重算 | 数据权威 | `SKILL.md § 硬规则（编号，与门禁配套）` | `scripts/lib/engine.py`、`scripts/lib/contexts.py` | 防止同一件事两套实现各自为准（历史上真出过） | 新增宫位口径要走 `engine.py` 单一入口 |
 | AR-05 | 数据未过 `verify.py` 不得进入解读 | 数据权威 | `SKILL.md § 硬规则（编号，与门禁配套）` | `scripts/verify.py`、`scripts/lib/selfcheck.py` | 防止把错的盘解释得头头是道 | 阈值变更要同步 `docs/maintenance.md` |
 | AR-06 | 解读前必须按加载条件表加载并摘录关键句 | 数据权威 | `SKILL.md § 硬规则（编号，与门禁配套）` | `SKILL.md § 参考资料加载条件表（唯一源点）` | 防止纸面合规、凭记忆即兴 | 只写文件名不算，摘不出关键句＝没读 |
-| AR-07 | 终审由独立子代理执行 | 审查协议 | `SKILL.md § 硬规则（编号，与门禁配套）` | `references/独立审查协议.md` | 防止自查把问题包装成「已通过」 | 单轮制；修正改动结论必须在 `07` 列明 |
+| AR-07 | 终审由独立子代理执行 | 审查协议 | `SKILL.md § 硬规则（编号，与门禁配套）` | `references/独立审查协议.md` | 防止自查把问题包装成「已通过」 | 一次独立审查＋定向确认；FAIL 后同一 reviewer 逐项 confirmation，修正改动结论必须在 `07` 列明 |
 | AR-08 | 基线不许随手重录 | 运行协议 | `SKILL.md § 硬规则（编号，与门禁配套）` | `tests/baseline.json`、`tests/_capture_baseline.py` | 防止把回归保护洗白成「反正跑过了」 | 先在 `CHANGELOG` 写「为什么可以变」 |
 | AR-09 | 不许静默降级 | 运行协议 | `SKILL.md § 硬规则（编号，与门禁配套）` | `scripts/lib/layers.py`、`scripts/lib/exitcodes.py` | 防止看起来正常但其实不准 | `--allow-degraded` 必须三处留痕 |
 | AR-10 | 断语有据、不渲染恐惧、专业领域不越界 | 表达规范 | `SKILL.md § 硬规则（编号，与门禁配套）` | `references/06-报告口径与边界.md § 4.1` | 防止用恐惧留客、越界替人做医疗/法律/财务决定 | 高危话题走 `06-4.1` |
@@ -43,7 +43,7 @@
 | WF-05 | 事实计算与相位口径 | 契约 | `SKILL.md § 第 3 层 · 事实计算` | `scripts/lib/contexts.py` | 防止不同产物用不同 orb | 「各产物的相位口径」表是唯一权威 |
 | WF-06 | 数据可信门禁（第 4 层） | 门控 | `SKILL.md § 第 4 层 · 数据可信门禁` | `scripts/verify.py` | 防止两引擎偏差超阈值仍进入解读 | 与 AR-05 配套 |
 | WF-07 | 加载条件与关键句摘录 | 门控 | `SKILL.md § 参考资料加载条件表（唯一源点）` | `scripts/lib/layers.py`（`REF_GUIDE_*`） | 防止该读的没读、读了没摘 | 改条件只改源点表 |
-| WF-08 | 独立审查（第 6 层，单轮制） | 审查协议 | `SKILL.md § 第 6 层 · 独立审查门禁（④ 审查不可代）` | `references/独立审查协议.md` | 防止自查放水 | A 项＝锚点真实性 |
+| WF-08 | 独立审查（第 6 层，一次独立审查＋定向确认） | 审查协议 | `SKILL.md § 第 6 层 · 独立审查门禁（④ 审查不可代）` | `references/独立审查协议.md` | 防止自查放水 | A 项＝锚点真实性；FAIL 后同一 reviewer 写 confirmation |
 | WF-09 | 产物完整性闸门（第 7 层） | 门控 | `SKILL.md § 第 7 层 · 交付（产物完整性闸门）` | `scripts/product_check.py` | 防止半成品交付 | 与 AR-11 配套 |
 | WF-10 | 基线重录程序（把历史输出重新录成参照） | 运行协议 | `tests/_capture_baseline.py` | `tests/baseline.json`、`docs/maintenance.md` | 防止基线漂移被忽略 | 重录后必须人工核对差异 |
 | WF-11 | tag 纪律（创建后不得移动） | 治理 | `docs/maintenance.md` | `scripts/check_release_consistency.py` | 防止发布标记被悄悄改指 | `v1.6.0` 冻结在 `3db7152` |

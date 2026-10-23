@@ -149,3 +149,20 @@ CSS 把整段加粗、字号略大——06 的每张卡都靠这个段首标记�
 - ❌ 手改 `报告数据.json` 里的哈希或 `md_digest`（正文请改 md 文件本身，然后 `--republish-layers`）。
 - ❌ 改 `report_render.py` 的 CSS/类名来「调一下观感」——观感判据是机器校验的，改之前先看 `--validate`。
 - ❌ 在 `06` 里只写文件名不摘关键句（第 5 层的防假读门禁 + 第 6 层审查都会拦）。
+
+## v1.27 兼容补充
+
+既有报告 schema 保持兼容，新增字段均可选：`chart-data.json#/birth_time_sensitivity` 保存三个出生时间场景与变化项
+（含 ASC/MC/DSC/IC 四轴相对原时刻偏移与三场景最大跨度，跨 0° 用最短角距）；`#/timing_evidence` 标注年度切片与未计算精确重叠；
+`#/generation` 保存版本、源码指纹和输入，墙钟计算时间只写 `_provenance.json`。
+`#/revision` 保存人工修订时间、原报告版本及哈希。报告器缺敏感性数据时显示“未计算”，不从缺字段推断稳定。
+
+`generate_report.py --validate` 与 `product_check.py` 默认 `delivery`；生成和重渲染内部使用 `draft`。
+草稿检查通过不代表交付通过。审查状态必须为已通过；初审 FAIL 后，执行者 final_status 不能替代独立确认。
+`07` 的 `confirmation` 为单行 JSON：status、reviewer、confirmed_at、items；每个 item 含 id、status、evidence，
+每个 finding 只能有一个主编号且编号唯一，items 覆盖全部主编号。
+delivery 阶段还会交叉核对：`07` 源记录 ↔ `报告数据.json#/meta.review` ↔ `report.html` 审查徽章/确认展示；
+任一不同源即阻断。HTML 审查面板显示原始 verdict、reviewer、reviewed_at、有效状态、逐项 findings/remediated 与确认记录。
+
+审查记录须有稳定 `reviewer` 与带时区 `reviewed_at`；confirmation.reviewer 必须与原 reviewer 相同，
+confirmed_at 为合法带时区 ISO 时间且不早于初审。文本字段只作过程留痕，不替代真实独立审查授权。

@@ -183,6 +183,10 @@ def _layered(d: Path, *, kind: str, y0: int = 2026, y1: int = 2026) -> None:
             i += 1
             body.append(f"  测试桩第 {i} 行：列一      列二      列三      "
                         f"（供长度下限判据使用，非事实数据）")
+        if key == "07":
+            # v1.27-N2：桩产物也要有真实的审查落盘槽位，否则源/派生一致性无从校验
+            from lib import report_render as _rr
+            body = body + list(_rr.review_section())
         steps[key] = {
             "body": body,
             "summary": f"第 {key} 步（测试桩）",
@@ -247,7 +251,7 @@ def make_forecast_dir(root: Path, y0: int = 2026, y1: int = 2026,
 # ─────────────────────────── 正例
 
 def test_valid_forecast_dir_passes(tmp_path):
-    rep = product_check.check_products(make_forecast_dir(tmp_path))
+    rep = product_check.check_products(make_forecast_dir(tmp_path), stage="draft")
     assert rep.ok, rep.problems
     assert rep.kind == "forecast"
     assert rep.facts["月份小节数"] == 12
@@ -255,9 +259,57 @@ def test_valid_forecast_dir_passes(tmp_path):
     assert rep.facts["流年事件数"] == 1
 
 
+def _make_pass_review(d: Path) -> None:
+    """把 07 审查结论改成合法的独立 PASS（只用于夹具，不写入真实报告）。"""
+    from lib import report_render as rr
+    p = d / "07-独立校验.md"
+    text = p.read_text(encoding="utf-8")
+    text = text.replace("- verdict: 未审查", "- verdict: PASS")
+    text = text.replace("- reviewer: —", "- reviewer: 独立审查者（测试夹具）")
+    text = text.replace("- reviewed_at: —", "- reviewed_at: 2026-10-23T11:00:00+08:00")
+    text = text.replace("- final_status: —", "- final_status: PASS")
+    p.write_text(text, encoding="utf-8")
+    rr.publish(d)
+
+
+def test_delivery_consistency_passes_after_clean_rebuild(tmp_path):
+    """N2：07/JSON/HTML 同源重建后，合法 PASS 状态可以通过交付检查。"""
+    d = make_forecast_dir(tmp_path)
+    _make_pass_review(d)
+    rep = product_check.check_products(d, stage="delivery")
+    assert rep.ok, rep.problems
+
+
+def test_delivery_blocks_json_only_review_tamper(tmp_path):
+    """N2：只改报告数据.json 的 review（07 仍是未审查）必须阻断。"""
+    d = make_forecast_dir(tmp_path)
+    rd_path = d / "报告数据.json"
+    rd = json.loads(rd_path.read_text(encoding="utf-8"))
+    rd["meta"]["review"] = {"verdict": "PASS", "final_status": "",
+                            "reviewer": "独立审查者（伪造）",
+                            "reviewed_at": "2026-10-23T11:00:00+08:00",
+                            "findings": [], "remediated": [], "sections": 1}
+    rd_path.write_text(json.dumps(rd, ensure_ascii=False, indent=2), encoding="utf-8")
+    rep = product_check.check_products(d, stage="delivery")
+    assert not rep.ok
+    assert any("不一致" in m or "审查记录" in m for m in rep.problems), rep.problems
+
+
+def test_delivery_blocks_html_badge_tamper(tmp_path):
+    """N2：只改 HTML 徽章（07/JSON 仍是未审查）必须阻断。"""
+    d = make_forecast_dir(tmp_path)
+    hp = d / "report.html"
+    html = hp.read_text(encoding="utf-8")
+    html = html.replace("终审：待审查", "终审：已通过")
+    hp.write_text(html, encoding="utf-8")
+    rep = product_check.check_products(d, stage="delivery")
+    assert not rep.ok
+    assert any("徽章" in m for m in rep.problems), rep.problems
+
+
 def test_degraded_dir_with_traceability_passes(tmp_path):
     d = make_forecast_dir(tmp_path, degraded={"chiron": "keplerian"})
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert rep.ok, rep.problems
     assert rep.facts["degraded"] is True
 
@@ -267,7 +319,7 @@ def test_degraded_dir_with_traceability_passes(tmp_path):
 def test_missing_provenance_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
     (d / "_provenance.json").unlink()
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("_provenance.json" in m for m in rep.problems)
 
@@ -276,7 +328,7 @@ def test_truncated_report_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
     text = (d / "完整报告.md").read_text(encoding="utf-8")
     (d / "完整报告.md").write_text(text.split("【2026 年 6 月】")[0], encoding="utf-8")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("月份小节数" in m for m in rep.problems)
 
@@ -291,7 +343,7 @@ def test_thin_month_block_fails(tmp_path):
         "  2026-01-02 流年土星 三合 本命太阳 误差 0.01°\n◆ 火星过运（当月触发）:\n  （无）\n",
         "【2026 年 6 月】\n\n")
     (d / "完整报告.md").write_text(text, encoding="utf-8")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("内容过少" in m for m in rep.problems)
 
@@ -300,7 +352,7 @@ def test_placeholder_text_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
     with open(d / "完整报告.md", "a", encoding="utf-8") as fh:
         fh.write("\n  太阳 位置: 待补充\n")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("占位串" in m for m in rep.problems)
 
@@ -311,7 +363,7 @@ def test_llm_report_is_not_scanned_for_placeholders(tmp_path):
     (d / "张_llm_report.md").write_text("Value: None", encoding="utf-8")
     from lib import layers
     layers.refresh_toc(d, kind="forecast")          # v1.8.4：新加的产物也要登记
-    assert product_check.check_products(d).ok
+    assert product_check.check_products(d, stage="draft").ok
 
 
 # ─────────────────────────── 反例：留痕不一致 / 表头 / orb
@@ -320,7 +372,7 @@ def test_degraded_marker_without_provenance_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
     (d / "完整报告.md").write_text(
         "⚠ 数据降级: Chiron\n" + _report_text(), encoding="utf-8")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("降级留痕不一致" in m for m in rep.problems)
 
@@ -328,7 +380,7 @@ def test_degraded_marker_without_provenance_fails(tmp_path):
 def test_csv_header_mismatch_fails(tmp_path):
     d = make_forecast_dir(tmp_path)
     (d / "流年相位.csv").write_text("时间,星,相位\nx,y,z\n", encoding="utf-8-sig")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("表头不对" in m for m in rep.problems)
 
@@ -338,7 +390,7 @@ def test_non_exact_orb_event_fails(tmp_path):
     (d / "流年相位.csv").write_text(
         ",".join(EVENT_COLUMNS) + "\n2026-01-02 10:19,2026,1,土星,三合,太阳,0.42\n",
         encoding="utf-8-sig")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("精准成相" in m for m in rep.problems)
 
@@ -348,7 +400,7 @@ def test_event_year_out_of_range_fails(tmp_path):
     (d / "流年相位.csv").write_text(
         ",".join(EVENT_COLUMNS) + "\n2030-01-02 10:19,2030,1,土星,三合,太阳,0.01\n",
         encoding="utf-8-sig")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("年份不在" in m for m in rep.problems)
 
@@ -366,10 +418,10 @@ def test_chart_dir_valid_and_truncated_report_fails(tmp_path):
     _layered(d, kind="chart")
     from lib import layers
     layers.refresh_toc(d, kind="chart")             # v1.8.4：目录要登记每个产物
-    assert product_check.check_products(d).ok
+    assert product_check.check_products(d, stage="draft").ok
 
     (d / "张_report.md").write_text("x\n", encoding="utf-8")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok and any("截断" in m for m in rep.problems)
 
 
@@ -401,7 +453,7 @@ def _synastry_dir(root: Path, *, with_layers: bool = True) -> Path:
 
 def test_synastry_dir_with_layers_passes(tmp_path):
     """合盘也要有分层交付（v1.3.0 终审 🟠4）：四轴不留方向、分层齐备 → 通过。"""
-    rep = product_check.check_products(_synastry_dir(tmp_path))
+    rep = product_check.check_products(_synastry_dir(tmp_path), stage="draft")
     assert rep.ok, rep.problems
 
 
@@ -412,7 +464,7 @@ def test_gate_rejects_toc_row_removed(tmp_path):
     lines = [l for l in toc.read_text(encoding="utf-8").splitlines()
              if not (l.startswith("|") and "07-独立校验.md" in l)]
     toc.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("没有登记" in m for m in rep.problems), rep.problems
 
@@ -423,7 +475,7 @@ def test_gate_rejects_block_key_moved_into_body(tmp_path):
     f = d / "05-应期节点.md"
     text = f.read_text(encoding="utf-8").replace("- 门禁自检：", "- 门禁自检说明：")
     f.write_text(text + "\n门禁自检：（挪到正文里）\n", encoding="utf-8")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("块内缺键" in m for m in rep.problems), rep.problems
 
@@ -439,7 +491,7 @@ def test_gate_rejects_step06_without_verdicts(tmp_path):
     for mark in ("**断语**", "P1 取用神", "P2 盘面事实", "P5 依据与反证", "成色"):
         text = text.replace(mark, "（略）")
     f.write_text(text, encoding="utf-8")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("缺断语要素" in m for m in rep.problems), rep.problems
 
@@ -451,7 +503,7 @@ def test_gate_rejects_kind_mismatch(tmp_path):
     data["kind"] = "chart"
     (d / "chart-data.json").write_text(json.dumps(data, ensure_ascii=False),
                                        encoding="utf-8")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok and any("kind" in m for m in rep.problems), rep.problems
 
 
@@ -459,14 +511,14 @@ def test_synastry_axis_movement_must_be_na(tmp_path):
     d = _synastry_dir(tmp_path)
     (d / "合盘_跨盘相位.csv").write_text(
         "p1,相位,p2,误差,角度,运动\n上升,合,太阳,0.03,0,出相\n", encoding="utf-8-sig")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any(contexts.MOVEMENT_NA in m for m in rep.problems)
 
 
 def test_unknown_dir_fails(tmp_path):
     (tmp_path / "nothing.txt").write_text("x", encoding="utf-8")
-    rep = product_check.check_products(tmp_path)
+    rep = product_check.check_products(tmp_path, stage="draft")
     assert not rep.ok and "认不出" in rep.problems[0]
 
 
@@ -478,13 +530,53 @@ def test_cli_exit_codes(tmp_path):
     bad = make_forecast_dir(tmp_path / "bad")
     (bad / "流年相位.csv").unlink()
 
-    r = run(["scripts/product_check.py", str(good)])
+    r = run(["scripts/product_check.py", str(good), "--stage", "draft"])
     assert r.returncode == 0, r.stdout[-800:]
-    assert "✅ 通过" in r.stdout
+    assert "草稿结构检查通过" in r.stdout
+    delivery = run(["scripts/product_check.py", str(good)])
+    assert delivery.returncode == 1 and "独立审查" in delivery.stdout
 
     r = run(["scripts/product_check.py", str(bad)])
     assert r.returncode == 1
-    assert "❌ 不通过" in r.stdout
+
+
+def test_generate_report_validate_blocks_source_mismatch(tmp_path):
+    """N2：只改报告数据.json（07 仍 未审查）时 --validate 必须 exit 1。"""
+    d = make_forecast_dir(tmp_path)
+    rp = d / "报告数据.json"
+    rd = json.loads(rp.read_text(encoding="utf-8"))
+    rd["meta"]["review"] = {"verdict": "PASS", "final_status": "",
+                            "reviewer": "独立审查者（伪造）",
+                            "reviewed_at": "2026-10-23T11:00:00+08:00",
+                            "findings": [], "remediated": [], "sections": 1}
+    rp.write_text(json.dumps(rd, ensure_ascii=False, indent=2), encoding="utf-8")
+    r = run(["scripts/generate_report.py", "--outdir", str(d), "--validate"])
+    assert r.returncode == 1
+    assert "审查记录" in (r.stdout + r.stderr), (r.stdout + r.stderr)[-1000:]
+
+
+def test_generate_report_validate_blocks_html_badge_mismatch(tmp_path):
+    """N2：只改 HTML 徽章时 --validate 必须 exit 1 并指出徽章不一致。"""
+    d = make_forecast_dir(tmp_path)
+    hp = d / "report.html"
+    hp.write_text(hp.read_text(encoding="utf-8").replace("终审：待审查", "终审：已通过"),
+                  encoding="utf-8")
+    r = run(["scripts/generate_report.py", "--outdir", str(d), "--validate"])
+    assert r.returncode == 1
+    assert "徽章" in (r.stdout + r.stderr), (r.stdout + r.stderr)[-1000:]
+
+
+def test_generate_report_validate_blocks_07_changed_without_rebuild(tmp_path):
+    """N2：07 改了但未重建 JSON/HTML → 陈旧/不一致，必须阻断。"""
+    d = make_forecast_dir(tmp_path)
+    p7 = d / "07-独立校验.md"
+    p7.write_text(p7.read_text(encoding="utf-8") + "\n补充说明：事后手改。\n",
+                  encoding="utf-8")
+    r = run(["scripts/generate_report.py", "--outdir", str(d), "--validate"])
+    assert r.returncode == 1
+    out = r.stdout + r.stderr
+    assert ("报告陈旧" in out) or ("审查记录" in out), out[-1000:]
+    assert "报告校验未通过" in r.stdout
 
     r = run(["scripts/product_check.py", str(tmp_path / "nope")])
     assert r.returncode == 3
@@ -530,7 +622,7 @@ def test_backup_file_in_product_dir_is_rejected(tmp_path):
     """交付目录里不许留 `*.bak`——要提示移入 `_scratch\\`。"""
     d = make_forecast_dir(tmp_path)
     (d / "06-断语与解读.md.bak").write_text("备份", encoding="utf-8")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("临时/备份文件" in m and "_scratch" in m for m in rep.problems), rep.problems
 
@@ -540,7 +632,7 @@ def test_unregistered_subdirectory_is_rejected(tmp_path):
     d = make_forecast_dir(tmp_path)
     (d / "本命盘-独立复核").mkdir()
     (d / "本命盘-独立复核" / "x_params.json").write_text("{}", encoding="utf-8")
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage="draft")
     assert not rep.ok
     assert any("没有登记子目录" in m for m in rep.problems), rep.problems
 
@@ -554,7 +646,7 @@ def test_scratch_dir_is_not_registered_and_not_rejected(tmp_path):
     layers.refresh_toc(d, kind="forecast")
     tail = (d / "00-目录.md").read_text(encoding="utf-8").split("## 其他产出")[-1]
     assert "| `_scratch/` |" not in tail, "`_scratch/` 不该被登记成产物行"
-    assert product_check.check_products(d).ok
+    assert product_check.check_products(d, stage="draft").ok
 
 
 def test_refresh_toc_registers_declared_subdirectory(tmp_path):
@@ -565,4 +657,4 @@ def test_refresh_toc_registers_declared_subdirectory(tmp_path):
     (d / "本命盘-独立复核" / "x_params.json").write_text("{}", encoding="utf-8")
     layers.refresh_toc(d, kind="forecast")
     assert "| `本命盘-独立复核/` |" in (d / "00-目录.md").read_text(encoding="utf-8")
-    assert product_check.check_products(d).ok
+    assert product_check.check_products(d, stage="draft").ok

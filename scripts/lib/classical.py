@@ -43,11 +43,11 @@ NEUTRAL_PLANETS = ("Mercury",)
 
 #: 入派/出派（references/11 §1–2）：入派的吉星「更吉」，入派的凶星「不那么凶」。
 SECT_MEMBERSHIP = {
-    "day": {"in": ("Sun", "Jupiter", "Mars"), "out": ("Moon", "Venus", "Saturn")},
-    "night": {"in": ("Moon", "Venus", "Saturn"), "out": ("Sun", "Jupiter", "Mars")},
+    "day": {"in": DIURNAL_PLANETS, "out": NOCTURNAL_PLANETS},
+    "night": {"in": NOCTURNAL_PLANETS, "out": DIURNAL_PLANETS},
 }
 SECT_BENEFIC = {"day": "Jupiter", "night": "Venus"}
-SECT_MALEFIC = {"day": "Mars", "night": "Saturn"}
+SECT_MALEFIC = {"day": "Saturn", "night": "Mars"}
 SECT_LIGHT = {"day": "Sun", "night": "Moon"}
 
 #: 地平线上/下：7–12 宫在地平线上（自下降点经天顶到上升点），1–6 宫在下。
@@ -249,7 +249,7 @@ def sect_state(subject, frame=None) -> dict:
     整宫制下矛盾 **140** 处——hayz 会被错误授予/剥夺，且不留痕。
 
     另外按 §1–2 给出「入派/出派」（吉星与凶星的权能调整）：
-    日盘木星入派、火星入派；夜盘金星入派、土星入派；水星无固定派系（随东西方）。
+    日盘木星入派、土星入派；夜盘金星入派、火星入派；水星无固定派系（随东西方）。
     """
     from lib import frames as _fr
 

@@ -74,7 +74,7 @@ def pkg_version(dist: str) -> str | None:
 
 def record(dir_: Path, entry: dict, keeps: tuple[str, ...]) -> None:
     for f in sorted(dir_.glob("*")):
-        if not f.is_file():
+        if not f.is_file() or f.name == "_provenance.json":
             continue
         entry["files"][f.name] = {"size": f.stat().st_size,
                                   "sha256": sha256(f)}

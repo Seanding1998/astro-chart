@@ -180,7 +180,7 @@ def _whole_sign_aspect_text(subject) -> str:
                      classical._aspect_cn(row["aspect"]),          # noqa: SLF001
                      f"{SIGN_CN.get(str(a1.sign), '')}-{SIGN_CN.get(str(a2.sign), '')}",
                      f"{row['separation']:.2f}°",
-                     {"Applying": "入相", "Separating": "出相"}.get(row["movement"], "—"),
+                     {"Applying": "入相", "Separating": "出相", "Critical": "临界"}.get(row["movement"], "—"),
                      "有" if in_engine else "**无**"])
     rows.sort(key=lambda r: (r[0], r[1]))
     L = ["# 整宫相位表（古典盘）", "",

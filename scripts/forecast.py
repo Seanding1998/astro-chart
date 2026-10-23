@@ -533,11 +533,10 @@ def export_events(events: list, outdir: Path) -> None:
 
 
 def progression_verdict_block(start_year: int, end_year: int) -> list[str]:
-    """06 用的**次限证据**（≤1.5° 重筛）（v1.8.6 / 子代理实跑 C5）。
+    """06 用的**次限证据**（≤1.5° 重筛）。
 
-    子代理实跑：次限一直在算、`references/04` 也加载了，但 06 里 **0 条次限结论**。
-    这里把 03 的 3° 事实表按 `references/04` 的重筛口径收紧到 **≤1.5°**，交给 LLM 写解读
-    （脚本只给证据与口径，不替它下结论）。
+    把 03 的 3° 事实表按 `references/04` 的重筛口径收紧到 **≤1.5°**，作为断语卡附近的
+    可核对证据；脚本给证据与口径，不替解读下结论。
     """
     rows: list[tuple[int, str, str, str, float]] = []
     for year in range(start_year, end_year + 1):
@@ -550,10 +549,10 @@ def progression_verdict_block(start_year: int, end_year: int) -> list[str]:
             if orb <= 1.5:
                 rows.append((year, cn_point(a.progressed_point), cn_aspect(a.aspect),
                              cn_point(a.natal_point), orb))
-    L = ["", "## 次限证据（1–1.5° 重筛 · 供人话层解读用）", "",
+    L = ["", "## 次限证据（1–1.5° 重筛）", "",
          "> 口径：次限按「出生后 1 天 = 1 年」推进，每年 1 月 1 日切片；本表只留 **≤1.5°** 的",
          "> 次限→本命相位（`references/04` 的重筛口径；03 的 3° 表是事实层全集）。",
-         "> 解读写「这段时间在推进什么」时**引用本表**；表里没有的年份就不要替次限编结论。", ""]
+         "> 本表只作证据；表里没有的年份不据此推次限结论。", ""]
     if not rows:
         L += ["- 本区间没有 ≤1.5° 的次限→本命相位（次限只作背景，不单独出结论）。"]
         return L
@@ -772,7 +771,13 @@ def main() -> None:
     ])
     # v1.11.0：单文件报告也带「继续深测」这一节（与分层 `08-继续深测.md` 同源）
     from lib import layers as _layers_mod
-    report = report.rstrip("\n") + "\n" + "\n".join(_layers_mod.guide_text(kind="forecast")) + "\n"
+    # v1.27-N12：继续深测命令保留本次实际出生参数/流派/宫制。
+    _cmd_ctx = {"name": args.name, "date": args.date, "time": args.time,
+                "lat": loc.lat, "lng": loc.lng, "tz": loc.tz,
+                "tradition": args.tradition, "house_system": hs,
+                "start_year": args.start_year, "end_year": args.end_year}
+    report = report.rstrip("\n") + "\n" + "\n".join(
+        _layers_mod.guide_text(kind="forecast", cmd_context=_cmd_ctx)) + "\n"
     (outdir / "完整报告.md").write_text(report, encoding="utf-8")
 
     if degraded:
@@ -841,10 +846,11 @@ def main() -> None:
     # v1.7.0（首轮独立审查 S3.1）：照抄可复跑——补 `--outdir`（required）与 `--city`
     cmd = (f'venv/Scripts/python.exe scripts/forecast.py --name {args.name} '
            f'--date {args.date} --time {args.time} --lat {loc.lat} --lng {loc.lng} '
-           f'--tz {loc.tz} --start-year {args.start_year} --end-year {args.end_year}'
+           f'--tz {loc.tz} --start-year {args.start_year} --end-year {args.end_year} --house-system {hs} --tradition {args.tradition}'
            + (f' --city {args.city}' if args.city else '')
            + (f' --nation {args.nation}' if args.nation else '')
            + (' --assume-beijing-time' if args.assume_beijing_time else '')
+           + (f' --time-sensitive {args.time_sensitive} --step {args.step}' if args.time_sensitive is not None else '')
            + ' --outdir "<产物目录>"')
     # v1.6.0（F-19）：流年判断里「出生时间不确定」比本命更要紧（整条应期线都会移宫），
     # 所以 forecast 也接上 --time-sensitive；结论落进 02-流年天象.md。
@@ -932,23 +938,21 @@ def main() -> None:
             "06": {"body": tpl_lines + narrative_mod.verdict_body(
                     NATAL, start_year=args.start_year, end_year=args.end_year)
                     + progression_verdict_block(args.start_year, args.end_year),
-                "summary": "断语：按 references/09 五段式生成（含成色/强度/应期区间/反证）；"
-                           "agent 补 references 摘录",
+                "summary": "断语：按 references/09 五段式生成（含维度判断/强度/应期区间/反证）；"
+                           "底稿与次限证据供核对",
                 "data_source": "chart-data.json#/timing + references/08、09",
-                "command": "无（references 关键句摘录由 agent 补齐）",
+                "command": "无（由断语模板与盘面数据推导）",
                 "generator": layers_mod.GENERATOR_MIXED,
-                "title_note": "本节**底稿由脚本生成**（判据／强度／应期／锚点），**解读由 LLM 读底稿后改写**；"
-                              "`references` 关键句摘录由 agent 补齐（防假读门禁）；"
-                              "应期已按 `references/08` 层级只认两套技法同指的年份。",
-                "selfcheck": ["⛔ 待 agent 完成：references 关键句摘录（1–2 句/篇）"]},
+                "title_note": "本节**底稿由脚本生成**（判据／强度／应期／锚点）；"
+                              "解读与 references 摘录按交付流程补齐。",
+                "selfcheck": ["底稿已生成；解读与 references 摘录由交付流程补齐"]},
             "07": {"body": selfcheck_mod.render(ver_res).splitlines() + [
                 "",
                 "> 说明：forecast 产物**不单独落盘 `_params.json`**（自检在一份临时文件上跑，"
                 "其路径已相对化为文件名）。要复核机器可读数据请用 `chart-data.json`："
                 "`#/params`（参数）、`#/aspects`（相位）、`#/validation`（自检结论）。",
                 "", "## 产物闸门（运行时）", "",
-                "- 判据：文件齐全 / 结构完整 / 无占位文本 / 降级三处留痕自洽 / **分层产物齐全** / "
-                "**报告 schema 校验（含口径串与实际相位种类一致）**",
+                layers_mod.DELIVERY_GATE_NOTE,
                 "- 结论：见命令输出；未通过即 `exit 1`，**不交付**（修完再重跑）",
                 *report_render_mod.review_section()],
                 "summary": "独立校验：`verify.py` 五项自检 + 产物闸门判据",
@@ -957,7 +961,8 @@ def main() -> None:
                 "selfcheck": ["自检项与阈值见 `docs/maintenance.md`；五项自检由 `scripts/verify.py` 执行"]},
             "08": {"body": layers_mod.guide_md(kind="forecast",
                                                start_year=args.start_year,
-                                               end_year=args.end_year).splitlines(),
+                                               end_year=args.end_year,
+                                               cmd_context=_cmd_ctx).splitlines(),
                    "summary": "继续深测：本次覆盖了什么、再补哪些输入能解锁什么、下一条命令",
                    "data_source": "本产物目录（覆盖清单）＋ `SKILL.md` 路由表",
                    "command": "无（引导回路；命令见本节表内）",
@@ -1005,12 +1010,12 @@ def main() -> None:
     #    不通过就以退出码 1 结束（不交付）。
     # v1.8.4：把目录里**还没登记**的产物补进 00-目录.md（扫描目录，不会漂移）
     layers_mod.refresh_toc(outdir, kind="forecast")
-    chk = product_check.check_products(outdir)
+    chk = product_check.check_products(outdir, stage="draft")
     if not chk.ok:
         print("\n" + product_check.render(chk))
         print("\n产物检查未通过：**不交付**（修完再重跑）。")
         sys.exit(exitcodes.FAIL)
-    print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
+    print(f"草稿产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
     if _twins_mod.render_status(_twins_result):
         print(_twins_mod.render_status(_twins_result))
 

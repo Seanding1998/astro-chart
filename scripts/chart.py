@@ -445,7 +445,11 @@ def main() -> None:
     verdict_lines = narrative_mod.report_section(subject)
     vlist = verdicts_mod.build(subject)
     from lib import layers as layers_mod
-    guide_lines = layers_mod.guide_text(kind="chart")
+    # v1.27-N12：继续深测里的“下一条命令”必须保留本次实际出生参数/流派/宫制。
+    _cmd_ctx = {"name": args.name, "date": args.date, "time": args.time,
+                "lat": loc.lat, "lng": loc.lng, "tz": loc.tz,
+                "tradition": args.tradition, "house_system": hs}
+    guide_lines = layers_mod.guide_text(kind="chart", cmd_context=_cmd_ctx)
     text = base_text.rstrip("\n") + "\n" + "\n".join(
         rulers_lines + recept_lines + judge_lines + struct_lines
         + tpl_lines + verdict_lines + guide_lines) + "\n"
@@ -510,7 +514,7 @@ def main() -> None:
     # required，照抄直接 exit 3）与 `--city`（查表定位的产物缺它就复现不了定位路径）。
     cmd = (f'venv/Scripts/python.exe scripts/chart.py --name {args.name} '
            f'--date {args.date} --time {args.time} --lat {loc.lat} --lng {loc.lng} '
-           f'--tz {loc.tz} --house-system {args.house_system}'
+           f'--tz {loc.tz} --house-system {hs} --tradition {args.tradition}'
            + (f' --city {args.city}' if args.city else '')
            + (f' --nation {args.nation}' if args.nation else '')
            + (' --assume-beijing-time' if args.assume_beijing_time else '')
@@ -537,25 +541,23 @@ def main() -> None:
                    "selfcheck": ["口径已印在正文（古典庙主 / 埃及界 / Lilly 计分 / "
                                  "五生命点计分 / sect 三层次 / 气质取点 / 传光收光口径）"]},
             "06": {"body": tpl_lines + narrative_mod.verdict_body(subject),
-                   "summary": "断语与解读：依据 / 成立条件 / 反证条件"
-                              "（脚本落正文与五段式，references 关键句摘录由 agent 补齐）",
+                   "summary": "断语与解读：依据 / 成立条件 / 反证条件（脚本生成底稿与五段式）",
                    "data_source": "chart-data.json#/classical + references/09（模板）",
-                   "command": "无（references 关键句摘录由 agent 补齐）",
+                   "command": "无（由断语模板与盘面数据推导）",
                    "generator": layers_mod.GENERATOR_MIXED,
-                   "title_note": "本节**底稿由脚本生成**（判据／强度／应期／锚点），**解读由 LLM 读底稿后改写**；"
-                                 "`references` 关键句摘录由 agent 补齐（防假读门禁）。",
-                   "selfcheck": ["⛔ 待 agent 完成：references 关键句摘录（1–2 句/篇）"]},
+                   "title_note": "本节**底稿由脚本生成**（判据／强度／应期／锚点）；"
+                                 "解读与 references 摘录按交付流程补齐。",
+                   "selfcheck": ["底稿已生成；解读与 references 摘录由交付流程补齐"]},
             "07": {"body": selfcheck_mod.render(ver_res).splitlines() + [
                 "", "## 产物闸门（运行时）", "",
-                "- 判据：文件齐全 / 结构完整 / 无占位文本 / 降级三处留痕自洽 / **分层产物齐全** / "
-                "**报告 schema 校验（含口径串与实际相位种类一致）**",
+                layers_mod.DELIVERY_GATE_NOTE,
                 "- 结论：见命令输出；未通过即 `exit 1`，**不交付**（修完再重跑）",
                 *report_render_mod.review_section()],
                 "summary": "独立校验：`verify.py` 五项自检 + 产物闸门判据（事实层复核入口）",
                 "data_source": "自检结果（`lib/selfcheck.py`）",
                 "command": cmd + " --verify",
                 "selfcheck": ["自检项与阈值见 `docs/maintenance.md`；五项自检由 `scripts/verify.py` 执行"]},
-            "08": {"body": layers_mod.guide_md(kind="chart").splitlines(),
+            "08": {"body": layers_mod.guide_md(kind="chart", cmd_context=_cmd_ctx).splitlines(),
                    "summary": "继续深测：本次覆盖了什么、再补哪些输入能解锁什么、下一条命令",
                    "data_source": "本产物目录（覆盖清单）＋ `SKILL.md` 路由表",
                    "command": "无（引导回路；命令见本节表内）",
@@ -587,12 +589,12 @@ def main() -> None:
     # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就以退出码 1 结束（不交付）
     # v1.8.4：把目录里**还没登记**的产物补进 00-目录.md（扫描目录，不会漂移）
     layers_mod.refresh_toc(outdir, kind="chart")
-    chk = product_check.check_products(outdir)
+    chk = product_check.check_products(outdir, stage="draft")
     if not chk.ok:
         print("\n" + product_check.render(chk))
         print("\n产物检查未通过：**不交付**（修完再重跑）。")
         sys.exit(exitcodes.FAIL)
-    print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
+    print(f"草稿产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
     if twins.render_status(twins_result):
         print(twins.render_status(twins_result))
 

@@ -34,6 +34,7 @@ def main(argv: list[str] | None = None) -> int:
         "产物完整性闸门：文件齐全 / 结构完整 / 无占位文本 / 留痕自洽")
     ap.add_argument("dir", nargs="?", help="产物目录")
     ap.add_argument("--json", action="store_true", help="机读输出")
+    ap.add_argument("--stage", choices=("draft","delivery"), default="delivery", help="默认执行正式交付检查")
     args = console.parse(ap)
 
     if not args.dir:
@@ -46,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"找不到产物目录: {d}", file=sys.stderr)
         return exitcodes.INPUT
 
-    rep = product_check.check_products(d)
+    rep = product_check.check_products(d, stage=args.stage)
     if args.json:
         print(json.dumps({"path": rep.path, "kind": rep.kind, "ok": rep.ok,
                           "problems": rep.problems, "warnings": rep.warnings,

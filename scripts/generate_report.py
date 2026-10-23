@@ -46,6 +46,7 @@ def main() -> None:
     ap.add_argument("--json", action="store_true", help="以 JSON 输出校验结果")
     ap.add_argument("--no-look-check", action="store_true",
                     help="跳过观感判据（class/id ≥ 40、CSS ≥ 6 KB）")
+    ap.add_argument("--stage", choices=("draft","delivery"), default="delivery", help="--validate 的检查阶段；默认交付")
     args = console.parse(ap)
 
     outdir = Path(args.outdir)
@@ -76,9 +77,16 @@ def main() -> None:
             html = (outdir / report_render.HTML_FILE)
             res = report_render.validate(
                 rd, html=html.read_text(encoding="utf-8") if html.is_file() else None,
-                strict_look=strict_look)
+                strict_look=strict_look, stage=args.stage)
             stale = report_render.stale_steps(rd, outdir)
             res["errors"] += [f"报告陈旧：{s}" for s in stale]
+            # v1.27-N2：源 07 ↔ 派生 报告数据.json 必须一致；delivery 阻断，draft 提示。
+            src_errors = report_render.review_source_errors(rd, outdir)
+            if src_errors:
+                if args.stage == "delivery":
+                    res["errors"] += src_errors
+                else:
+                    res.setdefault("warnings", []).extend(src_errors)
             res["warnings"] = warnings + (res.get("warnings") or [])
         elif args.republish_layers:
             res = report_render.republish(outdir, validate_look=strict_look)
@@ -105,7 +113,7 @@ def main() -> None:
         if res.get("errors"):
             print(f"\n报告校验未通过（{len(res['errors'])} 项）：**阻断**，不许交付。")
         else:
-            print("报告校验：通过（0 项错误）"
+            print(("交付校验：通过（0 项错误）" if args.validate and args.stage=="delivery" else "草稿检查：通过，尚非交付确认（0 项错误）")
                   + (f"，{len(res.get('warnings') or [])} 项警告" if res.get("warnings") else ""))
             if not args.validate:
                 print(f"已写出: {outdir / report_render.REPORT_FILE}、{outdir / report_render.HTML_FILE}")

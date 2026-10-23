@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.26.0"
+  version: "1.27.0"
 
   category: astrology
 
@@ -132,7 +132,7 @@ v1.12.0 起本命/流年产物另含古典判定段（得宗派·生命主·气�
    手册 §4「已知缺陷速查」；**不给**主流程推理，也不给大段 md 正文。
 3. **审查前先预扫描**（30 秒，手册 §5）：先清掉已知零成本项（合相自比、容许度=角距、
    report.html 内部脚手架等），再起审查——别让审查子代理重新发现已知坑。
-4. **修正一次改完**，最后只 `--republish-layers` 一次（手册 §6）；不每改一处就渲染，不设复审。
+4. **修正一次改完**，最后只 `--republish-layers` 一次（手册 §6）；不每改一处就渲染，修正项由同一审查者定向确认。
 5. **预算**：常规单盘 18–22 分钟（2026-10-23 实测 34 分钟 → 复盘见手册 §0/§7）。
    超预算先查是不是又「边想边生成」，而不是加人。
 
@@ -657,6 +657,12 @@ venv/Scripts/python.exe scripts/verify.py <盘名>_params.json   # 或 --all <�
 
 撤回不可靠结论。
 
+v1.27 解读契约：宽泛主题明确判断维度，不用「健康成／求财不成」代替范围说明。
+盘面事实、传统规则、领域判断与相反条件分别交代；无现实资料时不声称已经发生。
+主星限与月限是同一技法两个层级；太阳弧年度切片只给年度背景，不自动形成整年行动窗口。
+出生时间不确定性以 `chart-data.json#/birth_time_sensitivity` 实算结果为准；±15 分钟只是场景，不是用户已知误差。
+旧报告缺此字段即「未计算」；不要求每卡重复固定「撤回」词。现代与古典分别使用自身坐标。
+
 ## 第 6 层 · 独立审查门禁（④ 审查不可代）
 
 **终审必须由独立子代理执行**，禁止执行者自查（自检天然倾向于把问题包装成「已通过」）。
@@ -665,24 +671,19 @@ venv/Scripts/python.exe scripts/verify.py <盘名>_params.json   # 或 --all <�
 - **怎么审**：用 Agent 工具起一个与主流程上下文隔离的子代理，只给它：产物目录路径、
   本文件第 5 层规则、待审解读文本。**不给它主流程的推理过程**，让它独立核对。
 
-### 单轮审查制（v1.6.0）
+### 一次独立审查与定向确认（v1.27.0）
 
-**刚生成一张盘的报告后，交给一个子代理审一轮 → 按它的问题清单在产物里改 → 直接交付。
-不设「复审」，也不「重新委派」。**
+一个上下文隔离的审查子代理完成初审；发现问题后由执行者修正，同一审查者只确认修改项，不另起第二位审查者。
+禁止执行者把自己填写的 `final_status` 当作独立通过。初审 FAIL 必须保留，各问题以 F1、F2 等稳定编号登记。
+修正记录逐项写明修改与依据；确认字段 `confirmation` 用单行 JSON 记录 status、reviewer、confirmed_at、items。
+items 每项含 id、status、evidence，必须覆盖所有 findings 编号且为 PASS；内容修改的 evidence 必须记录独立核对结论。
 
-- 审查子代理只跑**一轮**：发现问题即把结论按固定小节写回 `07-独立校验.md`，主流程按
-  问题清单回退到对应层修正（修正必须落到产物目录），修正后**不再启动复审**。
-- 为什么：同类 skill 的实测结论是「多轮复审边际收益低、消耗大」，一轮审查 + 主流程
-  落盘修正已足够；本项目上一轮实测也撞上了同一件事（起了 2 个审查子代理、第一个还没取回结果）。
-- **修正必须留痕**：只要修正改动了断语/数值/时间窗，就必须在 `07-独立校验.md` 的
-  `## 独立审查结论` 的 `remediated` 里写清「改了哪一条 + 依据哪条修改项」；
-  **做不到就不得交付**（fail-closed，不是「尽量写」）。
-- 审查协议模板（可直接复制给子代理）：`references/独立审查协议.md`。
-- **子代理只起一个**：就是这一层的审查子代理。写手自查、第二个复审、重新委派一律禁止；
-  写手（若用）只负责产出 `_scratch/改写-*.md`，交主流程写入，不参与审查。
-- **审查清单预置**：把 `references/易错点清单.md` 与 `docs/runbook-fast.md` §4「已知缺陷速查」
-  一起交给审查子代理——它们列的是实测撞出来的症状与处置动作，不要让它从头发明。
-- 预扫描（手册 §5，30 秒）通过后再起审查；修正按手册 §6 一次改完，最后统一 republish。
+草稿生成只做 draft 检查，不表示可以交付。`generate_report.py --validate` 与独立 `product_check.py` 默认 delivery：
+未审查、空值、未知状态、FAIL、未确认修正均 exit 1。`--stage draft` 仅供生成与排查，不得据其宣称交付通过。
+独立初审 PASS 可交付；初审 FAIL 后需执行者修正声明 PASS 与逐项独立确认同时成立。
+
+已知确定性源码错误必须修复源码并加回归测试，再重建产物；不得把每次手改报告当成长期修复。
+审查 prompt 同时包含 `references/易错点清单.md` 与 `docs/runbook-fast.md` 的缺陷清单。
 
 ### 审查项（缺一项即失败）
 
@@ -724,15 +725,21 @@ venv/Scripts/python.exe scripts/verify.py <盘名>_params.json   # 或 --all <�
 ```markdown
 ## 独立审查结论
 - verdict: PASS | FAIL | PASS（有保留）
-- reviewed_at: <ISO 时间>
-- findings: <severity=S0–S4 的问题，逐条>
+- reviewer: <审查者稳定标识（文本留痕，不是密码学身份认证）>
+- reviewed_at: <ISO 时间；必须带时区>
+- findings: F1 S1 <问题，逐条；一条一个主编号，编号唯一>
 - remediated: <改了哪一条 + 依据哪条修改项；没改就写「无」>
+- final_status: <初审 FAIL 并逐项修正后写 PASS/PASS（有保留）；初始 PASS 可省略>
+- confirmation: <仅 FAIL→PASS 时写单行 JSON：{"status":"PASS","reviewer":"<原 reviewer>","confirmed_at":"<带时区 ISO>","items":[{"id":"F1","status":"PASS","evidence":"<核对依据>"}]}；items 覆盖全部 finding 编号>
 ```
 
-产物闸门会检查该小节存在且 `verdict` 非空；`verdict: 未审查` 会给警告（对外交付前必须清零）。
+产物闸门检查独立状态与逐项修正确认，字段非空并不等于通过；`verdict: 未审查` 在草稿阶段给警告，在交付阶段阻断。
+初审 PASS 可直接交付；初审 FAIL 后，执行者的 `final_status` 只是修正声明，必须有**同一 reviewer** 的
+`confirmation` 逐项确认（`confirmation.reviewer == reviewer`、confirmed_at 带时区且不早于初审、
+items 覆盖全部主编号、每项 PASS 且带 evidence）才可交付。
 
 - **不过怎么办**：回退到对应层修正（缺知识回第 5 层、数据不对回第 4 层），**修正必须
-  落盘到产物目录**，并把「未通过项 + 修正内容」如实写进报告，不许掩盖；**一轮之后直接交付**。
+  落盘到产物目录**，并把「未通过项 + 修正内容」如实写进报告，不许掩盖；**修改项确认后交付**。
 
 ### 填AI解读层用工具，不要自己造脚本（v1.8.6）
 
@@ -998,7 +1005,7 @@ venv/Scripts/python.exe scripts/release_check.py             # 发布前全量
   其中 `11`–`14`（sect／almuten／围攻传光／气质体液）是 v1.11.0 补的**判据层**，
   **v1.12.0 起全部接线**（`scripts/lib/classical.py`；返照盘在 `scripts/lib/returns.py`——
   v1.12.0 日返、v1.13.0 月返）
-- 三篇**规程**（不是解读知识）：`references/独立审查协议.md`（第 6 层单轮审查模板）、
+- 三篇**规程**（不是解读知识）：`references/独立审查协议.md`（第 6 层一次独立审查＋定向确认模板）、
   `references/易错点清单.md`（六类重点核查项）、`references/html-report-guide.md`（报告 schema 与渲染契约）
 
 **工程与维护材料**（`docs/`，给改代码的人看，解读时不需要加载）：
@@ -1060,3 +1067,5 @@ venv/Scripts/python.exe scripts/release_check.py             # 发布前全量
 
 
 
+
+审查记录须有稳定 `reviewer` 与带时区 `reviewed_at`；confirmation.reviewer 必须与原reviewer相同，confirmed_at为合法带时区ISO时间且不早于初审。文本字段只作过程留痕，不替代真实独立审查授权。

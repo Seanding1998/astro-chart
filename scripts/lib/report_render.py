@@ -250,8 +250,8 @@ def _looks_pre(ln: str) -> bool:
     return bool(_ALIGNED_RE.search(ln))
 
 
-#: 给 agent 看的过程提示行（**不进对外 HTML**；见 `strip_scaffold`）
-_SCAFFOLD_RE = re.compile(r"⛔\s*待\s*agent|防假读门禁")
+#: 给执行者看的过程提示行（**不进对外 HTML**；见 `strip_scaffold`）
+_SCAFFOLD_RE = re.compile(r"⛔\s*待\s*(?:agent|LLM)|防假读门禁|供人话层解读用")
 
 
 def strip_scaffold(md: str) -> str:
@@ -658,6 +658,10 @@ code,.md-code{background:var(--code);border-radius:4px;padding:1px 5px;
 .review-summary{background:var(--ok-soft);border:1px solid #bfe3cd;border-radius:var(--radius);
   padding:10px 14px;margin:8px 0}
 .review-summary.review-pending{background:var(--warn-soft);border-color:#f0d9a8}
+.review-confirmation{margin-top:10px;padding:8px 10px;background:var(--ok-soft);
+  border:1px solid #bfe3cd;border-radius:var(--radius)}
+.review-list{margin:6px 0 0 18px;padding:0;font-size:13px;line-height:1.6}
+.review-list li{margin:2px 0}
 .review-finding{font-size:13px;margin:4px 0}
 .severity{font-weight:600}
 .severity-s0{color:#7a1f1f}.severity-s1{color:var(--bad)}.severity-s2{color:var(--warn)}
@@ -815,7 +819,7 @@ def _parse_review(text: str) -> dict | None:
     m = re.search(r"^-\s*verdict\s*[:：]\s*(.*)$", body, re.M)
     if m:
         out["verdict"] = m.group(1).strip().strip("`")
-    # v1.8.6（子代理实跑 A1）：单轮制下「子代理原始判断」与「主流程修正后状态」是两件事。
+    # 审查快照与修正状态是两件事；v1.27 起修正状态还须同一 reviewer 的 confirmation 才有效。
     # `verdict` 逐字保留 FAIL/PASS 快照；`final_status` 由主流程在逐条修正后写。闸门读 final_status。
     m = re.search(r"^-\s*final_status\s*[:：]\s*(.*)$", body, re.M)
     if m:
@@ -823,17 +827,45 @@ def _parse_review(text: str) -> dict | None:
     m = re.search(r"^-\s*reviewed_at\s*[:：]\s*(.*)$", body, re.M)
     if m:
         out["reviewed_at"] = m.group(1).strip().strip("`")
+    m = re.search(r"^-\s*reviewer\s*[:：]\s*(.*)$", body, re.M)
+    if m:
+        out["reviewer"] = m.group(1).strip().strip("`")
     # 逐行收集 findings / remediated：**续行（缩进的编号行）要收进去**（B5）
+    #
+    # 边界规则（v1.27-N3）：续行只在“同一个字段条目”的普通正文里生效。
+    # 遇到 Markdown 标题、引用块、表格、代码围栏、其他字段，一律结束续行；
+    # 否则审查记录后面的「### 独立核查范围与证据」会被吞进最后一条 remediated。
     field: str | None = None
     for ln in body.splitlines():
+        raw = ln
         s = ln.strip()
+        if not s:
+            continue
+        indented = bool(raw[:1].isspace())
         if s.startswith("- findings") or s.startswith("- remediated"):
             field = "findings" if s.startswith("- findings") else "remediated"
-            out[field].append(s.split(":", 1)[-1].split("：", 1)[-1].strip())
-        elif s.startswith("- "):
+            # 仅拆字段分隔符；问题正文可能还含文件行号及中文冒号。
+            out[field].append(re.split(r"[:：]", s, maxsplit=1)[-1].strip())
+        elif s.startswith(("#", ">", "|", "```")):
+            field = None                      # 标题/引用/表格/围栏：结束续行
+        elif s.startswith("- ") and not indented:
             field = None                      # 其他字段：结束续行
-        elif field and s:
+        elif field:
             out[field][-1] = (out[field][-1] + " " + s).strip()
+    # confirmation：允许写成单行 JSON；解析失败或类型不对时保留诊断信息，
+    # 交给 _review_state/_validate_review 做 fail-closed 处理，不能在这里静默清空。
+    m = re.search(r"^-\s*confirmation\s*[:：]\s*(.+)$", body, re.M)
+    if m:
+        raw_conf = m.group(1).strip()
+        try:
+            out["confirmation"] = json.loads(raw_conf)
+        except (ValueError, TypeError):
+            out["confirmation"] = None
+            out["confirmation_note"] = "confirmation 不是合法 JSON（须为单行 JSON 对象）"
+        else:
+            if not isinstance(out["confirmation"], dict):
+                out["confirmation_note"] = (
+                    "confirmation 顶层必须是 JSON 对象（含 status/reviewer/confirmed_at/items）")
     return out
 
 
@@ -940,6 +972,7 @@ def _natal_block(data: dict, *, chart: dict | None = None) -> dict:
         p["house_cn"] = HOUSE_LABEL_CN.get(p.get("house") or "",
                                            (p.get("house") or "").replace("_", " "))
     return {
+        "birth_time_sensitivity": data.get("birth_time_sensitivity") or {"status":"not_computed","note":"未计算"},
         "birth": params.get("birth") or {},
         "config": params.get("config") or {},
         "angles": params.get("angles") or {},
@@ -995,19 +1028,33 @@ def _transit_block(data: dict) -> dict:
 
 
 def _review_section_template() -> list[str]:
-    """三个入口写进 `07-独立校验.md` 的固定小节（B2：终审落盘槽位）。"""
+    """三个入口写进 `07-独立校验.md` 的固定小节（B2：终审落盘槽位）。
+
+    字段契约（v1.27）：
+    - 初始审查：verdict / reviewer / reviewed_at / findings / remediated；
+    - 初审 FAIL 后修正：原 verdict 保留，另写 `- final_status: PASS`，
+      并由**同一 reviewer** 写一行 `- confirmation: <JSON>`（status/reviewer/
+      confirmed_at/items，items 每项含 id/status/evidence）。
+    """
     return [
         "", REVIEW_HEADING, "",
         "- verdict: 未审查",
+        "- reviewer: —",
         "- reviewed_at: —",
         "- findings: 无",
         "- remediated: 无",
+        "- final_status: —",
         "",
-        "> 第 6 层「审查不可代」：对外交付前必须由**上下文隔离的独立子代理**执行一轮审查，"
-        "把结论按本小节格式写回（`verdict` / `findings[].severity` / `remediated[]`）。"
-        "修正如改动了断语，必须在 `remediated` 里写明「改了哪一条 + 依据哪条修改项」，"
-        "做不到不得交付。**一轮之后直接交付，不再起第二次审查。**"
-        "审查协议见 `references/独立审查协议.md`。",
+        "> 修正确认（仅在初审 FAIL 后、由同一独立审查者逐项确认修改时使用）：把下一行"
+        "从引用块中的示例改成单行 JSON；confirmation.reviewer 必须与原 reviewer 相同，"
+        "confirmed_at 为带时区 ISO 时间且不早于 reviewed_at，items 必须覆盖全部 finding 编号。",
+        '> `- confirmation: {"status":"PASS","reviewer":"<原 reviewer>","confirmed_at":"2026-10-23T12:00:00+08:00",'
+        '"items":[{"id":"F1","status":"PASS","evidence":"<独立核对依据>"}]}`',
+        "",
+        "> 第 6 层「审查不可代」：对外交付前必须由**上下文隔离的独立子代理**执行一次独立审查，"
+        "把结论按本小节字段写回。初审 PASS 可直接交付；初审 FAIL 时，执行者修正后必须由"
+        "**同一审查者定向确认修改项**（confirmation 见上一行示例），执行者的 `final_status` "
+        "不能替代独立确认。审查协议见 `references/独立审查协议.md`。",
     ]
 
 
@@ -1068,6 +1115,8 @@ def build_from_dir(outdir: str | Path, *, title: str = "", subtitle: str = "") -
             "degraded": data.get("degraded"),
             "review": review,
             "declared": _parse_appendix_declared(appendix_text),
+            "generation": data.get("generation") or {},
+            "revision": data.get("revision") or {},
         },
         "natal": _natal_block(data, chart=chart),
         "transit": _transit_block(data),
@@ -1205,28 +1254,293 @@ def _validate_degraded(rd: dict) -> list[str]:
     return bad
 
 
-def _validate_review(rd: dict) -> tuple[list[str], list[str]]:
+def _review_timestamp(value):
+    """确认记录须为带时区的ISO时间；实际作者身份仍由审查过程保证。"""
+    from datetime import datetime
+    try:
+        result=datetime.fromisoformat(str(value).replace("Z","+00:00"))
+        return result if result.tzinfo is not None and result.utcoffset() is not None else None
+    except (ValueError,TypeError,OverflowError):
+        return None
+
+
+def _review_state(review: dict | None) -> str:
+    """原始独立结论和执行者修正声明不能混为一次通过。"""
+    if not isinstance(review, dict) or not review.get("verdict") or review.get("verdict") in ("未审查", "—", "-"):
+        return "待审查"
+    verdict = str(review.get("verdict", "")).strip()
+    final = str(review.get("final_status", "")).strip()
+    valid = lambda x: bool(re.fullmatch(r"PASS(?:[（(]有保留[）)])?", x))
+    reviewer = str(review.get("reviewer") or "").strip()
+    reviewed_at = _review_timestamp(review.get("reviewed_at"))
+    identified = bool(reviewer and reviewer not in ("—", "-", "未审查") and reviewed_at)
+    if valid(verdict) and (not final or valid(final)):
+        return "已通过" if identified else "未通过"
+    if verdict == "FAIL" and valid(final):
+        confirmation = review.get("confirmation")
+        findings = _finding_entries(review)
+        ids, id_errs = _finding_ids(review)
+        if not isinstance(confirmation, dict):
+            return "待确认修正"
+        items = confirmation.get("items")
+        items = items if isinstance(items, list) else []
+        closed = {str(i.get("id")).strip() for i in items
+                  if isinstance(i, dict) and i.get("status") == "PASS"
+                  and str(i.get("evidence") or "").strip()}
+        confirmed_at = _review_timestamp(confirmation.get("confirmed_at"))
+        conf_reviewer = str(confirmation.get("reviewer") or "").strip()
+        base_ok = (identified and not id_errs and ids
+                   and confirmation.get("status") == "PASS"
+                   and conf_reviewer == reviewer
+                   and confirmed_at is not None and reviewed_at is not None
+                   and confirmed_at >= reviewed_at
+                   and findings and all(m in closed for m in ids)
+                   and any(str(x).strip() not in ("无", "") for x in (review.get("remediated") or [])))
+        if base_ok and not _confirmation_diagnostics(review):
+            return "已通过"
+        return "待确认修正"
+    return "未通过"
+
+
+# ── 审查记录结构校验（v1.27-N3/N4/N5）────────────────────────────────
+_REVIEW_FIELD_PREFIX = r"^-\s*(verdict|final_status|reviewed_at|reviewer|findings|remediated|confirmation)\s*[:：]"
+
+
+def _finding_entries(review: dict | None) -> list[str]:
+    """findings 里真正要关闭的条目（排除「无」与空）。"""
+    if not isinstance(review, dict):
+        return []
+    return [str(f).strip() for f in (review.get("findings") or [])
+            if str(f).strip() not in ("无", "")]
+
+
+def _finding_ids(review: dict | None) -> tuple[list[str], list[str]]:
+    """提取 finding 的**主编号**；一条 finding 只允许一个主编号。
+
+    返回 (主编号列表, 格式错误列表)。编号契约：
+    - 每条 finding 必须以 `F<数字>` 开头（主编号）；
+    - 主编号在本记录内唯一；
+    - “F1、F2 两个问题”这类合并写法报错，要求拆成两条；
+    - 正文中后置的“另见 F2”属于交叉引用，不算第二个待关闭编号。
+    """
+    ids: list[str] = []
+    errs: list[str] = []
+    for text in _finding_entries(review):
+        m = re.match(r"^(F[0-9]+)\b", text)
+        if not m:
+            errs.append(f"finding 缺少主编号（须以 F1、F2… 开头）：{text[:60]}")
+            continue
+        fid = m.group(1)
+        ids.append(fid)
+        # 合并编号：主编号后**紧接**分隔符和第二个编号才判为合并；
+        # “另见 F2”出现在正文后部，不受此规则影响。
+        rest = text[m.end():]
+        if re.match(r"\s*[、,，/&及和]\s*F[0-9]+\b", rest):
+            errs.append(f"finding {fid} 同时写了多个主编号，请拆成一条一个编号：{text[:80]}")
+    dup = sorted({x for x in ids if ids.count(x) > 1})
+    if dup:
+        errs.append("finding 主编号重复：" + "、".join(dup))
+    return ids, errs
+
+
+def _confirmation_diagnostics(review: dict | None) -> list[str]:
+    """confirmation 的类型/逐项/证据/身份/时间检查（只报告问题，不改数据）。"""
+    errs: list[str] = []
+    if not isinstance(review, dict):
+        return errs
+    note = str(review.get("confirmation_note") or "").strip()
+    if note:
+        errs.append(note)
+    conf = review.get("confirmation")
+    if conf is None:
+        return errs
+    if not isinstance(conf, dict):
+        errs.append("confirmation 顶层必须是 JSON 对象"
+                    "（含 status/reviewer/confirmed_at/items），不能是数组/字符串/数字")
+        return errs
+    items = conf.get("items")
+    if not isinstance(items, list):
+        errs.append("confirmation.items 必须是数组")
+        items = []
+    known_ids, _ = _finding_ids(review)
+    known = set(known_ids)
+    seen: set[str] = set()
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            errs.append(f"confirmation.items[{idx}] 必须是对象")
+            continue
+        iid = item.get("id")
+        if not isinstance(iid, str) or not re.fullmatch(r"F[0-9]+", iid.strip()):
+            errs.append(f"confirmation.items[{idx}].id 非法（须为 F1、F2…）")
+            continue
+        iid = iid.strip()
+        if iid in seen:
+            errs.append(f"confirmation 重复确认项：{iid}")
+        seen.add(iid)
+        if iid not in known:
+            errs.append(f"confirmation 含 findings 未定义的编号：{iid}")
+        if item.get("status") != "PASS":
+            errs.append(f"confirmation 项 {iid} 的 status 不是 PASS")
+        ev = item.get("evidence")
+        if not isinstance(ev, str) or not ev.strip():
+            errs.append(f"confirmation 项 {iid} 缺少 evidence（确认证据）")
+    missing = sorted(known - seen)
+    if known and missing:
+        errs.append("confirmation 未覆盖 finding 编号：" + "、".join(missing))
+    if conf.get("status") != "PASS":
+        errs.append("confirmation.status 必须为 PASS")
+    reviewer = str((review or {}).get("reviewer") or "").strip()
+    conf_reviewer = conf.get("reviewer")
+    if not isinstance(conf_reviewer, str) or not conf_reviewer.strip():
+        errs.append("confirmation.reviewer 缺失")
+    elif reviewer and conf_reviewer.strip() != reviewer:
+        errs.append("confirmation.reviewer 与原 reviewer 不一致")
+    confirmed_at = _review_timestamp(conf.get("confirmed_at"))
+    if confirmed_at is None:
+        errs.append("confirmation.confirmed_at 不是带时区的 ISO 时间")
+    reviewed_at = _review_timestamp((review or {}).get("reviewed_at"))
+    if confirmed_at is not None and reviewed_at is not None and confirmed_at < reviewed_at:
+        errs.append("confirmation.confirmed_at 早于 reviewed_at")
+    return errs
+
+
+def _review_record_diagnostics(review: dict | None) -> list[str]:
+    """审查记录的结构性错误（交付阶段作为 error，草稿阶段作为 warning）。"""
+    if not isinstance(review, dict):
+        return []
+    _ids, finding_errs = _finding_ids(review)
+    return finding_errs + _confirmation_diagnostics(review)
+
+
+def _validate_review(rd: dict, *, stage: str = "delivery") -> tuple[list[str], list[str]]:
+    """交付阶段失败关闭；生成阶段只给草稿提示。"""
+    if stage not in ("draft", "delivery"):
+        raise ValueError("校验阶段必须为 draft 或 delivery")
+    review = (rd.get("meta") or {}).get("review")
+    if not isinstance(review, dict):
+        review = None
     errors: list[str] = []
     warnings: list[str] = []
-    review = (rd.get("meta") or {}).get("review")
-    if not review:
-        return errors, warnings
-    if not (review.get("verdict") or "").strip():
-        errors.append(f"{STEP06_FILE.replace('06-断语与解读.md', '07-独立校验.md')} 的 "
-                      f"{REVIEW_HEADING} 小节存在但 verdict 为空")
-        return errors, warnings
-    # v1.8.6（子代理实跑 B4）：本小节**只许一份**——两份会给出互相冲突的 verdict
-    if int(review.get("sections") or 1) > 1:
-        errors.append(f"`07-独立校验.md` 里有 {review['sections']} 个「{REVIEW_HEADING}」小节："
-                      "审查结论只许一份（后续说明请降为 `###` 子标题，放在同一节里）")
-    # 闸门看的是**修正后状态**：单轮制下原始 verdict 可能停在 FAIL，而 findings 已逐条落盘修掉
-    effective = (review.get("final_status") or review.get("verdict") or "").strip()
-    if effective in ("未审查", "—", "-"):
-        warnings.append("第 6 层独立审查尚未执行（verdict = 未审查）：对外交付前必须审查一轮")
-    elif not (review.get("final_status") or "").strip() and effective.upper().startswith("FAIL"):
-        warnings.append(f"第 6 层审查原始结论为 FAIL（{effective[:40]}）且未写 `final_status`："
-                        "请把逐条修正后的状态写成 `- final_status: …`（原始 verdict 保留不动）")
+    if review and int(review.get("sections") or 1) > 1:
+        errors.append("独立审查结论小节只许一份")
+    diagnostics = _review_record_diagnostics(review)
+    (errors if stage == "delivery" else warnings).extend(diagnostics)
+    state = _review_state(review)
+    if state != "已通过":
+        message = f"独立审查{state}：交付前须有独立 PASS；FAIL 的 final_status 不能替代逐项确认（未审查亦阻断）"
+        (errors if stage == "delivery" else warnings).append(message)
     return errors, warnings
+
+
+# ── 源记录 ↔ 派生数据 ↔ HTML 的一致性（v1.27-N2）──────────────────
+
+def _review_record_norm(review: dict | None) -> dict:
+    """把 review 规范化为可比较结构；忽略 sections/raw/confirmation_note 等留痕字段。"""
+    review = review if isinstance(review, dict) else {}
+
+    def _list(xs) -> list[str]:
+        return [re.sub(r"\s+", " ", str(x).strip()) for x in (xs or [])
+                if str(x).strip() not in ("无", "")]
+
+    conf = review.get("confirmation")
+    conf_norm = None
+    if isinstance(conf, dict):
+        items = conf.get("items")
+        items = items if isinstance(items, list) else []
+        conf_norm = {
+            "status": conf.get("status"),
+            "reviewer": conf.get("reviewer"),
+            "confirmed_at": str(conf.get("confirmed_at") or ""),
+            "items": [{
+                "id": str(i.get("id") or "").strip(),
+                "status": i.get("status"),
+                "evidence": re.sub(r"\s+", " ", str(i.get("evidence") or "").strip()),
+            } for i in items if isinstance(i, dict)],
+        }
+    return {
+        "verdict": str(review.get("verdict") or "").strip(),
+        "final_status": str(review.get("final_status") or "").strip(),
+        "reviewed_at": str(review.get("reviewed_at") or "").strip(),
+        "reviewer": str(review.get("reviewer") or "").strip(),
+        "findings": _list(review.get("findings")),
+        "remediated": _list(review.get("remediated")),
+        "confirmation": conf_norm,
+    }
+
+
+def review_source_errors(rd: dict, outdir: str | Path) -> list[str]:
+    """核对 07 源审查记录与 报告数据.json 派生 review 是否一致（交付硬判据）。
+
+    兼容性：找不到任何「独立审查结论」小节的旧产物不因此报错——仍由
+    `_validate_review` 按其实际 review 数据做状态校验。只要源小节存在，
+    就必须与派生数据一致，否则阻断交付。
+    """
+    d = Path(outdir)
+    steps = rd.get("steps") or {}
+    candidates: list[tuple[str, str, str]] = []
+    for key, st in steps.items():
+        fname = (st or {}).get("file")
+        if not fname:
+            continue
+        p = d / fname
+        if p.is_file():
+            text = _read(p)
+            if REVIEW_HEADING in text:
+                candidates.append((str(key), str(fname), text))
+    if not candidates:
+        p = d / "07-独立校验.md"
+        if p.is_file():
+            text = _read(p)
+            if REVIEW_HEADING in text:
+                candidates.append(("07", p.name, text))
+    if not candidates:
+        return []
+    if len(candidates) > 1:
+        return ["独立审查结论小节出现在多个分步文件："
+                + "、".join(f"{k}:{f}" for k, f, _ in candidates)
+                + "（只允许一份）"]
+    key, fname, text = candidates[0]
+    src = _parse_review(text)
+    derived = (rd.get("meta") or {}).get("review")
+    if src is None and not derived:
+        return []
+    if src is None or not isinstance(derived, dict):
+        return [f"审查记录与源记录不一致：{fname}/报告数据.json 有一侧缺独立审查结论——"
+                "请用 `generate_report.py --republish-layers` 重建，禁止手改报告数据.json"]
+    a, b = _review_record_norm(src), _review_record_norm(derived)
+    diffs = [k for k in a if a[k] != b[k]]
+    if diffs:
+        return [f"审查记录与源记录不一致（字段：{'、'.join(diffs)}）：请用 "
+                "`generate_report.py --republish-layers` 从 07 重建报告数据，"
+                "禁止手改报告数据.json/HTML"]
+    return []
+
+
+def html_review_errors(rd: dict, html: str | None) -> list[str]:
+    """核对 report.html 的审查徽章/确认展示是否与派生 review 的有效状态一致。"""
+    if not html:
+        return []
+    review = (rd.get("meta") or {}).get("review")
+    if not isinstance(review, dict) or not str(review.get("verdict") or "").strip():
+        return []                                    # 无审查数据的旧产物：不在此处加码
+    state = _review_state(review)
+    errors: list[str] = []
+    badge = re.search(r'<span class="badge badge-review[^"]*">终审：([^<]+)</span>', html)
+    if not badge:
+        errors.append("report.html 缺少审查徽章（终审状态）——HTML 可能是旧副本/手改副本")
+    elif badge.group(1).strip() != state:
+        errors.append(f"report.html 审查徽章「{badge.group(1).strip()}」与报告数据有效状态"
+                      f"「{state}」不一致——HTML 是陈旧/手改副本，请重建")
+    if "独立审查原始结论" not in html:
+        errors.append("report.html 缺少独立审查面板——HTML 是陈旧/手改副本")
+    conf = review.get("confirmation")
+    if state == "已通过" and isinstance(conf, dict):
+        for token in (str(conf.get("reviewer") or "").strip(),
+                      str(conf.get("confirmed_at") or "").strip()):
+            if token and token not in html:
+                errors.append("report.html 审查面板缺少确认记录的 reviewer/confirmed_at"
+                              "（派生 HTML 与报告数据不一致）")
+    return errors
 
 
 def _validate_anchors(rd: dict) -> tuple[list[str], list[str]]:
@@ -1327,9 +1641,8 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
                 if len(_bullets) < 2:
                     warnings.append(f"「{topic}」的「能做的方向」建议拆成 ≥2 条分行（每条一个动作），"
                                     "不要写成一大段")
-            if "不确定与撤回" not in plain:
-                warnings.append(f"「{topic}」缺单独的「**不确定与撤回**：」段"
-                                "（出生时间误差→本条撤回；不要并进行动段）")
+            if not any(label in plain for label in ("适用范围", "相反条件", "不确定与撤回", "敏感性分析")):
+                warnings.append(f"「{topic}」应说明适用范围或相反条件，可引用集中敏感性分析")
         if len(plain) < 150:
             errors.append(f"「{topic}」的 AI解读只有 {len(plain)} 字符：改写要成段，不能一句话打发")
         def _norm(s: str) -> str:
@@ -1373,11 +1686,12 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
         _REFERRAL = ("专业人士", "专业理财", "专业意见", "专业机构", "医生", "律师", "心理咨询")
         if "专业人士" in draft and not any(w in plain for w in _REFERRAL):
             errors.append(f"「{topic}」的人话解读丢了转介提醒（可用同义说法）")
-        # v1.8.6（子代理实跑 Q1）：每张人话卡都要交代不确定性（出生时间误差 → 本条撤回）
-        _WITHDRAW = ("撤回", "出生时间", "误差", "15 分钟", "±15", "± 15", "不准")
-        if not any(w in plain for w in _WITHDRAW):
-            errors.append(f"「{topic}」的人话解读没交代不确定性（出生时间误差 → 本条撤回 之类）"
-                          "——这是 references/06 §3.5 自检第 7 项")
+        # 统一敏感性说明允许集中呈现，不再强迫每卡重复撤回词。
+        if not any(w in plain for w in ("条件", "范围", "倾向", "敏感性", "不确定", "不能", "不等于")):
+            warnings.append(f"「{topic}」需明确结论适用范围或相反条件")
+        for bad in ("行星位置不随出生时刻改变", "早期比同龄人慢", "缺第三套", "健康这条线**断「成」"):
+            if bad in plain:
+                errors.append(f"「{topic}」含已知错误表述：{bad}")
         # v1.24.0：术语解释改用「正文 [n] + 卡末 **注释** 列表」（IEEE 式参考文献），
         # 不再用括号夹注（用户 2026-10-23 口径）。文风类问题只给 warning（不阻断）。
         from lib.verdicts import JARGON_NEEDS_GLOSS
@@ -1473,6 +1787,17 @@ def _validate_command(rd: dict) -> tuple[list[str], list[str]]:
                 "`chart-data.json`，否则报告顶部印空命令、用户无法复跑"], []
     if cmd and "--outdir" not in cmd:
         return ["`meta.command` 里没有 `--outdir`——照抄会 exit 3（INPUT），不算「可复跑」"], []
+    config=(rd.get("natal") or {}).get("config") or {}
+    if kind in ("chart","forecast") and config.get("tradition"):
+        from lib import frames
+        match=re.search(r"--tradition(?:=|\s+)([a-z]+)",cmd)
+        actual=match.group(1) if match else frames.DEFAULT_TRADITION
+        if actual!=config["tradition"]:
+            return ["复跑命令流派与params.config.tradition不符（缺参会回到modern）"],[]
+        match=re.search(r"--house-system(?:=|\s+)([A-Za-z])(?:\s|$)",cmd)
+        actual_hs=match.group(1) if match else frames.default_house_system(actual)
+        if config.get("house_system_id") and actual_hs!=config["house_system_id"]:
+            return ["复跑命令宫位制与params.config.house_system_id不符"],[]
     return [], []
 
 
@@ -1516,17 +1841,32 @@ def selector_stats(html: str) -> dict:
             "css_bytes": css_bytes, "class_names": sorted(classes), "id_names": sorted(ids)}
 
 
-def validate(rd: dict, *, html: str | None = None, strict_look: bool = True) -> dict:
+def _html_anchor_errors(html: str | None) -> list[str]:
+    """所有内部链接（href="#id"）都必须有对应 id（v1.27-N11）。"""
+    if not html:
+        return []
+    ids = set(re.findall(r'id="([^"]+)"', html))
+    links = set(re.findall(r'href="#([^"]+)"', html))
+    missing = sorted(links - ids)
+    if not missing:
+        return []
+    return ["report.html 存在失效内部锚点：" + "、".join("#" + x for x in missing[:8])
+            + ("…" if len(missing) > 8 else "") + "——导航/风险区链接必须指向真实存在的元素"]
+
+
+def validate(rd: dict, *, html: str | None = None, strict_look: bool = True, stage: str = "delivery") -> dict:
     """返回 `{"errors": [...], "warnings": [...], "stats": {...}}`。errors 非空即阻断。"""
     errors = _validate_domains(rd)
     if not errors:
         e2, w2 = _validate_step_text(rd)
         errors += e2
         warnings = w2
+        if stage == "delivery":
+            errors += [w for w in w2 if "⛔" in w]
         errors += _validate_numbers(rd)
         errors += _validate_caliber(rd)
         errors += _validate_degraded(rd)
-        e3, w3 = _validate_review(rd)
+        e3, w3 = _validate_review(rd, stage=stage)
         errors += e3
         warnings += w3
         e4, w4 = _validate_chart(rd)
@@ -1545,6 +1885,8 @@ def validate(rd: dict, *, html: str | None = None, strict_look: bool = True) -> 
         errors += e8
         warnings += w8
         e9, w9 = _validate_plain_layer(rd)
+        if stage == "delivery":
+            errors += [w for w in w9 if "⛔" in w]
         errors += e9
         warnings += w9
     else:
@@ -1552,6 +1894,12 @@ def validate(rd: dict, *, html: str | None = None, strict_look: bool = True) -> 
     stats: dict = {}
     if html is not None:
         stats = selector_stats(html)
+        errors += _html_anchor_errors(html)
+        e_rev = html_review_errors(rd, html)
+        if stage == "delivery":
+            errors += e_rev
+        else:
+            warnings += e_rev
         # v1.7.0：JSON 里有图，HTML 就必须真渲染出来（防「报告数据.json 更新了、
         # report.html 还是旧的」这种陈旧副本；F-20 的同类问题在图上的一版）
         has_svg = "<svg" in html
@@ -1755,10 +2103,13 @@ def _transit_panel(tr: dict) -> str:
 
 
 def _review_panel(rd: dict) -> str:
-    review = (rd.get("meta") or {}).get("review") or {}
-    verdict = (review.get("verdict") or "未审查").strip()
-    final = (review.get("final_status") or "").strip()
-    pending = verdict in ("未审查", "—", "-")
+    review = (rd.get("meta") or {}).get("review")
+    review = review if isinstance(review, dict) else {}
+    verdict = str(review.get("verdict") or "未审查").strip()
+    reviewer = str(review.get("reviewer") or "").strip()
+    final = str(review.get("final_status") or "").strip()
+    state = _review_state(review)
+    pending = state != "已通过"
     cls = "review-summary review-pending" if pending else "review-summary"
     findings = "".join(
         f'<p class="review-finding"><span class="severity severity-s2">•</span> {_inline(str(f))}</p>'
@@ -1766,18 +2117,38 @@ def _review_panel(rd: dict) -> str:
     remediated = "".join(
         f'<p class="review-finding"><span class="severity severity-s0">✓</span> {_inline(str(f))}</p>'
         for f in (review.get("remediated") or []) if str(f).strip() not in ("无", ""))
-    # v1.8.6（A1）：原始判断与「修正后状态」都渲染——单轮制下前者可能是 FAIL，后者才是当前状态
-    final_line = (f'<p class="verdict-head">修正后状态（主流程逐条落盘修正）：'
+    final_line = (f'<p class="verdict-head">执行者修正声明（不是独立通过）：'
                   f'<span class="verdict-severity">{_esc(final)}</span></p>' if final else "")
-    note = ('<p class="section-note">单轮制：上为**审查当时的原始判断**，原始明细逐字保留；'
-            '`remediated` 是主流程的逐条修正记录。</p>' if final else "")
+    reviewer_line = (f'<p class="section-note">reviewer: {_esc(reviewer)}</p>' if reviewer else "")
+    note = ('<p class="section-note">有效状态以本面板顶部徽章与“有效状态”行为准：'
+            '原始 verdict 只作审查当时的快照保留；`remediated` 是执行者修正声明；'
+            '初审 FAIL 经修正后，必须有同一 reviewer 的逐项 confirmation 才可交付。</p>')
+    confirmation = review.get("confirmation")
+    conf_html = ""
+    if isinstance(confirmation, dict):
+        conf_reviewer = str(confirmation.get("reviewer") or "").strip()
+        conf_time = str(confirmation.get("confirmed_at") or "").strip()
+        items = confirmation.get("items")
+        items = items if isinstance(items, list) else []
+        li = "".join(
+            f'<li>{_esc(str(i.get("id") or ""))}：{_esc(str(i.get("status") or ""))}；'
+            f'证据：{_inline(str(i.get("evidence") or ""))}</li>'
+            for i in items if isinstance(i, dict))
+        conf_html = (f'<div class="review-confirmation"><p class="section-note">'
+                     f'独立确认：reviewer {_esc(conf_reviewer)} · '
+                     f'confirmed_at {_esc(conf_time)}</p>'
+                     + (f'<ul class="review-list">{li}</ul>' if li else "")
+                     + "</div>")
     return f"""<div class="{cls}">
   <p class="verdict-head">独立审查原始结论：<span class="verdict-severity">{_esc(verdict)}</span></p>
+  <p class="section-note">有效状态：{_esc(state)}</p>
   {final_line}
+  {reviewer_line}
   <p class="section-note">reviewed_at: {_esc(str(review.get('reviewed_at') or '—'))}</p>
   {note}
   {findings or '<p class="review-finding">findings：无</p>'}
   {remediated or '<p class="review-finding">remediated：无</p>'}
+  {conf_html}
 </div>"""
 
 
@@ -1821,12 +2192,15 @@ def render_html(rd: dict) -> str:
         badges.append('<span class="badge badge-degraded">数据降级</span>')
     review = meta.get("review") or {}
     v = (review.get("verdict") or "").strip()
-    if v and v not in ("未审查", "—", "-"):
-        badges.append(f'<span class="badge badge-review">终审：{_esc(v)}</span>')
+    if _review_state(review) == "已通过":
+        badges.append(f'<span class="badge badge-review">终审：已通过</span>')
     else:
-        badges.append('<span class="badge badge-review-pending">终审：待审查</span>')
+        badges.append(f'<span class="badge badge-review-pending">终审：{_review_state(review)}</span>')
 
-    degraded_strip = ""
+    sensitivity = (rd.get("natal") or {}).get("birth_time_sensitivity") or {}
+    sensitivity_note = ("" if sensitivity.get("status")=="computed" else
+                        '<p class="section-note">出生时间敏感性：未计算，不能据此声称稳定。</p>')
+    degraded_strip = sensitivity_note
     if degraded:
         pts = degraded.get("affected_points") or degraded.get("chiron") or "见报告"
         degraded_strip = (f'<div class="degraded-strip">⚠ <strong>数据降级</strong>：'
@@ -1850,17 +2224,21 @@ def render_html(rd: dict) -> str:
                        f'<h2 class="section-title">{k} · {_esc(titles.get(k, k))}</h2>'
                        f'{note}{md_to_html(strip_scaffold(md_full[k]), skip_title=titles.get(k))}</section>')
 
+    appendix_key = "07" if "07" in order else (order[-1] if order else None)
     risk_keys = [k for k in order if "反证" in md_full[k]]
     risk_html = ""
     if risk_keys:
-        items = "".join(f'<li>风险与反证见 <a href="#step-{k}">{_esc(titles.get(k, k))}</a></li>'
+        # v1.27-N11：07 不生成 step-07 节（只作为附录），风险链接必须指向真实存在的锚点，
+        # 否则报告里会出现 href="#step-07" 的死链。
+        def _risk_href(k: str) -> str:
+            return "#sec-appendix" if k == appendix_key else f"#step-{k}"
+        items = "".join(f'<li>风险与反证见 <a href="{_risk_href(k)}">{_esc(titles.get(k, k))}</a></li>'
                         for k in risk_keys)
         risk_html = ('<section class="report-section layer-risk" id="sec-risk">'
                      '<h2 class="section-title">风险与反证</h2>'
                      '<div class="risk-card"><ul class="risk-list">'
                      f'{items}</ul></div></section>')
 
-    appendix_key = "07" if "07" in order else (order[-1] if order else None)
     appendix_html = ""
     if appendix_key:
         appendix_html = ('<section class="report-section layer-appendix" id="sec-appendix">'
@@ -1929,10 +2307,10 @@ def render_html(rd: dict) -> str:
 
 # ── 落盘与重发布 ────────────────────────────────────────────────────
 def review_section() -> list[str]:
-    """`07-独立校验.md` 的固定小节（B1/B2：单轮审查的机器可读落盘槽位）。
+    """`07-独立校验.md` 的固定小节（B1/B2：一次独立审查＋定向确认的机器可读落盘槽位）。
 
     三个入口都调用它，保证「终审到底审了没有」有唯一可查的载体；
-    正文里**不再有任何二次审查或多轮委派语义**（对齐 M-2 单轮制）。
+    正文里**不再有第二位审查者或多轮全量重审语义**；修正项由同一审查者 confirmation 确认。
     """
     return _review_section_template()
 
@@ -1998,7 +2376,7 @@ def write_report(outdir: str | Path, rd: dict, *, validate_look: bool = True) ->
     d = Path(outdir)
     d.mkdir(parents=True, exist_ok=True)
     html = render_html(rd)
-    res = validate(rd, html=html, strict_look=validate_look)
+    res = validate(rd, html=html, strict_look=validate_look, stage="draft")
     rd.setdefault("meta", {})["validation"] = {"errors": res["errors"],
                                                "warnings": res["warnings"]}
     # v1.8.5：落盘时**不写 `md_full`**（正文只以磁盘 md 为源），只写 `md_digest`。

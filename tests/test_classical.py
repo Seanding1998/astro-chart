@@ -83,18 +83,18 @@ def test_sect_membership_matches_references_11():
     rows = {r["planet"]: r for r in day["planets"]}
     assert day["sect"] == "日盘" and day["sect_light"] == "Sun"
     assert [p for p, r in rows.items() if r["in_sect"] is True] == \
-        ["Sun", "Mars", "Jupiter"]
+        ["Sun", "Jupiter", "Saturn"]
     assert [p for p, r in rows.items() if r["in_sect"] is False] == \
-        ["Moon", "Venus", "Saturn"]
+        ["Moon", "Venus", "Mars"]
     assert rows["Mercury"]["in_sect"] is None
-    assert day["in_sect_benefic_cn"] == "木星" and day["in_sect_malefic_cn"] == "火星"
+    assert day["in_sect_benefic_cn"] == "木星" and day["in_sect_malefic_cn"] == "土星"
 
     night = cl.sect_state(_stub(is_day=False, lons={}))
     nrows = {r["planet"]: r for r in night["planets"]}
     assert night["sect"] == "夜盘" and night["sect_light"] == "Moon"
     assert [p for p, r in nrows.items() if r["in_sect"] is True] == \
-        ["Moon", "Venus", "Saturn"]
-    assert night["in_sect_benefic_cn"] == "金星" and night["in_sect_malefic_cn"] == "土星"
+        ["Moon", "Venus", "Mars"]
+    assert night["in_sect_benefic_cn"] == "金星" and night["in_sect_malefic_cn"] == "火星"
 
 
 def test_hayz_requires_planet_in_its_own_sect_chart():
@@ -230,9 +230,9 @@ def test_besiegement_reports_form_and_sect_escalation(monkeypatch):
               houses={"Jupiter": 9, "Mars": 5, "Saturn": 7})
     item = cl.besiegement(s)["besieged"][0]
     assert item["form"] == "混合围"
-    # 夜盘里土星入派、火星出派 → 同时有缓和与升级标记
+    # 夜盘里火星入派、土星出派 → 同时有缓和与升级标记
     assert item["sect_relief"] is True and item["sect_escalation"] is True
-    assert "火星" in item["out_of_sect_flankers_cn"]
+    assert "土星" in item["out_of_sect_flankers_cn"]
     assert "各家不一" in cl.besiegement(s)["variants"]
 
 

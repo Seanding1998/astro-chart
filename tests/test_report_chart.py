@@ -89,7 +89,7 @@ def test_missing_chart_is_a_warning_not_an_error(chart_dir):
     rrd = _rrd()
     rd = _report(chart_dir)
     rd["natal"]["chart"] = {"file": None, "bytes": 0, "svg": "", "problems": [], "note": ""}
-    res = rrd.validate(rd, html=None, strict_look=False)
+    res = rrd.validate(rd, html=None, strict_look=False, stage="draft")
     assert res["errors"] == [], res["errors"]
     assert any("星盘图" in w for w in res["warnings"]), res["warnings"]
 
@@ -98,7 +98,7 @@ def test_broken_svg_is_an_error(chart_dir):
     rrd = _rrd()
     rd = _report(chart_dir)
     rd["natal"]["chart"]["svg"] = "not-an-svg"
-    res = rrd.validate(rd, html=None, strict_look=False)
+    res = rrd.validate(rd, html=None, strict_look=False, stage="draft")
     assert any("不是 SVG" in e for e in res["errors"]), res["errors"]
 
 
@@ -106,7 +106,7 @@ def test_stale_html_without_the_chart_is_an_error(chart_dir):
     """JSON 里有图、HTML 里没有 = 陈旧副本（F-20 在图上的同类问题）。"""
     rrd = _rrd()
     rd = _report(chart_dir)
-    res = rrd.validate(rd, html="<html><body>没有图</body></html>", strict_look=False)
+    res = rrd.validate(rd, html="<html><body>没有图</body></html>", strict_look=False, stage="draft")
     assert any("陈旧副本" in e for e in res["errors"]), res["errors"]
 
 

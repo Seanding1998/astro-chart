@@ -368,32 +368,39 @@ def _grade(total: int) -> str:
     return "中等"
 
 
-def _aspect_between(subject, a: str, b: str, frame=None) -> tuple[str, float, str] | None:
-    """两星之间的相位：(相位中文, 容许度/偏差, 方向)。
-
-    口径随流派（`lib/frames.py`）：modern 用引擎本命相位表（方向取引擎 `movement`）；
-    classical/dual 用**整宫相位**（同座即合、星座相隔 3/9 即刑，不看度数），
-    方向由 `frames` 按黄经速度差自算。
-    """
+def _aspect_between(subject, a: str, b: str, frame=None) -> dict | None:
+    """具名相位事实：实际角距、目标角、偏差和方向分别保存。"""
+    if a == b:
+        return None
     from lib import frames as _fr
-
     fr = frame or _fr.resolve(subject)
     if fr.primary_is_whole_sign():
-        hit = fr.sign_aspect_between(dg._point(subject, a), dg._point(subject, b))  # noqa: SLF001
+        hit = fr.sign_aspect_between(dg._point(subject, a), dg._point(subject, b))
         if not hit:
             return None
-        mv_cn = {"Applying": "入相", "Separating": "出相"}.get(hit["movement"], "—")
-        return (ASPECT_CN.get(hit["aspect"], hit["aspect"]),
-                round(float(hit["separation"]), 2), mv_cn)
+        return {**hit, "aspect_cn": ASPECT_CN.get(hit["aspect"], hit["aspect"]),
+                "direction_cn": {"Applying":"入相", "Separating":"出相", "Critical":"临界"}.get(hit["movement"], "临界"),
+                "coordinate": "whole_sign"}
     from kerykeion import ChartDataFactory
     for asp in ChartDataFactory.create_natal_chart_data(subject).aspects:
-        pair = {str(asp.p1_name), str(asp.p2_name)}
-        if pair == {a, b}:
-            mv = str(getattr(asp, "aspect_movement", "") or "")
-            mv_cn = {"Applying": "入相", "Separating": "出相"}.get(mv, mv or "—")
-            return (ASPECT_CN.get(str(asp.aspect), str(asp.aspect)),
-                    round(float(asp.orbit), 2), mv_cn)
+        if {str(asp.p1_name), str(asp.p2_name)} == {a,b}:
+            pa,pb=dg._point(subject,a),dg._point(subject,b)
+            sep=abs((pa.abs_pos-pb.abs_pos)%360.0)
+            sep=min(sep,360-sep)
+            figure=float(asp.aspect_degrees)
+            mv=fr._movement(pa.abs_pos, pa.speed or 0, pb.abs_pos, pb.speed or 0, figure)
+            return {"aspect":str(asp.aspect), "aspect_cn":ASPECT_CN.get(str(asp.aspect),str(asp.aspect)),
+                    "figure":figure,"separation":sep,"deviation":float(asp.orbit),
+                    "movement":mv,"direction_cn":{"Applying":"入相","Separating":"出相","Critical":"临界"}[mv],
+                    "coordinate":"engine_orb"}
     return None
+
+
+def _aspect_label(hit: dict) -> str:
+    """报告展示时不再将角距冒充容许度。"""
+    return (f"{hit['aspect_cn']}，实际相距 {hit['separation']:.2f}°，"
+            f"偏差 {hit['deviation']:.2f}°，{hit['direction_cn']}；"
+            + ("整宫关系，偏差不作为现代容许度门槛" if hit['coordinate']=='whole_sign' else "引擎 orb 口径"))
 
 
 def _receptions_for(subject, a: str, b: str, frame=None) -> list[str]:
@@ -457,7 +464,7 @@ def _reading(subject, topic: Topic, states: list[tuple[str, dict, str]],
          f"落{house_no}宫——{RULER_IN_HOUSE.get(house_no, '与其它领域纠缠')}。"
     cond = []
     if st["retro"]:
-        cond.append("逆行，所以这条线是**反复走、回头再来**的，早期进度会比同龄人慢")
+        cond.append("逆行，传统上提示此领域可能需要**反复调整、回头检视**；不能据此推定实际进度落后")
     if st["harm"]:
         cond.append(f"处于{st['harm'][0]}位，底色吃力（越早独立面对越明显）")
     if any("燃烧" in t for t in st["tags"]):
@@ -492,7 +499,7 @@ def _reading(subject, topic: Topic, states: list[tuple[str, dict, str]],
         # 于是 has_contact=False 走进下面那条分支，写出「上升宫主与主象征星之间没有相位」——
         # 而它们是**同一颗星**（本盘 1 宫头金牛→金星、6 宫头天秤→金星），属自比，判据不适用。
         # P2（`:374`）与 P3（`:428`）早就排除了这种情形，只有这里漏了。
-        s4 += ("问事人象征星（上升宫主）与本题**主象征星是同一颗星**（两宫共主）——"
+        s4 += ("问事人象征星（上升宫主）与本题**主象征星是同一颗星**（角色重合）——"
                "「没有接触管道」这条判据**不适用**，本项不据此下调"
                "（本题内部其它主星之间的相位见 P2）。")
     elif len(states) > 1 and not has_contact:
@@ -565,14 +572,14 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     _shared_here = bool(chief) and asc_ruler == chief[0][0]
     if asp and not _shared_here:
         v.p2.append(f"上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)} 与主象征星 "
-                    f"{POINT_CN.get(chief[0][0], chief[0][0])}：{asp[0]}，容许度 {asp[1]}°，{asp[2]}")
+                    f"{POINT_CN.get(chief[0][0], chief[0][0])}：{_aspect_label(asp)}")
     elif self_topic:
         v.p2.append("（「自身」这条线的象征星就是上升宫主，不需要再跟别人比相位——"
                     "按它自己的尊贵、宫位、顺逆与偶然状态断）")
     elif _shared_here:
         # 两宫共主：拿同一颗星自比没有意义，按 references/09 显式声明判据失效
         v.p2.append(f"上升宫主与主象征星**是同一颗星**（{POINT_CN.get(asc_ruler, asc_ruler)}，"
-                    "两宫共主）→「无接触管道」这条判据**不适用**，本项不据此下调")
+                    "同星担当两个角色）→「无接触管道」这条判据**不适用**，本项不据此下调")
     else:
         v.p2.append(f"上升宫主 {POINT_CN.get(asc_ruler, asc_ruler)} 与主象征星 "
                     f"{POINT_CN.get(chief[0][0], chief[0][0])} 之间**没有任何相位**"
@@ -596,7 +603,7 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
                         f"{r.get('located_cn') or r.get('located')}被"
                         f"{r.get('receiver_cn') or r.get('receiver')}接纳"
                         + (f"（{names}，{eff}）" if names else f"（{eff}）"))
-            v.p2.append("接纳/互容：上升宫主与主象征星**是同一颗星**（两宫共主）→"
+            v.p2.append("接纳/互容：上升宫主与主象征星**是同一颗星**（角色重合）→"
                         "「两者之间有没有接纳」这条主张**不适用**；与本盘该星有关的接纳："
                         + ("；".join(dict.fromkeys(related)) if related
                            else "本盘没有涉及它的接纳"))
@@ -618,16 +625,16 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
             for j in range(i + 1, len(chief)):
                 hit = _aspect_between(subject, chief[i][0], chief[j][0], frame=fr)
                 if hit:
-                    inner.append(f"{POINT_CN.get(chief[i][0], chief[i][0])} {hit[0]} "
+                    inner.append(f"{POINT_CN.get(chief[i][0], chief[i][0])} {hit['aspect_cn']} "
                                  f"{POINT_CN.get(chief[j][0], chief[j][0])}"
-                                 f"（容许度 {hit[1]}°）")
+                                 f"（{_aspect_label(hit)}）")
         v.p2.append("本题内部各主星之间的相位：" + ("；".join(inner) if inner else "无"))
 
     # ── P3 判断 ──
     # ① 先给**人生层面的解读句**（这是「报告」该有的东西）；
     # ② 若主题有两个象征星（如财=2 宫主/11 宫主、感情=1 宫主/7 宫主），再照 §3.4 判「成/不成」。
     main_total, _ = _strength(states[0][1]) if states else (0, [])
-    path = asp[0] if asp else None
+    path = asp["aspect_cn"] if asp else None
     has_rec = bool(recs)
     # 两宫共主（1 宫头与本题宫头同主）→ 上面的 `asp` 是「同一颗星自比」，必然 None
     shared_ruler = bool(chief) and asc_ruler == chief[0][0]
@@ -639,7 +646,7 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
         pair_verdict, why = "成（合相，按 Lilly 的「合到精准即算」）", "两象征星以合相趋向一体"
     elif path in ("三合", "六合"):
         pair_verdict = "成" if main_total >= STRONG_AT else "成（需要条件）"
-        why = f"吉相入相，但主象征星强度 {main_total:+d}（{_grade(main_total)}）"
+        why = f"存在吉相关系（不自动等于入相或将会成事），主象征星强度 {main_total:+d}（{_grade(main_total)}）"
     elif path in ("刑", "冲"):
         if has_rec:
             pair_verdict, why = "成而有损", "刑冲本主不成，但双方有接纳 → 按「凶相＋互容」改写为成事带代价"
@@ -650,7 +657,7 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
         # 「问事人象征星 vs 主象征星」是拿同一颗星自比 → 必然无相位。
         # `references/09` 要求显式声明该判据失效，**不许据此降级**。
         pair_verdict, why = ("判据不适用",
-                             "本题主象征星就是上升宫主（两宫共主）——按 `references/09` "
+                             "本题主象征星就是上升宫主（角色重合）——按 `references/09` "
                              "须声明「无接触机制」判据失效，本项不下调")
     elif path is None and len(chief) > 1:
         pair_verdict, why = ("无成事机制",
@@ -661,6 +668,16 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     if states and states[0][1]["retro"] and pair_verdict.startswith("成") and not self_topic:
         pair_verdict, why = "成而迟/反复", why + "；主象征星逆行 → 过程中有反复与延迟"
 
+    if not self_topic:
+        dimension = {"wealth":"收入与积累", "career":"发展动力与代价", "love":"关系支持与磨合",
+                     "health":"体质与消耗", "study":"学习资源与投入", "family":"家庭支持与责任",
+                     "children":"养育投入与支持", "friends":"人际支持", "relocation":"迁移条件",
+                     "journey":"出行条件", "litigation":"争议处理倾向", "lost":"财物管理与寻回倾向"}.get(topic.key, topic.name)
+        relation = ("角色重合，相位接触判据不适用" if shared_ruler else
+                    "关系有摩擦、需协调" if path in ("刑","冲") else
+                    "存在支持关系" if path in ("合","合相","三合","六合") else "缺少直接相位支持")
+        pair_verdict = f"{dimension}：{_grade(main_total)}；{relation}"
+        why = "宽泛主题只描述资源、阻力与关系条件，不由本命相位裁定某次事件成败"
     v.p3 = pair_verdict
     v.strength = _grade(main_total)
     v.reading = _reading(subject, topic, states, recs,
@@ -949,10 +966,10 @@ def _timing_lines(subject, topic: Topic, *, start_year: int | None,
         for y in both:
             p = tg.profection(subject, f"{y}-06-01")
             spans.append(f"{p['year_start']}→{p['year_end']}")
-        lines.append("→ **可用应期窗口**：" + "、".join(spans)
-                     + "（主星限与太阳弧**两套同指**；区间按主星限年界=生日）")
+        lines.append("→ **年度背景叠加**：" + "、".join(spans)
+                     + "（主星限年度背景与太阳弧年度切片同年出现；未计算精确重叠起止，不是整年行动窗口）")
     elif hit_years and ranges:
-        lines.append(f"→ 主星限与月限都指到这一线（月限区间 {ranges[0]}），"
+        lines.append(f"→ 主星限年、月两个层级指到这一线（同一技法）（月限区间 {ranges[0]}），"
                      "**可作应期参考**，但缺第二套独立技法印证")
     elif hit_years or sa_years or ranges:
         lines.append("→ 只有**单套技法**命中：照 `references/08`，单技法信号**不单独**作为应期结论，"
@@ -978,13 +995,13 @@ PLAIN_TOPICS: frozenset[str] = frozenset(
 
 #: 改写要求（脚本只陈述**必须包含什么**，不提供句子——句子是解读，属 LLM）
 PLAIN_REQUIREMENTS: tuple[str, ...] = (
-    "按「一句话结论 → 凭什么 → 什么时候 → 怎么做 → 不确定与撤回」五件套写，3–5 段，普通人能读懂",
+    "按「一句话结论 → 凭什么 → 什么时候 → 怎么做 → 适用范围与相反条件」五件套写，3–5 段，普通人能读懂",
     "**固定行动段**：每卡必须有一段以 `**能做的方向**：` 开头、下面**每行一条**短建议（≥2 条）；"
-    "行动段只放做法，**不要混入不确定/撤回**——那些另起 `**不确定与撤回**：` 段",
+    "行动段只放做法，**不要混入不确定/撤回**——那些另起 `**适用范围与相反条件**：` 段",
     "**重点加粗**：每张卡至少 3 处 `**…**`，落在①一句话结论、②关键盘面依据（星/宫/相位/尊贵）、"
     "③可用时间窗或撤回条件；只加粗关键词/短句，不要把整段加粗（判据会提醒少于 3 处）",
-    "**不丢底稿里的结论**：成／不成／成而有损（`成色`）与强度分级（`有力/中等/无力`）都要落到人话里",
-    "**不丢可用时间窗**：若 P4 给了「可用应期窗口」，人话层必须写出同样的起止日期",
+    "**判断对象明确**：解释本主题的资源、阻力与关系条件；保留强度与反证，不把宽泛领域写成单次事件成败",
+    "**时间精度**：年度背景与切片信号分别说明，未算精确重叠起止不得称行动窗口",
     "**不丢已触发的改判**：P5 里凡标「（已触发〔条件键〕）」的改写结论，人话层必须体现（不得写与它相反的话；判据按 `FALSIFY_KEYWORDS` 查关键词，不必照抄原句）",
     "**不丢转介提示**：底稿里有「持牌…专业人士」句时，人话层必须保留同义提醒",
     "术语解释**不写进正文括号**：正文只在术语首次出现处标 `[n]`（如「尊贵[1]」），卡片末尾另起一行 `**注释**`，"
@@ -992,7 +1009,7 @@ PLAIN_REQUIREMENTS: tuple[str, ...] = (
     "**必须说明的行话**：互容／接纳／主星限／月限／法达／太阳弧／黄道释放／主限／次限／"
     "容许度／三分性／埃及界／入相／出相／劫夺／精准成相／共主／尊贵。判据会报「括号夹注」与「未按注释说明」",
     "不做行为指令（不说「必须/千万别」）、不渲染恐惧、不给具体事件定论",
-    "**每张卡都要交代不确定性**：出生时间误差 → 本条撤回（or 同义写法），缺了判据会拦",
+    "**范围与相反条件**：引用集中敏感性实算，不重复固定十五分钟撤回模板",
     "可复核性：紧随其后的「底稿」就是证据来源；愿意另附一段「证据」更好，但不强制",
     "**风格与禁语（v1.8.1 定稿，照用户认可的样式）**：像跟本人说话，短句、直给、具体——"
     "① 不写元话语：不解释自己在干什么、不写「白话就是」「（是方向，不是命令）」「本文按…规则」；"
@@ -1007,7 +1024,7 @@ TERM_GLOSS: tuple[tuple[str, str], ...] = (
     ("取用神", "这条线该看哪颗星"),
     ("主象征星", "代表这件事的那颗星"),
     ("问事人象征星", "代表「你本人」的那颗星（通常是上升宫主）"),
-    ("成色", "结论（成 / 不成 / 成而有损 / 没有成事机制）"),
+    ("成色", "本主题的资源、阻力和关系条件"),
     ("强度", "条件够不够（有力 / 中等 / 无力）"),
     ("必然尊贵", "这颗星在自己擅长或受尊重的位置上（庙、旺、三分性、界、面）"),
     ("庙 / 旺 / 三分性 / 界 / 面", "五种「位置好」的等级，庙最好"),
@@ -1030,21 +1047,9 @@ def _plain_slot(v: Verdict, *, markdown: bool = True, first: bool = True) -> lis
     """
     head = (f"**AI解读**：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）" if markdown
             else "AI解读：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）")
-    out = [head, ""]
-    if first:
-        label = "> **改写要求（LLM 必做）**" if markdown else "> 改写要求（LLM 必做）"
-        out.append(label)
-        for i, req in enumerate(PLAIN_REQUIREMENTS, 1):
-            out.append(f"> {i}. {req}")
-        out += ["", "", "> **术语对照（改写时用；不许直接抛行话）**", ">",
-                "> | 行话 | 说人话 |", "> |---|---|"]
-        out += [f"> | {k} | {g} |" for k, g in TERM_GLOSS]
-    else:
-        out.append("> **改写要求与术语对照见本文件第一节**（`references/06` §3.6 口径："
-                   "结论先行 / 分层给区间 / 已触发改判必写 / 转介 / 撤回条件 / 禁语），"
-                   "本节按同一套要求改写即可。")
-    out += ["", "", "#### 底稿（脚本生成：判据、强度算式与锚点，供改写与复核）" if markdown
-            else "【底稿（脚本生成：判据、强度算式与锚点，供改写与复核）】", ""]
+    # 写作指令保留在 skill/runbook，不进入报告正文。
+    out = [head, "", "#### 底稿（脚本生成：判据、强度算式与锚点，供改写与复核）" if markdown
+           else "【底稿（脚本生成：判据、强度算式与锚点，供改写与复核）】", ""]
     return out
 
 
@@ -1087,7 +1092,7 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
                   f"逐项数值见 `chart-data.json#/classical/essential[].levels`／`harm`／"
                   f"`score_essential_only`（**不含**互容加分——互容在 "
                   f"`#/classical/receptions` 与 `04-宫主星与接纳互容.md` 里另算）；"
-                  f"**相位与入相/出相**在 `chart-data.json#/aspects`"
+                  f"**整宫相位与方向**见 `古典盘/整宫相位表.md`（仅古典/dual）；**引擎相位与方向**在 `chart-data.json#/aspects`"
                   f"（`01-本命盘.md` 印相位但**不印方向**）；宫主星与接纳在 `04-宫主星与接纳互容.md`；"
                   f"**P4 应期**来自 `chart-data.json#/timing`（可读版 `05-应期节点.md`）。"]
         else:
@@ -1120,7 +1125,7 @@ def report_section(subject, *, start_year: int | None = None,
                 f"相位＝{'整宫相位（只按星座关系）' if fr.primary_is_whole_sign() else '引擎 orb 相位'}")
     if start_year is not None and end_year is not None:
         head.append(f"  范围：{start_year}–{end_year}（应期用主星限/月限/太阳弧叠加，"
-                    "两套同指才算窗口）")
+                    "独立技法叠加仅列年度背景，精确窗口需另算）")
     else:
         head.append("  本命盘（应期见 `forecast.py` 的流年产物）")
     return head + render(build(subject, start_year=start_year, end_year=end_year, frame=fr),

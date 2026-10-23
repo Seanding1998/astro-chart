@@ -95,6 +95,8 @@ from lib.layers import (  # noqa: E402
 from lib.report_render import (  # noqa: E402
     REPORT_FILE,
     REPORT_SCHEMA,
+    html_review_errors,
+    review_source_errors,
     stale_steps,
     validate as validate_report,
 )
@@ -266,7 +268,7 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
                     rep.bad(f"{REPORT_FILE} 缺顶层域: {dom}")
             if not (rdata.get("md_digest") or rdata.get("md_full")):
                 rep.bad(f"{REPORT_FILE} 既没有 `md_digest` 也没有 `md_full`（正文与哈希都缺）")
-            rv = validate_report(rdata, html=None, strict_look=False)
+            rv = validate_report(rdata, html=None, strict_look=False, stage=rep.stage)
             for e in rv["errors"]:
                 rep.bad(f"{REPORT_FILE} 校验未过: {e}")
             for w in rv["warnings"]:
@@ -274,6 +276,12 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
             # F-20：agent 补齐分步 md 后 `report.html` 会变成陈旧副本——这里判死
             for s in stale_steps(rdata, d):
                 rep.bad(f"报告陈旧: {s}")
+            # v1.27-N2：源 07、派生 JSON、HTML 三者必须同源；delivery 阻断，draft 提示。
+            for s in review_source_errors(rdata, d):
+                (rep.bad if rep.stage == "delivery" else rep.warn)(s)
+            if hp.is_file():
+                for s in html_review_errors(rdata, _read(hp)):
+                    (rep.bad if rep.stage == "delivery" else rep.warn)(s)
             # v1.7.0：报告首页的星盘图——目录里有 SVG 就必须真渲染进 report.html
             svg_files = sorted(p.name for p in d.glob("*.svg"))
             chart = ((rdata.get("natal") or {}).get("chart") or {})
@@ -395,6 +403,7 @@ class Report:
     problems: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     facts: dict = field(default_factory=dict)
+    stage: str = "delivery"
 
     @property
     def ok(self) -> bool:
@@ -429,10 +438,12 @@ def _looks_like_synastry(d: Path) -> bool:
     return (d / "合盘_跨盘相位.csv").is_file()
 
 
-def check_products(path: str | Path) -> Report:
+def check_products(path: str | Path, *, stage: str = "delivery") -> Report:
     """检查一个任务文件夹里的产物是否完整。"""
     d = Path(path)
-    rep = Report(path=str(d))
+    if stage not in ("draft", "delivery"):
+        raise ValueError("非法校验阶段")
+    rep = Report(path=str(d), stage=stage)
     if not d.is_dir():
         rep.bad(f"任务文件夹不存在: {d}")
         return rep
@@ -792,16 +803,16 @@ def _check_placeholders(d: Path, rep: Report) -> None:
 
 def render(rep: Report) -> str:
     line = "=" * 68
-    out = [line, f"产物完整性检查：{rep.path}", f"类型: {rep.kind}", line]
+    out = [line, f"产物完整性检查：{rep.path}", f"类型: {rep.kind}；阶段: {rep.stage}", line]
     for k, v in rep.facts.items():
         out.append(f"  {k}: {v}")
     if rep.problems:
         out += ["", f"❌ 不通过（{len(rep.problems)} 项）:"]
         out += [f"  - {m}" for m in rep.problems]
     else:
-        out += ["", "✅ 通过：文件齐全、结构完整、无占位文本、留痕自洽"]
+        out += ["", ("✅ 交付检查通过：结构与审查状态合格" if rep.stage=="delivery" else "✅ 草稿结构检查通过，尚未确认交付")]
     if rep.warnings:
         out += ["", f"⚠ 警告（{len(rep.warnings)} 项）:"]
         out += [f"  - {m}" for m in rep.warnings]
-    out += ["", "说明：本检查只看结构，不看结论对不对（那是 verify.py 与逐字节基线的事）。"]
+    out += ["", "说明：本检查核对结构及审查状态；天体数据由 verify.py 核验，解读由独立审查确认，基线仅用于回归。"]
     return "\n".join(out)

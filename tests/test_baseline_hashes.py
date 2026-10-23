@@ -68,7 +68,7 @@ def test_every_fresh_product_is_covered_by_the_baseline(name, tmp_path, baseline
     # 缓存标记（`.complete` / `_run.json`）是 `cached_run` 写进来的**装置**，不是产物
     got = {p.name for p in out.iterdir()
            if p.is_file() and not p.name.startswith(".") and p.name != "_run.json"}
-    uncovered = sorted(got - want)
+    uncovered = sorted(got - want - set(NONDETERMINISTIC))
     assert not uncovered, (f"这些产物不在基线里（要么登记进 baseline.json，"
                            f"要么说明它天生不可复现）: {uncovered}")
 
@@ -100,7 +100,7 @@ def test_report_data_schema_and_caliber(chart_out):
     note = rd["meta"]["declared"].get("orb_note") or ""
     assert "引擎默认" in note, note
     assert not re.search(r"本命[^|]{0,60}?8\s*°", note), note
-    res = validate(rd, html=None, strict_look=False)
+    res = validate(rd, html=None, strict_look=False, stage="draft")
     assert res["errors"] == [], res["errors"]
 
 
@@ -130,13 +130,13 @@ def test_step_06_and_07_content_invariants(chart_out):
     s06 = (chart_out / "06-断语与解读.md").read_text(encoding="utf-8")
     for mark in ("**断语**", "P1 取用神", "P2 盘面事实", "P5 依据与反证"):
         assert mark in s06, f"06 缺断语要素 {mark}"
-    # 06 的自述只能有一种口径（F-22）——v1.8.1 起口径改成「底稿脚本生成、解读 LLM 改写」
+    # 06 的自述只能有一种口径（F-22）——v1.8.1 起口径改成「底稿脚本生成、解读按流程补齐」
     assert "本节**底稿由脚本生成**" in s06
-    assert "上面断语由脚本按 `references/09`" in s06
     assert "本节由 `agent` 生成" not in s06, "06 的自述口径又出现了第二种说法"
     assert "本节**正文由 `脚本` 生成**" not in s06, "06 还留着 v1.8.0 之前那句自述"
-    # 复核项小节只许出现一次（F-12）
-    assert s06.count("## agent 复核项") == 1, "「agent 复核项」重复出现"
+    # v1.27-N6：执行者内部指令不得进入交付正文
+    for bad in ("## agent 复核项", "防假读门禁", "供人话层解读用", "两套技法同指"):
+        assert bad not in s06, f"06 仍有执行者内部指令残留：{bad}"
     # F-21：无接触机制的措辞必须点名星对
     assert "两象征星之间无相位" not in s06
     assert "本题内部各主星之间的相位" in s06
@@ -144,14 +144,16 @@ def test_step_06_and_07_content_invariants(chart_out):
     s07 = (chart_out / "07-独立校验.md").read_text(encoding="utf-8")
     assert "## 独立审查结论" in s07, "07 缺终审落盘槽位（B2）"
     assert "- verdict:" in s07
-    assert "临时名" not in s07, "07 仍在复述已删除的任务目录协议（F-13）"
+    assert "- reviewer:" in s07, "07 模板缺 reviewer 字段"
+    assert "confirmation" in s07, "07 模板缺 prediction/confirmation 说明"
 
 
 def test_appendix_caliber_is_kind_aware(chart_out):
     """附论口径表：本命标「引擎默认」，不许出现「本命…8°」（C7/F-05）。"""
     ap = (chart_out / "附论-精度与不确定性.md").read_text(encoding="utf-8")
     assert "引擎默认" in ap
-    assert "本命" in ap and "8°/6° 是合盘" in ap
+    assert "本命" in ap and "合盘才用 8°/6°" in ap
+    assert "不适用于本报告" in ap
     import re
     assert not re.search(r"本命[^\n]{0,60}?8\s*°", ap), "附论又把 8° 写成本命口径"
 

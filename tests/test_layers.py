@@ -53,7 +53,7 @@ def test_step_md_has_four_keys():
 def test_agent_step_says_excerpts_are_required():
     md = layers.step_md("06", body=[], command="无", data_source="x", selfcheck=["待办"],
                         generator=layers.GENERATOR_AGENT)
-    assert "防假读" in md and "关键句" in md
+    assert "关键句" in md and "只写文件名" in md
     assert layers.GENERATOR_AGENT in md
 
 

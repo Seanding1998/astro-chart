@@ -46,7 +46,7 @@ HOUSE_LABEL_CN = {
     "Eleventh_House": "第十一宫", "Twelfth_House": "第十二宫",
 }
 
-MOVEMENT_CN = {"Applying": "入相", "Separating": "出相"}
+MOVEMENT_CN = {"Applying": "入相", "Separating": "出相", "Critical": "临界"}
 
 HOUSE_NAME_TO_NUM = {
     "First_House": 1, "Second_House": 2, "Third_House": 3, "Fourth_House": 4,

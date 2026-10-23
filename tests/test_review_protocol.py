@@ -1,12 +1,14 @@
 """v1.8.6（子代理实跑 A1/B4/B5/Q1）：审查协议的机器行为。
 
-子代理实跑暴露的问题：单轮制下 `verdict` 只能停在 FAIL，而 `remediated` 根本不参与渲染；
+早期实现下 `verdict` 只能停在 FAIL、`remediated` 根本不参与渲染；v1.27 起另外要求源 07/派生 JSON/HTML 同源。
 结论小节还会出现两份互相冲突的 verdict；`remediated` 的缩进续行被丢掉。
 这组测试把这些行为固化成判据。
 """
 from __future__ import annotations
 
 from pathlib import Path
+
+import pytest
 
 # report_render 从 tests/conftest.py 已把 scripts 加入 sys.path
 from lib import report_render as rr
@@ -20,7 +22,7 @@ def test_final_status_is_the_gate_while_verdict_stays_a_snapshot():
     """原始 verdict 可为 FAIL；闸门读 `final_status`（修正后状态）。"""
     rv = _review("## 独立审查结论\n\n- verdict: FAIL\n- final_status: PASS（有保留）\n")
     errors, warnings = rr._validate_review({"meta": {"review": rv}})
-    assert errors == []
+    assert errors, "修正声明未经独立确认必须阻断"
     assert all("未审查" not in w for w in warnings), warnings
     assert rv["verdict"] == "FAIL" and rv["final_status"] == "PASS（有保留）"
 
@@ -29,7 +31,7 @@ def test_fail_without_final_status_gets_a_pointer():
     """只有 FAIL、又没写 final_status → 提示补写（而不是让人以为审查白做）。"""
     rv = _review("## 独立审查结论\n\n- verdict: FAIL\n- remediated: 已逐条修正\n")
     _errors, warnings = rr._validate_review({"meta": {"review": rv}})
-    assert any("final_status" in w for w in warnings), warnings
+    assert _errors, "原始 FAIL 必须阻断交付"
 
 
 def test_review_section_must_appear_exactly_once():
@@ -49,13 +51,86 @@ def test_remediated_and_findings_keep_continuation_lines():
 
 
 def test_review_panel_renders_both_states():
-    """HTML 面板要同时渲染原始结论与修正后状态（不能只留一个）。"""
+    """HTML 面板要同时渲染原始结论与执行者修正声明（且不把声明冒充独立通过）。"""
     rv = _review("## 独立审查结论\n\n- verdict: FAIL\n- final_status: PASS（有保留）\n"
                  "- remediated: 已逐条修正\n")
     html = rr._review_panel({"meta": {"review": rv}})
     assert "独立审查原始结论" in html and "FAIL" in html
-    assert "修正后状态" in html and "PASS（有保留）" in html
+    assert "执行者修正声明（不是独立通过）" in html and "PASS（有保留）" in html
     assert "已逐条修正" in html
+    assert "有效状态：待确认修正" in html
+
+
+def _review_payload(**kw) -> dict:
+    base = {
+        "verdict": "FAIL", "final_status": "PASS", "reviewer": "甲",
+        "reviewed_at": "2026-10-23T11:00:00+08:00",
+        "findings": ["F1 S2 方向错误", "F2 S2 身份未校验"],
+        "remediated": ["F1 已修", "F2 已修"],
+        "confirmation": {
+            "status": "PASS", "reviewer": "甲",
+            "confirmed_at": "2026-10-23T12:00:00+08:00",
+            "items": [{"id": "F1", "status": "PASS", "evidence": "独立重算"},
+                      {"id": "F2", "status": "PASS", "evidence": "独立核对"}],
+        },
+    }
+    base.update(kw)
+    return base
+
+
+def test_review_parser_stops_continuation_at_headings():
+    """N3：### 独立核查范围与证据 不得被吞进最后一条 remediated。"""
+    md = ("## 独立审查结论\n\n- verdict: FAIL\n- reviewer: 甲\n"
+          "- reviewed_at: 2026-10-23T11:00:00+08:00\n"
+          "- findings: F1 S2 scripts/lib/frames.py:310：方向错误\n"
+          "- remediated: F1 修正：改为解析导数；依据 F1。\n\n"
+          "### 独立核查范围与证据\n\nA完整性：正文段落。\n")
+    rv = rr._parse_review(md)
+    assert rv["remediated"] == ["F1 修正：改为解析导数；依据 F1。"]
+    assert "独立核查范围" not in rv["remediated"][-1]
+
+
+def test_finding_ids_one_per_line_unique_and_cross_reference_ok():
+    """N4：一条 finding 一个主编号；合并/重复报错，正文交叉引用不算第二条。"""
+    ok = {"findings": ["F1 S2 问题 A", "F2 S3 另见 F1 的交叉引用"]}
+    ids, errs = rr._finding_ids(ok)
+    assert ids == ["F1", "F2"] and not errs
+    merged = {"findings": ["F1、F2 两个问题"]}
+    _ids, errs = rr._finding_ids(merged)
+    assert errs
+    dup = {"findings": ["F1 S2 a", "F1 S2 b"]}
+    _ids, errs = rr._finding_ids(dup)
+    assert errs
+
+
+def test_merged_finding_ids_block_even_with_partial_confirmation():
+    """N4：合并编号不能靠只确认 F1 混过交付检查。"""
+    payload = _review_payload(findings=["F1、F2 两个问题"],
+                               confirmation={"status": "PASS", "reviewer": "甲",
+                                             "confirmed_at": "2026-10-23T12:00:00+08:00",
+                                             "items": [{"id": "F1", "status": "PASS",
+                                                         "evidence": "只确认 F1"}]})
+    errors, _ = rr._validate_review({"meta": {"review": payload}}, stage="delivery")
+    assert errors
+
+
+@pytest.mark.parametrize("confirmation", [
+    None, [], [1, 2, 3], "PASS", 42, {"items": "bad"},
+    {"status": "PASS", "reviewer": "甲", "confirmed_at": "2026-10-23T12:00:00+08:00",
+     "items": [{"id": "F1", "status": "PASS", "evidence": ""}]},
+])
+def test_malformed_confirmation_is_readable_error_not_crash(confirmation):
+    """N5：畸形 confirmation 应返回可读错误，不能 AttributeError。"""
+    md = ("## 独立审查结论\n- verdict: FAIL\n- reviewer: 甲\n"
+          "- reviewed_at: 2026-10-23T11:00:00+08:00\n"
+          "- findings: F1 S2 问题\n- remediated: F1 已修\n- final_status: PASS\n")
+    rv = _review(md)
+    if confirmation is not None:
+        rv["confirmation"] = confirmation
+    errors, _ = rr._validate_review({"meta": {"review": rv}}, stage="delivery")
+    assert errors
+    if isinstance(confirmation, list):
+        assert any("confirmation" in e for e in errors)
 
 
 # ── Q1：人话层必须交代不确定性 ────────────────────────────────────────────
@@ -68,10 +143,10 @@ def _plain_errors(human: str) -> list[str]:
 
 
 def test_plain_layer_must_state_uncertainty():
-    body = "这条线反复、先得后失的节奏已经触发（逆行），按此改写；本条是盘象材料。"
-    assert any("不确定" in e for e in _plain_errors(body)), "缺撤回说明时要拦"
-    ok = body + "出生时间误差超过 ±15 分钟时，本条整体撤回。"
-    assert not [e for e in _plain_errors(ok) if "不确定" in e], "有了撤回说明就不该拦"
+    # v1.27：不再靠固定撤回词证明不确定性；集中实算说明可以复用。
+    body="本条描述关系倾向，反复调整的条件存在；不能据此推定实际收入。"*8
+    assert not [e for e in _plain_errors(body) if "不确定" in e]
+    assert any("已知错误" in e for e in _plain_errors(body+"行星位置不随出生时刻改变"))
 
 
 # ── v1.8.8（验收跑盘实测）：五条工程问题的回归 ─────────────────────────────

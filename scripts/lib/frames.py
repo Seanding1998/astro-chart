@@ -291,27 +291,23 @@ class Frame:
     @staticmethod
     def _movement(lon_a: float, speed_a: float, lon_b: float, speed_b: float,
                   figure: float) -> str:
-        """入相/出相：两天体在**黄经**上互相接近（入相）还是离开（出相）。
-
-        用有限差分（步长 `_MOVEMENT_STEP_DAYS`），不走引擎的入相字段——
-        引擎只对**它自己认得出来的 orb 相位**给方向，整宫相位常常不在那张表里。
-        """
-
-        def offset(dt: float) -> float:
-            d = ((lon_b + speed_b * dt) - (lon_a + speed_a * dt)) % 360.0
-            return ((d - figure + 180.0) % 360.0) - 180.0
-
-        o0 = offset(0.0)
-        o1 = offset(_MOVEMENT_STEP_DAYS)
-        if abs(o1) < abs(o0) - 1e-9:
-            return "Applying"
-        if abs(o1) > abs(o0) + 1e-9:
-            return "Separating"
-        return ""
+        """按最短夹角误差的瞬时变化率判方向，不跨越0°/180°折返点采样。"""
+        d=(lon_b-lon_a)%360.0
+        separation=min(d,360.0-d)
+        error=separation-figure
+        relative=speed_b-speed_a
+        # 精准相位、夹角折点或等速均不能指定唯一双侧方向。
+        if abs(error)<=1e-9 or separation<=1e-9 or abs(separation-180)<=1e-9 or abs(relative)<=1e-12:
+            return "Critical"
+        separation_rate=relative if d<180.0 else -relative
+        error_rate=separation_rate if error>0 else -separation_rate
+        return "Applying" if error_rate<0 else "Separating"
 
     def sign_aspect_between(self, pa, pb) -> dict | None:
         """两个点之间的整宫相位（含黄经相距与入相/出相）。"""
         if pa is None or pb is None:
+            return None
+        if pa is pb or (getattr(pa, "name", None) and getattr(pa, "name", None) == getattr(pb, "name", None)):
             return None
         sign_a, sign_b = str(getattr(pa, "sign", "")), str(getattr(pb, "sign", ""))
         hit = self.sign_aspect(sign_a, sign_b)

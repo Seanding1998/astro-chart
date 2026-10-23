@@ -55,6 +55,12 @@ APPENDIX_FILE = "附论-精度与不确定性.md"
 DATA_FILE = "chart-data.json"
 HTML_FILE = "report.html"
 
+# 交付阻断项说明的唯一源，三个入口共用，避免07再次漂移。
+DELIVERY_GATE_NOTE = ("- 判据：文件与目录登记双向齐全 / 结构与分层完整 / 无占位 / 降级三处留痕一致 / "
+                      "schema、相位口径与复跑命令一致 / 事件有效 / 合盘范围 / 星盘图 / 报告不陈旧；"
+                      "draft只检查草稿结构，delivery另阻断审查空值、未知、未审查、FAIL与未确认修正；"
+                      "初审失败后必须同一审查者、合法带时区确认时间、F编号逐项确认闭合。")
+
 GENERATOR_SCRIPT = "脚本"
 GENERATOR_AGENT = "agent"
 #: v1.6.0：06 的真实形态——**正文由脚本按模板生成、references 关键句摘录由 agent 补齐**。
@@ -127,9 +133,14 @@ NOT_WIRED = (
     "组合次限（中点盘无独立时刻，不能直接推进）与时空三限（尚未接线）",
 )
 NOT_IMPLEMENTED_ENGINE = (
-    "**三限（tertiary progression）**：引擎无实现，需自研",
     "**马盘（Marks chart）**：引擎无实现；来源薄弱（提出者本人承认非统计样本），文档标 `[无可靠来源]`",
     "组合次限：中点盘没有独立儒略日，**不能直接推进**；正确路子是「双方各自次限 → 再取中点」",
+)
+#: 引擎没有、但本 skill 已自研接入的技法。**不得**再列入「本版未接入」。
+SELF_DEVELOPED_ENGINE = (
+    "**三限（tertiary progression）**：星历引擎未直接提供；本 skill 已自研接入"
+    "（T I 主盘 + T II 对照列，1.0° 紧容许度／合四轴 0.5°、每年一切片，"
+    "见 `03-次限.md`、`08-继续深测.md` 与 `references/10` §6.3.1）",
 )
 
 OUTPUT_BLOCK_KEYS = ("本步：", "数据来源：", "已加载 references：", "门禁自检：")
@@ -200,15 +211,12 @@ def step_md(key: str, *, body: list[str], command: str, data_source: str,
         # **既成事实**（「已加载 references：解读本段时**必须**按路由表加载」），下一手容易
         # 读成「已经加载完了」。这里把两者分开写，键名保持 `已加载 references：` 不变
         # （产物闸门与一致性检查都在按这四个键核对）。
-        ref_lines = ["- 已加载 references：无（脚本不加载解读知识）；"
-                     "**解读本层时必须**按 `SKILL.md` 第 5 层路由表加载下列文件："]
+        ref_lines = ["- 已加载 references：无（脚本不加载解读知识）；本步 references 路由如下："]
         ref_lines += [f"  - `{f}` · {where}" for f, where in refs]
         if key == "06":
-            ref_lines.append("  - ⛔ **本节的 references 摘录由 agent 补齐**：只写文件名不算，"
-                             "必须逐条摘 1–2 句关键句（防假读门禁：只写文件名不算）")
+            ref_lines.append("  - 本节 references 关键句摘录：逐条摘 1–2 句（只写文件名不算）")
         else:
-            ref_lines.append("  - （本步是**事实层**，脚本不加载解读 references；"
-                             "上面的加载要求是给解读步用的）")
+            ref_lines.append("  - （本步是事实层，脚本不加载解读 references；以上路由供解读步使用）")
     else:
         ref_lines = ["- 已加载 references：无（本步为数据校验，不涉及解读）"]
     # v1.11.0：「继续深测」步不是事实层也不是校验层，别套「数据校验」措辞
@@ -447,7 +455,10 @@ def outline_md(entries: list[dict], *, kind: str, version: str, absent: dict[str
     L += [f"- {x}" for x in NOT_WIRED]
     L += ["", "## 引擎无实现（需自研）", ""]
     L += [f"- {x}" for x in NOT_IMPLEMENTED_ENGINE]
-    L += ["", "> 用词纪律：以上一律写「本版未接入」或「引擎无实现，需自研」，**不写「不支持」**。", ""]
+    L += ["", "## 引擎未直接提供、已由本 skill 自研接入", ""]
+    L += [f"- {x}" for x in SELF_DEVELOPED_ENGINE]
+    L += ["", "> 用词纪律：以上一律写「本版未接入」/「引擎无实现，需自研」或"
+              "「已自研接入」，**不写「不支持」**。", ""]
 
     L += ["## 未验证边界（别当已知可靠）", ""]
     L += [f"- {x}" for x in UNVERIFIED]
@@ -468,14 +479,40 @@ _VERIFY_ROUTE_NO_PARAMS = (
 # ── v1.11.0：报告后「继续深测指南」────────────────────────────────────────
 #: 三步走：本次覆盖了什么 → 再补什么输入能解锁什么 → 下一条命令（照抄可复跑）。
 #: 这是**跑完交付之后**的引导回路（此前所有输入都在跑盘前一次问清，跑完只打印文件路径）。
+def _guide_cmd_context(ctx: dict | None) -> str:
+    """把本次实际出生参数/流派/宫制拼成“下一条命令”的公共后缀。
+
+    v1.27-N12：命令必须保留本次实际 `--tradition/--house-system` 与显式经纬度/时区；
+    **不能用 `--city` 代替或覆盖**本次显式坐标，否则照抄会静默回到默认 modern/P。
+    """
+    if not ctx:
+        return ""
+    parts: list[str] = []
+    for flag, key in (("--name", "name"), ("--date", "date"), ("--time", "time")):
+        val = ctx.get(key)
+        if val not in (None, ""):
+            parts += [flag, str(val)]
+    for flag, key in (("--lat", "lat"), ("--lng", "lng"), ("--tz", "tz")):
+        val = ctx.get(key)
+        if val not in (None, ""):
+            parts += [flag, str(val)]
+    if ctx.get("tradition"):
+        parts += ["--tradition", str(ctx["tradition"])]
+    if ctx.get("house_system"):
+        parts += ["--house-system", str(ctx["house_system"])]
+    return (" " + " ".join(parts)) if parts else ""
+
+
 def guide_md(*, kind: str = "forecast",
-             start_year: int | None = None, end_year: int | None = None) -> str:
+             start_year: int | None = None, end_year: int | None = None,
+             cmd_context: dict | None = None) -> str:
     """`08-继续深测.md`（合盘为 `06-继续深测.md`）：本次覆盖 + 下一步能补什么。
 
     正文**不带标题与引言**——`step_md()` 已经加了 `# NN · 继续深测` 与 `> 本节由…` 行。
     """
     from lib import verdicts as _vd                          # 延迟导入，避免环
     scope = "／".join(t.name for t in _vd.TOPICS)
+    _cmd = _guide_cmd_context(cmd_context)
     L: list[str] = []
 
     L += ["## 本次已经覆盖", ""]
@@ -495,28 +532,43 @@ def guide_md(*, kind: str = "forecast",
               "- **断语层**：合盘的关系互动断语（骨架留待 agent 按 `references/05` 补齐）。",
               "- **校验层**：独立校验（第 6 层）由隔离子代理执行一轮。"]
 
+    _cmd_note = ("（命令已带本次实际出生参数、流派与宫位制；`<>` 只替换产物目录/年份）"
+                 if _cmd else "（把 `<>` 换成实际值，在 skill 根目录执行）")
     L += ["", "## 再补什么 → 能解锁什么 → 下一条命令", "",
           "> 下表「想更进一步」是**你还能给的输入/想做的事**；「下一条命令」照抄即可",
-          "> （把 `<>` 换成实际值，在 skill 根目录执行）。当前脚本**按主题固定**出断语，",
+          f"> {_cmd_note}。当前脚本**按主题固定**出断语，",
           "> 指定「具体问题」需由 agent 另做定向应期。",
           "", "| 想更进一步（补什么） | 能解锁什么 | 下一条命令 |", "|---|---|---|"]
 
     if kind in ("chart", "forecast"):
+        chart_time_cmd = (f"`venv/Scripts/python.exe scripts/chart.py{_cmd} "
+                          "--time-sensitive 15 --outdir \"<产物目录>\"`" if _cmd else
+                          "`venv/Scripts/python.exe scripts/chart.py --date <出生日期> "
+                          "--time <出生时间> --city <城市> --name <盘名> --time-sensitive 15`")
+        forecast_cmd = (f"`venv/Scripts/python.exe scripts/forecast.py{_cmd} "
+                        "--start-year <起> --end-year <止> --outdir \"<产物目录>\"`" if _cmd else
+                        "`venv/Scripts/python.exe scripts/forecast.py --date <出生日期> "
+                        "--time <出生时间> --city <城市> --name <盘名> "
+                        "--start-year <起> --end-year <止>`")
+        relocate_cmd = (f"`venv/Scripts/python.exe scripts/chart.py{_cmd} "
+                        "--relocate-city <现居城市> --outdir \"<产物目录>\"`" if _cmd else
+                        "`venv/Scripts/python.exe scripts/chart.py --date <出生日期> "
+                        "--time <出生时间> --city <出生城市> --name <盘名> "
+                        "--relocate-city <现居城市>`")
         rows = [
             ("把出生时间精确到分钟（拿出生证/问家人）",
              "宫头、四轴、宫位归属与所有时限更稳",
-             "`venv/Scripts/python.exe scripts/chart.py --date <出生日期> --time <出生时间> "
-             "--city <城市> --name <盘名> --time-sensitive 15`"),
+             chart_time_cmd),
             ("给具体问题 + 关心的年份",
              "由 agent 按 `references/09` 做**定向应期**（当前脚本只按主题固定出，不接自由提问）",
              "把问题与年份直接告诉 agent（无需另外的命令）"),
             ("延长流年区间",
              "更远的应期窗口（当前默认 3 年一段）",
-             "`venv/Scripts/python.exe scripts/forecast.py --date <出生日期> --time <出生时间> "
-             "--city <城市> --name <盘名> --start-year <起> --end-year <止>`"),
+             forecast_cmd),
             ("给对方出生数据",
              "合盘（关系互动）：先各自出一张盘，再合盘",
-             "先 `scripts/chart.py … --outdir <A目录>`、`scripts/chart.py … --outdir <B目录>`，"
+             "先 `scripts/chart.py … --outdir <A目录>`、`scripts/chart.py … --outdir <B目录>`"
+             "（沿用本次的 `--tradition/--house-system/--lat/--lng/--tz`），"
              "再 `scripts/synastry.py --a <A目录>/<A>_params.json --b <B目录>/<B>_params.json`"),
             ("太阳返照 / 月返 / 三限",
              "逐年（日返）、每月（月返）的聚焦盘与三限推运（本版都已接入）",
@@ -528,11 +580,11 @@ def guide_md(*, kind: str = "forecast",
              "⚠ 需**提问时刻盘**（不是出生盘），本引擎不产 horary；`references/09` §4.5–4.7 只有本命承诺层口径"),
             ("给出**现居城市**",
              "重置盘：同一个出生时刻换到新地点后，宫位与四轴怎么变（行星黄经不变）",
-             "`venv/Scripts/python.exe scripts/chart.py --date <出生日期> --time <出生时间> "
-             "--city <出生城市> --name <盘名> --relocate-city <现居城市>`"),
+             relocate_cmd),
             ("校正经纬度 / 真太阳时",
              "出生地定位与时区更准（尤其 1949 年前地方时、1986–1991 夏令时）",
-             "`--lat <纬> --lng <经> --tz <时区>` 显式给（替代 `--city` 查表）"),
+             "`--lat <纬> --lng <经> --tz <时区>` 显式给（替代 `--city` 查表；"
+             "本次命令已保留显式经纬度，`--city` 不参与覆盖）"),
         ]
     else:
         rows = [
@@ -575,24 +627,31 @@ def guide_md(*, kind: str = "forecast",
     return "\n".join(L) + "\n"
 
 
-def guide_text(*, kind: str = "forecast") -> list[str]:
+def guide_text(*, kind: str = "forecast", cmd_context: dict | None = None) -> list[str]:
     """`guide_md` 的**定宽纯文本版**（给 `完整报告.md` / `<盘名>_report.md` 的单文件报告）。"""
     from lib import verdicts as _vd
     scope = "／".join(t.name for t in _vd.TOPICS)
+    _cmd = _guide_cmd_context(cmd_context)
     L = ["", "------------------------------------------------------------------------",
          "  【继续深测】本次覆盖了什么、再补哪些输入能解锁什么",
          "------------------------------------------------------------------------"]
     if kind in ("chart", "forecast"):
         L += [f"  本次已出断语的主题共 {len(_vd.TOPICS)} 个：{scope}",
               "  （失物／词讼／出行三条本质是问事 horary，只出**本命承诺层**）",
-              "  再补什么 → 能解锁什么 → 下一条命令（把 <> 换成实际值）：",
-              "    · 把出生时间精确到分钟 → 宫头/四轴/时限更稳 → chart.py … --time-sensitive 15",
+              "  再补什么 → 能解锁什么 → 下一条命令（" +
+              ("命令已带本次实际出生参数/流派/宫制；<> 只换目录或年份" if _cmd
+               else "把 <> 换成实际值") + "）：",
+              f"    · 把出生时间精确到分钟 → 宫头/四轴/时限更稳 → "
+              f"chart.py{_cmd} --time-sensitive 15 --outdir \"<产物目录>\"",
               "    · 给具体问题 + 年份 → agent 做定向应期（脚本按主题固定出）",
-              "    · 延长流年区间 → 更远应期 → forecast.py … --start-year <起> --end-year <止>",
-              "    · 给对方出生数据 → 合盘 → 先各自 chart.py，再 synastry.py --a <A>_params.json --b <B>_params.json",
+              f"    · 延长流年区间 → 更远应期 → "
+              f"forecast.py{_cmd} --start-year <起> --end-year <止> --outdir \"<产物目录>\"",
+              "    · 给对方出生数据 → 合盘 → 先各自 chart.py（沿用本次流派/宫制/经纬度时区），"
+              "再 synastry.py --a <A>_params.json --b <B>_params.json",
               "    · 太阳返照/月返/三限 → 三者都已接入（日返逐年、月返逐月、三限每年一切片）",
               "    · 失物/找人/词讼等「当下问事」→ ⚠ 需提问时刻盘（horary），本引擎不产",
-              "    · 给出现居城市 → 重置盘（宫位与四轴怎么变）→ chart.py … --relocate-city <城市>",
+              "    · 给出现居城市 → 重置盘（宫位与四轴怎么变）→ "
+              f"chart.py{_cmd} --relocate-city <城市> --outdir \"<产物目录>\"",
               "    · 校正经纬度/真太阳时 → --lat/--lng/--tz 显式给（替代 --city 查表）"]
     else:
         L += ["  本次已覆盖：跨盘相位 + 双向叠宫 + 关系合成盘（组合盘/中点盘、时空盘 Davison）"
@@ -654,7 +713,9 @@ def appendix_md(*, params: dict, kind: str, version: str,
     else:
         orb_row = ("| 容许度 | **本命**相位由**引擎默认**决定：合/冲/刑/三合 6°、六合 5°，"
                    "日月 +1.5°（→ 日月主相位 7.5°、日月六合 6.5°）。"
-                   "**8°/6° 是合盘与敏感性扫描的口径，不适用于本命表**（`references/02` §7.3） |")
+                   "**合盘才用 8°/6°**（`scripts/lib/contexts.py`），不适用于本报告；"
+                   "当前 `--time-sensitive` 扫描同样走引擎相位表（`lib/sensitivity.py`），"
+                   "不套那一套（`references/02` §7.3） |")
         kind_row = ("| 相位种类 | **以本报告实际打印的为准**（引擎默认主相位："
                     "合／冲／刑／三合／六合；本产物**不套用合盘口径**，合盘另见 `references/02`）。"
                     "逐条误差见正文【本命相位】段 |")
@@ -708,6 +769,7 @@ def appendix_md(*, params: dict, kind: str, version: str,
          f"| 互容计分 | Lilly：庙 +5、旺 +4；陷 −5、落 −4（只对古典七曜判尊贵） |",
          # v1.6.0（独立终审 S3）：分值口径必须声明，否则两套计分混用会翻结论
          f"| 偶然状态计分 | **引擎简化分**：角宫 +2 / 续宫 +1 / 果宫 0；逆行 −2；燃烧 −2 / 太阳光束内 −1"
+         f"；hayz +1／否则入派 +1 或出派 −1（不叠加）；被两凶夹击 −2；偏快 +2／偏慢 −2"
          f"（`scripts/lib/verdicts.py`）。⚠ 与 `references/07` 引的 Lilly《CA》p.115（7/4/11 宫 +4、"
          f"2/5 宫 +3、6/8 宫 −2、光束内 −4）**不是同一套**——本报告一律用前者，比较时别混用 |",
          # v1.11.0（D 线）：现代/古典分层口径——断语一律古典，现代守护星/三王星/凯龙只作说明
@@ -717,7 +779,9 @@ def appendix_md(*, params: dict, kind: str, version: str,
          f"**坐标**（v1.20.0 起）：宫位与相位由 `--tradition` 决定，"
          f"本次为 {_fr.tradition_cn(_fr.get_tradition())}"
          + ("——古典技法段按**整宫制**宫位与**整宫相位**取数（各段段头已声明）；"
-            "现代段（本命盘行宫列为整宫制）"
+            + ("现代段保留引擎宫位制，双轨时本命表（01）追加整宫宫位列"
+               if kind == "chart" else
+               "现代段保留引擎宫位制；整宫归属见 `04` 古典段与 `06` 断语/敏感性说明")
             if _fr.is_whole_sign() else "——古典技法段同样读引擎宫位制与引擎 orb 相位表") + " |", ""]
 
     L += ["## 不确定与撤回规则", "",
@@ -729,6 +793,8 @@ def appendix_md(*, params: dict, kind: str, version: str,
     L += ["", "## 本版未接入 / 引擎无实现", ""]
     L += [f"- {x}" for x in NOT_WIRED]
     L += [f"- {x}" for x in NOT_IMPLEMENTED_ENGINE]
+    L += ["", "## 引擎未直接提供、已由本 skill 自研接入", ""]
+    L += [f"- {x}" for x in SELF_DEVELOPED_ENGINE]
     # v1.6.0（D10 / F-06、F-11）：复核入口必须**真能跑通**——v1.5.0 给每份产物都印
     # 「`scripts/verify.py <params.json>`」，而 forecast/合盘产物里根本没有 `_params.json`，
     # 用户照这句话去复核只会撞空。
@@ -801,6 +867,24 @@ def write_layered(outdir: str | Path, *, kind: str, version: str, command: str,
     """
     outdir = Path(outdir)
     absent = dict(absent or {})
+    if kind in ("chart", "forecast"):
+        from lib import birth_sensitivity as sensitivity, product_cache
+        data = dict(data)
+        result = (sensitivity.compute(data["params"]) if (data.get("params") or {}).get("birth", {}).get("utc_datetime")
+                  else {"status":"not_computed","note":"缺出生参数，未计算"})
+        data["birth_time_sensitivity"] = result
+        data["timing_evidence"] = {"status":"annual_samples_only", "precise_overlap_computed":False,
+                                   "note":"主星限与月限属同一技法；太阳弧仅为年度切片，不据此计算整年行动窗口"}
+        provenance_path=outdir / "_provenance.json"
+        provenance=json.loads(provenance_path.read_text(encoding="utf-8")) if provenance_path.is_file() else {}
+        data["generation"]={"skill_version":version,"source_digest":product_cache.code_digest(),
+                            "input":(data.get("params") or {}).get("birth",{})}
+        from datetime import datetime, timezone
+        provenance.setdefault("generated_at", datetime.now(timezone.utc).isoformat())
+        provenance["generation"]={**data["generation"],"computed_at":provenance["generated_at"]}
+        provenance_path.write_text(json.dumps(provenance,ensure_ascii=False,indent=2),encoding="utf-8")
+        if "01" in steps:
+            steps={**steps,"01":{**steps["01"],"body":steps["01"]["body"]+["",sensitivity.markdown(result)]}}
     entries: list[dict] = []
     payload: list[tuple[str, str, str]] = []
     titles = STEP_TITLES_BY_KIND.get(kind, STEP_TITLES)
@@ -865,7 +949,7 @@ def write_layered(outdir: str | Path, *, kind: str, version: str, command: str,
         for e in res["errors"]:
             print(f"   - {e}")
 
-    status = "全部通过" if res.get("errors") == [] else f"未通过（{len(res.get('errors') or [])} 项）"
+    status = "草稿检查通过，待独立交付确认" if res.get("errors") == [] else f"未通过（{len(res.get('errors') or [])} 项）"
     print(f"报告渲染: {HTML_FILE} + {REPORT_FILE}（观感判据 "
           f"class/id {((res.get('stats') or {}).get('selectors'))} 个、"
           f"CSS {((res.get('stats') or {}).get('css_bytes'))} 字节；校验 {status}）")

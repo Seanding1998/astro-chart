@@ -263,9 +263,9 @@ def main() -> int:
                 "2. **领域侧重**：叠宫只说明「对方的行星落在你哪一宫」（注意力/领域），"
                 "**不许**据此断吉凶（第四条纪律）",
                 "3. **措辞**：按第六节——说「你们之间在 X 上容易……」，不说「你注定……」", "",
-                "## ⛔ 待 agent 填写（防假读门禁：按上面的 references 清单逐条摘关键句，只写文件名不算）", "",
-                "- 本步必须补齐：**逐条断语**（依据：点/相位/orb）+ **成立条件** + **反证条件**",
-                "- 必须按上方「已加载 references」清单**逐条摘 1–2 句关键句**；只写文件名不算",
+                "## references 关键句摘录（1–2 句/篇）", "",
+                "- 本步内容：逐条断语（依据：点/相位/orb）+ 成立条件 + 反证条件",
+                "- references 摘录：按上方路由逐条摘 1–2 句（只写文件名不算）",
                 "- 单盘结论（本命尊贵、宫主星）不在本产物里：见双方各自的本命任务"],
                 "summary": "断语与解读：依据 / 成立条件 / 反证条件（脚本落骨架，由 agent 填）",
                 "data_source": "chart-data.json + references/05、09",
@@ -276,8 +276,7 @@ def main() -> int:
             "05": {"body": selfcheck_mod.render(ver["a"]).splitlines() + [
                 "", f"## 另一张盘（{args.name_b}）"] + selfcheck_mod.render(ver["b"]).splitlines() + [
                 "", "## 产物闸门（运行时）", "",
-                "- 判据：CSV/报告齐全 / 四轴运动列为 `—` / 叠宫落宫 1–12 / **分层产物齐全** / "
-                "**报告 schema 校验**",
+                layers_mod.DELIVERY_GATE_NOTE,
                 "- 结论：见命令输出；未通过即 `exit 1`，**不交付**（修完再重跑）",
                 *report_render_mod.review_section()],
                 "summary": "独立校验：两张盘各五项自检 + 合盘产物闸门判据",
@@ -310,12 +309,12 @@ def main() -> int:
     # ⑧ 产物完整性闸门：产物都落盘之后才查；不通过就以退出码 1 结束（不交付）
     # v1.8.4：把目录里**还没登记**的产物补进 00-目录.md（扫描目录，不会漂移）
     layers_mod.refresh_toc(outdir, kind="synastry")
-    chk = product_check.check_products(outdir)
+    chk = product_check.check_products(outdir, stage="draft")
     if not chk.ok:
         print("\n" + product_check.render(chk), file=sys.stderr)
         print("\n产物检查未通过：**不交付**（修完再重跑）。", file=sys.stderr)
         return exitcodes.FAIL
-    print(f"产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
+    print(f"草稿产物完整性检查: 通过（{chk.kind}，{len(chk.warnings)} 项警告）")
 
     # v1.6.0（C11）：两张盘的自检结果同样必须影响退出码（数据没过 verify 不得交付）
     if not both_ok:

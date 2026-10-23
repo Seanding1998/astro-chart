@@ -94,8 +94,15 @@ def _grade(subject, topic, states, path, has_rec, triggered) -> tuple[str, list[
             idx = max(0, idx - 1)
             why.append(f"刑冲且无接纳 → 下调到「{GRADES[idx]}」")
     elif path is None and len(states) > 1 and shared:
-        why.append("本题主象征星即上升宫主（两宫共主）→「无接触机制」判据**不适用**，"
-                   "本项不下调（`references/09`）")
+        # v1.27-N9：只有相关宫头**确实同主**时才叫两宫共主；
+        # 健康这类「上升宫主兼任本主题第一象征星」是角色重合，不是两宫同主。
+        stars = {p for p, _st, _why in states}
+        if len(stars) < len(states):
+            why.append("本题相关宫头确实同主（两宫共主）→「无接触机制」判据**不适用**，"
+                       "本项不下调（`references/09`）")
+        else:
+            why.append("上升宫主在本主题中兼任第一象征星（同一颗星担当两个角色）"
+                       "→「无接触机制」判据**不适用**，本项不下调（`references/09`）")
     elif path is None and len(states) > 1:
         idx = max(0, idx - 1)
         why.append(f"无接触机制 → 下调到「{GRADES[idx]}」")
@@ -222,13 +229,13 @@ def narrative(subject, *, start_year: int | None = None, end_year: int | None = 
         states = _states(subject, topic)
         grade, why = _grade(subject, topic, states, _path(subject, topic, states),
                             bool(_recs(subject, topic, states)), v.triggered)
-        out += ["", f"══ {topic.name} · 吉凶：{grade} ══", ""]
+        out += ["", f"══ {topic.name} · 盘内强度：{grade} ══", ""]
         out += _para_layout(subject, topic, states, v, grade)
         out += _para_industry(subject, topic, states, seen=_seen_industry)
         out += _para_timeline(subject, topic, v)
         out += _para_events(subject, topic, v, grade, as_of_year=start_year,
                             end_year=end_year)
-        out += [f"吉凶依据：{'；'.join(why)}。"]
+        out += [f"强度依据：{'；'.join(why)}。"]
         out += [f"限度：{_limits(subject, topic, v)}"]
         out += [f"证据：{'；'.join(v.p2[:2])}"]
     return out
@@ -265,7 +272,7 @@ def _path(subject, topic, states):
     if asc == states[0][0]:
         return None
     asp = vd._aspect_between(subject, asc, states[0][0])                 # noqa: SLF001
-    return asp[0] if asp else None
+    return asp["aspect_cn"] if asp else None
 
 
 def _recs(subject, topic, states):
@@ -295,12 +302,12 @@ def _para_layout(subject, topic, states, v, grade: str) -> list[str]:
     # （等级还包含第二颗加成、成事路径、反证扣分）。
     tone = ("撑得住，属于能自己推动的类型" if grade in ("上", "中上") else
             "偏弱，得靠他人、制度或时机" if grade in ("下", "中下") else
-            "中等，成不成取决于你肯投入多久以及外部机会")
-    tail = f"综合看，这条线{tone}（本节等级：{grade}）"
+            "中等，成效取决于持续投入与外部机会（不是单次成败）")
+    tail = f"综合看，这条线{tone}（本节盘内强度：{grade}）"
     if v.reading and "关系上：" in v.reading:
         tail += "；" + v.reading.split("关系上：", 1)[1].rstrip("。")
-    if v.p3 not in ("本条按宫主自身状态断",) and "成" in v.p3:
-        tail += f"；与问事人的关系判定为「{v.p3}」"
+    if v.p3 and v.p3 != "本条按宫主自身状态断":
+        tail += f"；主题维度判断：{v.p3}"
     # v1.8.6（子代理实跑 C6）：陷/落只提示「要靠外部条件与相位补足」，**不是吉凶判决**
     # （`references/01` §3.4 明写；旧输出里多个主题只因主象征星落陷就从「中上」掉到「下」）。
     harm_note = ""
@@ -384,9 +391,9 @@ def _para_timeline(subject, topic, v) -> list[str]:
     lines += [f"　　{x}" for x in v.p4[1:]]
     windows = [x for x in v.p4 if "可用应期窗口" in x]
     if windows:
-        lines.append("　　这一段是**可以动手的窗口**（两套技法同指）；其余时间只作观察。")
+        lines.append("　　这一段仅为年度背景；精确重叠起止尚未计算，不给行动许可。")
     else:
-        lines.append("　　注意：本区间没有「两套同指」的窗口，只标值得留意的时段。")
+        lines.append("　　注意：本区间未计算精确重叠窗口；年度信号仅供背景观察。")
     return lines
 
 
@@ -471,8 +478,7 @@ def _limits(subject, topic, v) -> str:
                     "不针对某一次具体事件；具体某一场要说「提问时刻盘」（horary），本工具不产")
     if v.p3 in ("不成", "无成事机制"):
         bits.append("盘面缺「接触机制」，所以只写机制判断，不写「缘分尚可」这类安慰话")
-    bits.append("出生时间误差 > ±15 分钟时，宫头可能移宫，本条整体撤回"
-                "（先按 SKILL 第 1 层降级表处理）")
+    bits.append("出生时间影响请查本报告集中列出的敏感性分析；±15 分钟为测试场景，非已知出生误差")
     bits.append("行业与事件是从宫位/尊贵/限族**推**出来的候选，不是必然发生；"
                 "要更细就得给具体问题的年份与背景")
     return "；".join(bits) + "。"
@@ -490,7 +496,7 @@ def report_section(subject, *, start_year: int | None = None,
             f"  坐标：{_fr.tradition_cn(fr.tradition)}；"
             f"宫位＝{'整宫制（上升星座起算，自算；与引擎宫位制无关）' if fr.primary_is_whole_sign() else f'引擎宫位制（{getattr(subject, "houses_system_name", "—")}）'}；"
             f"相位＝{'整宫相位（只按星座关系）' if fr.primary_is_whole_sign() else '引擎 orb 相位'}",
-            f"  范围：{start_year}–{end_year}（应期用主星限/月限/太阳弧叠加，两套同指才算窗口）"
+            f"  范围：{start_year}–{end_year}（应期用主星限/月限/太阳弧叠加，年度叠加不等于精确行动窗口）"
             if start_year is not None and end_year is not None
             else "  本命盘（应期见 `forecast.py` 的流年产物）"]
     return head + [x.replace("**", "") for x in
@@ -517,25 +523,19 @@ def verdict_body(subject, *, start_year: int | None = None,
     if _void:
         _basics.append("月亮空亡：出生时"
                        + ("已空亡" if _void.get("is_void_of_course") else "未空亡"))
-    return ([f"## 解读（人话层：每题一卡，由 LLM 读底稿后改写）", "",
+    return ([f"## 解读（按主题阅读）", "",
              # v1.12.0：把「底色」摆在做主题之前——references/14 §1 说气质是金字塔底座
              ("> " + "；".join(_basics) + "。" if _basics else ""),
              # v1.8.6（子代理实跑 C4）：索引列的是模板全集，必须声明本版实际出了哪些主题
              f"> **本版出断语的主题共 {len(vd.TOPICS)} 个**：{_scope}。"
-             "`references/09` 的模板全集里其余条目（搬迁/出行/词讼/失物 等）本版**未逐条出断语**。",
+             "本报告只对上列主题展开，不据此裁定某次具体事件成败。",
              # v1.8.6（子代理实跑 C1）：同一结论在三处出现，得说清读哪份
              "> 同一结论在本产物里出现三次：**本节人话层**（给人读的权威版本）、"
              "下面复核区的五段式底稿（机器可核对）、`完整报告.md` 尾部的【断语】汇总（同源）。"
              "引用以**人话层**为准。", ""]
             + _render_verdicts(subject, start_year=start_year, end_year=end_year)
             + [f"## 复核（评分与依据 · 五段式底稿）", ""]
-            + narrative(subject, start_year=start_year, end_year=end_year)
-            + ["", "## agent 复核项（不影响脚本交付）", "",
-               "- 上面断语由脚本按 `references/09` 五段式生成（底稿）；**解读（人话层）由 LLM 读底稿改写**，"
-               "请按「已加载 references」清单**逐条摘 1–2 句关键句**（防假读门禁）",
-               "- 复核：吉凶等级的加减是否与盘面一致、已触发的反证条件是否会让结论改口、"
-               "应期是否满足「两套技法同指」",
-               "- 脚本**不做**的：行业定性的最终取舍、具体事件的真伪、吉凶等级的临场修正"])
+            + narrative(subject, start_year=start_year, end_year=end_year))
 
 
 def _render_verdicts(subject, *, start_year=None, end_year=None) -> list[str]:
@@ -547,10 +547,4 @@ def evidence_appendix(subject, *, start_year: int | None = None,
                       end_year: int | None = None) -> list[str]:
     """分层交付里 06 的「证据」附录：五段式（P1/P2/P4/P5）——给复核用，不占报告正文。"""
     vs = vd.build(subject, start_year=start_year, end_year=end_year)
-    return ["## 证据（五段式，供逐条复核）", ""] + vd.render(vs) + [
-        "## agent 复核项（不影响脚本交付）", "",
-        "- 上面断语由脚本按 `references/09` 五段式生成；请按「已加载 references」清单"
-        "**逐条摘 1–2 句关键句**（防假读门禁）",
-        "- 复核：吉凶等级的加减是否与盘面一致、已触发的反证条件是否会让结论改口、"
-        "应期是否满足「两套技法同指」",
-        "- 脚本**不做**的：行业定性的最终取舍、具体事件的真伪、吉凶等级的临场修正"]
+    return ["## 证据（五段式，供逐条复核）", ""] + vd.render(vs)
