@@ -207,29 +207,38 @@ def frames_figures_seven() -> float:
 
 # ── ④ 默认路径与 CLI 契约 ───────────────────────────────────────────
 
-def test_default_tradition_is_dual_and_still_reads_engine_houses_where_it_should():
-    """默认＝**两张盘**（dual）：古典层走整宫，现代层仍读引擎宫位制。
+def test_default_tradition_is_modern_and_dual_is_opt_in():
+    """v1.22.0：默认＝**现代盘**（modern）；两张盘要显式 `--tradition dual`。
 
-    这条锁的是用户的原始诉求——「一次排盘，一份古典一份现代」，
-    而不是「默认现代、要古典得记得加旗标」（那正是 v1.19.1 的病）。
+    这条锁的是本版的默认契约：常规请求只排现代盘，古典盘按需开启。
+    dual 路径仍要能给出整宫坐标（古典层），并用劫夺盘证明它与引擎坐标不同。
     """
-    assert frames.DEFAULT_TRADITION == frames.TRADITION_DUAL
-    assert frames.get_tradition() == frames.TRADITION_DUAL
+    assert frames.DEFAULT_TRADITION == frames.TRADITION_MODERN
+    assert frames.get_tradition() == frames.TRADITION_MODERN
     subj = _chart(INTERCEPTED, "P").subject
     fr = frames.resolve(subj)
-    # 默认下古典层是整宫坐标……
-    assert fr.primary_is_whole_sign() is True
-    asc_sign = fr.asc_sign
+    # 默认（modern）下古典层不切整宫：house_of_point 与引擎宫号一致
+    assert fr.primary_is_whole_sign() is False
     for p in dignity.CLASSICAL_PLANETS:
         point = dignity._point(subj, p)                            # noqa: SLF001
-        assert fr.house_of_point(point) == frames.whole_sign_house_of_sign(
-            asc_sign, str(point.sign))
-    # ……但「引擎坐标」仍然可取（现代段读的就是它），两者在劫夺盘上会不同
-    engine = [dignity._house_number(dignity._point(subj, p))       # noqa: SLF001
-              for p in dignity.CLASSICAL_PLANETS]
-    whole = [fr.house_of_point(dignity._point(subj, p))            # noqa: SLF001
-             for p in dignity.CLASSICAL_PLANETS]
-    assert engine != whole, "这张劫夺盘上两张盘本就该不同，否则用例失去鉴别力"
+        assert fr.house_of_point(point) == dignity._house_number(point)
+    # 显式 dual：古典层走整宫，且与引擎坐标在劫夺盘上确实不同
+    frames.set_tradition(frames.TRADITION_DUAL)
+    try:
+        fr = frames.resolve(subj)
+        assert fr.primary_is_whole_sign() is True
+        asc_sign = fr.asc_sign
+        for p in dignity.CLASSICAL_PLANETS:
+            point = dignity._point(subj, p)                        # noqa: SLF001
+            assert fr.house_of_point(point) == frames.whole_sign_house_of_sign(
+                asc_sign, str(point.sign))
+        engine = [dignity._house_number(dignity._point(subj, p))   # noqa: SLF001
+                  for p in dignity.CLASSICAL_PLANETS]
+        whole = [fr.house_of_point(dignity._point(subj, p))        # noqa: SLF001
+                 for p in dignity.CLASSICAL_PLANETS]
+        assert engine != whole, "这张劫夺盘上两张盘本就该不同，否则用例失去鉴别力"
+    finally:
+        frames.set_tradition(frames.DEFAULT_TRADITION)
 
 
 def test_house_system_defaults_follow_tradition():
@@ -237,12 +246,12 @@ def test_house_system_defaults_follow_tradition():
     assert frames.default_house_system(frames.TRADITION_CLASSICAL) == "W"
     # dual 必须让引擎留在象限制：否则「象限制对照」列会与主列逐行相同（空洞对照）
     assert frames.default_house_system(frames.TRADITION_DUAL) == "P"
-    # 默认流派就是 dual，所以不给 --house-system 时引擎取 P
+    # 默认流派是 modern，所以不给 --house-system 时引擎取 P
     assert frames.default_house_system() == "P"
 
 
 def test_quadrant_comparison_only_in_dual():
-    """象限制对照列只在 dual 印；而 dual 就是默认——即**默认产物里就有两张盘的对照**。"""
+    """象限制对照列只在 dual 印；v1.22.0 起默认是 modern，所以默认产物**没有**这张对照。"""
     subj = _chart(INTERCEPTED, "P").subject
     for t, want in ((frames.TRADITION_MODERN, False),
                     (frames.TRADITION_CLASSICAL, False),
@@ -250,7 +259,7 @@ def test_quadrant_comparison_only_in_dual():
         frames.set_tradition(t)
         assert frames.resolve(subj).shows_quadrant_comparison() is want, t
     frames.set_tradition(frames.DEFAULT_TRADITION)
-    assert frames.resolve(subj).shows_quadrant_comparison() is True
+    assert frames.resolve(subj).shows_quadrant_comparison() is False
 
 
 def test_unknown_tradition_is_rejected():

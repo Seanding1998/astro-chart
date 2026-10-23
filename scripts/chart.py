@@ -122,8 +122,8 @@ def render_text(params: dict, aspects: list[dict],
          f"  儒略日: {b['julian_day']}   "
          f"{'日盘' if params['diurnal'] else '夜盘'}",
          f"  黄道: {cfg['zodiac_type']}  宫位制: {cfg['house_system']}"]
-    # v1.20.0：**两张盘**各在哪一段，抬头就说清（默认 dual）。行星位置两张盘完全相同，
-    # 差的是「宫位」与「相位」两套坐标——不写这一句，读者会以为两处数字打架。
+    # v1.22.0：默认 modern＝只出现代盘；dual/classical 才印两张盘的分工。
+    # 行星位置各流派完全 same，差的是「宫位」与「相位」两套坐标——不写这句，读者会以为两处数字打架。
     if tradition == frames.TRADITION_DUAL:
         L.append(f"  现代盘: {cfg['house_system']} + 引擎 orb 相位"
                  f"（01 本命盘 / 流年 / 次限 等段）")
@@ -133,6 +133,11 @@ def render_text(params: dict, aspects: list[dict],
                  "只有「落宫」与「相位口径」不同；古典题读古典盘、现代题读现代盘")
     elif whole_sign:
         L.append("  流派: classical —— 全产物按**整宫制 + 整宫相位**（自算）")
+    else:
+        L.append(f"  流派: modern —— 现代盘（{cfg['house_system']} + 引擎 orb 相位）；"
+                 "04/06 的古典技法段按**现代坐标**印，是口径对照版，不作古典结论")
+        L.append("  ⓘ 要古典盘（整宫制 + 整宫相位）加 `--tradition classical`；"
+                 "要两盘对照加 `--tradition dual`")
     if degraded:
         L.append(f"  ⚠ 数据降级: {', '.join(degraded['affected_points'])}"
                  f"（{degraded['reason']}）")
@@ -194,13 +199,12 @@ def main() -> None:
                          "不给则按 --tradition 取默认（modern→P，classical→W，dual→P）")
     ap.add_argument("--tradition", default=frames.DEFAULT_TRADITION,
                     metavar="modern|classical|dual",
-                    help="流派坐标系。**默认 dual＝一次排盘两张盘都出**："
-                         "现代段（01-本命盘/流年/次限…）按引擎宫位制 + 引擎 orb 相位，"
-                         "古典技法段（04-宫主星/古典判定/断语取用神）按**整宫制 + 整宫相位**，"
-                         "并并排印出「象限制对照」列。"
-                         "另可选 modern（只出现代盘）、classical（只出古典盘；未显式给 "
-                         "--house-system 时默认 W）。"
-                         "古典技法一律按这里选的坐标系取数")
+                    help="流派坐标系。**默认 modern＝只出现代盘**（Placidus + 引擎 orb 相位）。"
+                         "要古典盘（整宫制 + 整宫相位 + 04/05/06 古典技法段）加 classical；"
+                         "要两盘对照加 dual。"
+                         "classical 未显式给 --house-system 时默认 W。"
+                         "古典技法一律按这里选的坐标系取数；modern 下 04/06 是**现代坐标的对照版**，"
+                         "不能当古典结论引用")
     ap.add_argument("--outdir", default=None,
                     help="产物目录；不给则在桌面建 <今天>_<盘名>/（顶层放报告、_scratch/ 放工程文件）")
     ap.add_argument("--verbose", action="store_true",

@@ -150,7 +150,7 @@ def natal_section(birth: dict, label: str, degraded: dict | None = None) -> str:
          f"  儒略日: {round(n['julian_day'], 5)}    "
          f"昼夜: {'日盘' if NATAL.is_diurnal else '夜盘'}",
          f"  黄道: {n['zodiac_type']}   宫位制: {n['houses_system_name']}"]
-    # v1.20.0：两张盘的段位分工，抬头就说清（默认 dual）
+    # v1.22.0：默认 modern＝只出现代盘；dual/classical 才印两张盘的分工。
     from lib import frames as _fr
 
     _t = _fr.get_tradition()
@@ -163,6 +163,11 @@ def natal_section(birth: dict, label: str, degraded: dict | None = None) -> str:
                  "古典题读古典盘、现代题读现代盘")
     elif _fr.is_whole_sign():
         L.append("  流派: classical —— 全产物按**整宫制 + 整宫相位**（自算）")
+    else:
+        L.append(f"  流派: modern —— 现代盘（{n['houses_system_name']} + 引擎 orb 相位）；"
+                 "04/05/06 的古典技法段按**现代坐标**印，是口径对照版，不作古典结论")
+        L.append("  ⓘ 要古典盘（整宫制 + 整宫相位）加 `--tradition classical`；"
+                 "要两盘对照加 `--tradition dual`")
     if degraded:
         L.append(f"  ⚠ 数据降级: {', '.join(degraded['affected_points'])}"
                  f"（{degraded['reason']}）")
@@ -579,13 +584,12 @@ def main() -> None:
     ap.add_argument("--gender", default="", help="男/女，仅写入报告抬头")
     ap.add_argument("--tradition", default=frames.DEFAULT_TRADITION,
                     metavar="modern|classical|dual",
-                    help="流派坐标系。**默认 dual＝一次排盘两张盘都出**："
-                         "现代段（01-本命盘/流年/次限…）按引擎宫位制 + 引擎 orb 相位，"
-                         "古典技法段（04-宫主星/古典判定/断语取用神）按**整宫制 + 整宫相位**，"
-                         "并并排印出「象限制对照」列。"
-                         "另可选 modern（只出现代盘）、classical（只出古典盘；未显式给 "
-                         "--house-system 时默认 W）。"
-                         "古典技法一律按这里选的坐标系取数")
+                    help="流派坐标系。**默认 modern＝只出现代盘**（Placidus + 引擎 orb 相位）。"
+                         "要古典盘（整宫制 + 整宫相位 + 04/05/06 古典技法段）加 classical；"
+                         "要两盘对照加 dual。"
+                         "classical 未显式给 --house-system 时默认 W。"
+                         "古典技法一律按这里选的坐标系取数；modern 下 04/06 是**现代坐标的对照版**，"
+                         "不能当古典结论引用")
     ap.add_argument("--house-system", default=None,
                     help="P=Placidus（现代默认）、W=整宫、A=等分…；"
                          "不给则按 --tradition 取默认（modern→P，classical→W，dual→P）")
@@ -820,7 +824,7 @@ def main() -> None:
                           if k != "detail"}
     # v1.6.0（C1）：记下实际使用的宫位制 id（自检据此复算，不再写死 Placidus）
     fc_params.setdefault("config", {})["house_system_id"] = hs
-    # v1.20.0：流派坐标落盘（默认 dual＝两张盘）
+    # v1.22.0：流派坐标落盘（默认 modern＝只出现代盘）
     fc_params["config"]["tradition"] = args.tradition
     fc_params["config"]["classical_coordinate"] = (
         "whole_sign+sign_aspect" if frames.is_whole_sign()

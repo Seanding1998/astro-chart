@@ -271,7 +271,7 @@ def write(outdir: str | Path, *, birth: dict, house_system_id: str,
 def render_status(result: dict) -> str:
     if not result.get("dirs"):
         return ""
-    line = f"两张盘分目录: {'、'.join(result['dirs'])}/（各含导读"
+    line = f"盘材料子目录: {'、'.join(result['dirs'])}/（各含导读"
     if DIR_CLASSICAL in result["dirs"]:
         line += "＋整宫相位表"
     line += "＋本命盘图）"

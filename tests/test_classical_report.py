@@ -27,7 +27,8 @@ SECTION_PATTERNS = "格局（引擎检测"
 @pytest.fixture(scope="module")
 def chart_report(tmp_path_factory):
     out = tmp_path_factory.mktemp("classical_chart")
-    r = run(["scripts/chart.py"] + CHART_CMDS["本人"] + ["--outdir", str(out)])
+    r = run(["scripts/chart.py"] + CHART_CMDS["本人"]
+            + ["--tradition", "dual", "--outdir", str(out)])
     assert r.returncode == 0, r.stderr[-2000:]
     return (out / "本人_report.md").read_text(encoding="utf-8")
 

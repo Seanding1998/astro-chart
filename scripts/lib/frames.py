@@ -51,15 +51,14 @@ VALID_TRADITIONS = (TRADITION_MODERN, TRADITION_CLASSICAL, TRADITION_DUAL)
 #: 各流派的**整宫坐标为主导**：古典层按整宫取数，并（dual）并列象限制对照
 WHOLE_SIGN_TRADITIONS = (TRADITION_CLASSICAL, TRADITION_DUAL)
 
-#: **默认流派＝双轨**（v1.20.0 定稿）。
+#: **默认流派＝现代盘**（v1.22.0 定稿；v1.20.0 曾默认 dual）。
 #
-# 为什么默认不是 modern：本 skill 的技法清单里**本来就有一整套古典技法**
-# （宫主星/接纳互容/偶然尊贵/宗派/hayz/围攻/传光/取用神/主星限…），
-# 也有现代技法（行运/次限/太阳弧/三限/日返月返/合盘）。一次排盘就应该**两张盘都在**：
-# 现代段读引擎宫位制那张、古典段读整宫那张——而不是让人先记得加旗标，否则又会退回
-# 「拿现代盘套古典」。
-# `--tradition modern` 仍可用（只出纯现代盘）；`classical` 只出纯古典盘。
-DEFAULT_TRADITION = TRADITION_DUAL
+# 为什么默认回到 modern：本 skill 的**主产物**是给普通用户看的本命/流年/次限报告，
+# 现代盘（Placidus + 引擎 orb 相位）是这行的通行口径；整套古典盘（整宫制 + 整宫相位 +
+# 04/05 古典技法段）只在用户**明确要古典**、或要**占卜某件具体事**时才开——
+# 后者要先确认（具体事项占卜属古典占星，盘面口径会不同），见 SKILL 第 1 层。
+# 需要时显式加 `--tradition classical`（纯古典）或 `--tradition dual`（两盘对照）。
+DEFAULT_TRADITION = TRADITION_MODERN
 
 TRADITION_CN = {
     TRADITION_MODERN: "现代（象限制）",
@@ -110,7 +109,7 @@ def validate(tradition: str) -> str:
     if t not in VALID_TRADITIONS:
         raise TraditionError(
             f"未知流派 id `{tradition}`——可选：{' / '.join(VALID_TRADITIONS)}"
-            f"（dual=双轨、默认，一次排盘两张盘都出；modern=只出现代盘；classical=只出古典盘）")
+            f"（modern=只出现代盘、默认；classical=只出古典盘；dual=两盘对照）")
     return t
 
 

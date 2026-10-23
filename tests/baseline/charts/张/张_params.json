@@ -16,8 +16,8 @@
       "house_system": "Placidus",
       "perspective": "Apparent Geocentric",
       "house_system_id": "P",
-      "tradition": "dual",
-      "classical_coordinate": "whole_sign+sign_aspect"
+      "tradition": "modern",
+      "classical_coordinate": "engine+engine_orb"
     },
     "angles": {
       "ASC 上升": 248.5995,

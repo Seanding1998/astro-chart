@@ -156,26 +156,41 @@ def test_appendix_caliber_is_kind_aware(chart_out):
     assert not re.search(r"本命[^\n]{0,60}?8\s*°", ap), "附论又把 8° 写成本命口径"
 
 
-def test_two_chart_folders_exist_and_are_registered(chart_out):
-    """v1.20.0：默认产物必须**自带两张盘**（现代盘/ + 古典盘/），且已登记进 `00-目录.md`。
+def test_default_products_have_modern_folder_only(chart_out):
+    """v1.22.0：默认（modern）产物只带 `现代盘/`，不带 `古典盘/`，且已登记进 `00-目录.md`。
 
-    为什么不走逐字节基线：这两个子目录各含一张 SVG（160 KB 上下），进 fixture 会把
+    为什么不走逐字节基线：子目录各含一张 SVG（160 KB 上下），进 fixture 会把
     fixture 撑大一个量级（`tests/_capture_baseline.py::prune_twin_dirs` 会在录完顶层哈希后
     清掉它们）。所以这里用**结构判据**看守：目录在、内容非空、目录登记里有这一行。
     """
     toc = (chart_out / "00-目录.md").read_text(encoding="utf-8")
+    d = chart_out / "现代盘"
+    assert d.is_dir(), "默认流派（modern）应给 现代盘/"
+    files = [p for p in d.iterdir() if p.is_file()]
+    assert files, "现代盘/ 是空的"
+    assert (d / "现代盘-导读.md").is_file(), "现代盘/ 缺导读"
+    assert "`现代盘/`" in toc, "00-目录.md 没有登记 现代盘/"
+    assert not (chart_out / "古典盘").exists(), \
+        "默认 modern 不该产出 古典盘/（要它请显式 --tradition dual/classical）"
+    svg = list(d.glob("*.svg"))
+    assert svg, "现代盘/ 里没有星盘图（画图失败时会这样）"
+
+
+def test_dual_products_have_both_folders(tmp_path):
+    """显式 `--tradition dual` 时两张盘的材料都要在，且古典盘带整宫相位表。"""
+    from conftest import run
+    out = tmp_path / "dual"
+    r = run(["scripts/chart.py"] + CHART_CMDS["本人"]
+            + ["--tradition", "dual", "--outdir", str(out)])
+    assert r.returncode == 0, r.stderr[-2000:]
+    toc = (out / "00-目录.md").read_text(encoding="utf-8")
     for name in ("现代盘", "古典盘"):
-        d = chart_out / name
-        assert d.is_dir(), f"缺少 {name}/（默认流派应同时给两张盘）"
-        files = [p for p in d.iterdir() if p.is_file()]
-        assert files, f"{name}/ 是空的"
+        d = out / name
+        assert d.is_dir(), f"dual 下缺少 {name}/"
         assert (d / f"{name}-导读.md").is_file(), f"{name}/ 缺导读"
         assert f"`{name}/`" in toc, f"00-目录.md 没有登记 {name}/"
-    assert (chart_out / "古典盘" / "整宫相位表.md").is_file(), \
+    assert (out / "古典盘" / "整宫相位表.md").is_file(), \
         "古典盘/ 缺整宫相位表（古典技法的相位口径就靠它核对）"
-    for name in ("现代盘", "古典盘"):
-        svg = list((chart_out / name).glob("*.svg"))
-        assert svg, f"{name}/ 里没有星盘图（画图失败时会这样）"
 
 
 def test_toc_lines_match_disk(chart_out):
