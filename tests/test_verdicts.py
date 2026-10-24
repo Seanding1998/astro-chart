@@ -96,21 +96,16 @@ def test_report_section_is_a_narrative_report(ben):
     lines = narrative.report_section(ben.subject, start_year=2026, end_year=2028)
     text = "\n".join(lines)
     assert "【断语 · 剖析】" in text
-    assert "盘内强度：" in text and "事件候选" in text
-    assert "行业清单（" in text               # 事业/财/学业会点行业
-    assert "行业性质" in text                 # v1.8.6：清单与性质是两条独立输入
-    assert "**" not in text                   # 报告是定宽纯文本，不许漏 markdown 标记
-    assert "P1 取用神" not in text            # 五段式收在分层交付的附录里，不占正文
-    # 每一节都要有「强度依据」与「限度」，否则就不像报告了
-    assert text.count("强度依据：") >= 6
-    assert text.count("限度：") >= 6
+    assert "主题证据及解读统一见 06" in text
+    assert "事件候选" not in text and "行业清单" not in text
+    assert "完整解读尚未填写" in text  # 自动排盘不伪装成已完成的人生解读。
 
 
 def test_evidence_appendix_keeps_five_sections(ben):
     from lib import narrative
 
     text = "\n".join(narrative.evidence_appendix(ben.subject))
-    for mark in ("P1 取用神", "P2 盘面事实", "P4 应期（区间）", "P5 依据与反证", "**断语**", "成色"):
+    for mark in ("P1 取用神", "P2 盘面事实", "P4 应期（区间）", "P5 依据与规则分支", "**断语**", "成色"):
         assert mark in text, mark
     # N6：执行者内部指令不再进入证据附录/交付正文
     assert "agent 复核项" not in text
@@ -127,11 +122,11 @@ def test_chart_report_contains_verdicts(tmp_path):
     assert r.returncode == 0, r.stderr[-1500:]
     report = (out / "本人_report.md").read_text(encoding="utf-8")
     assert "【断语 · 剖析】" in report
-    for topic in ("自身与性情", "求财", "事业", "感情"):
-        assert f"══ {topic} · 盘内强度：" in report, topic
-    assert "事件候选：" in report and "强度依据：" in report
+    assert "主题证据及解读统一见 06" in report
+    assert "事件候选：" not in report
     step06 = (out / "06-断语与解读.md").read_text(encoding="utf-8")
-    assert "══ " in step06 and "P1 取用神" in step06 and "P5 依据与反证" in step06
+    assert "P1 取用神" in step06 and "P5 依据与规则分支" in step06
+    assert "══ " not in step06  # 不再并列生成第二份人生评分叙事。
     assert "⛔ 待 agent 填写" not in step06     # 不再留空骨架
     data = json.loads((out / "chart-data.json").read_text(encoding="utf-8"))
     assert data["kind"] == "chart"
@@ -149,7 +144,8 @@ def test_forecast_report_contains_verdicts_with_windows(tmp_path):
     assert r.returncode == 0, r.stderr[-1500:]
     report = (out / "完整报告.md").read_text(encoding="utf-8")
     assert "【断语 · 剖析】" in report
-    assert "时间线：" in report and "事件候选" in report
+    assert "主题证据及解读统一见 06" in report
+    assert "事件候选" not in report
 
 
 # ── v1.6.0（D11 / F-15、F-16）：行业定性与年龄分层 ──────────────────────
@@ -252,7 +248,8 @@ def test_draft_marks_triggered_conditions_with_their_key():
     for line in text.splitlines():
         if line.lstrip().startswith("- （已触发）"):
             raise AssertionError(f"还有不带条件键的旧写法：{line}")
-    assert "（已触发〔" in text, "底稿里应有带条件键的已触发行"
+    assert "规则分支〔" in text and "本盘已触发" in text
+    assert "若出现" not in text  # 固定盘面分支不能冒充未来反证。
 
 
 # ── v1.8.7（回归遗留）：同一星座的行业清单只印一次 ─────────────────────────
@@ -262,15 +259,9 @@ def test_industry_list_printed_once_per_sign(ben):
     from lib import narrative
 
     text = "\n".join(narrative.report_section(ben.subject, start_year=2026, end_year=2028))
-    full = text.count("照 Lilly 的星座行业表是")
-    pointer = text.count("照的是同一份 Lilly 星座表")
-    blocks = text.count("行业清单（")
-    assert blocks == 3, f"三条线各要有一次「行业清单」字样（实得 {blocks}）"
-    assert full + pointer == 3, f"清单 = 完整 {full} + 指路 {pointer}"
-    import re
-    signs = re.findall(r"行业清单（[^）]*只[^）]*）：(\S+?) →", text)
-    assert full == len(set(signs)), f"只有**不同星座**才印完整清单（完整 {full}，星座 {signs}）"
-    assert pointer >= 1, "至少有一条线要指路（本盘同星座）"
+    assert "照 Lilly 的星座行业表是" not in text
+    assert "行业清单（" not in text  # 同星座关联不自动展开为三项行业结论。
+    assert "主题证据及解读统一见 06" in text
 
 
 def test_jargon_must_use_footnote_notes():

@@ -27,7 +27,8 @@ BASE = SKILL_ROOT / "tests" / "baseline"
 # v1.15.0：流年产物新增【留与逆行段（行运）】，每张盘多 1 行含凯龙（凯龙的留）。
 # v1.18.0：流年产物新增【三限（tertiary progression）】，张那张盘再多 1 行含凯龙
 #（三限→本命相位里命中了本命凯龙），本命盘产物不受影响。
-CHIRON_LINES = {"本人": 77, "叶": 77, "张": 82}
+# v1.28：取消第二份主题叙事，张盘少了五行重复的太阳弧凯龙引用；事件数据不变。
+CHIRON_LINES = {"本人": 77, "叶": 77, "张": 77}
 CHART_CHIRON_LINES = {"本人": 8, "叶": 5, "张": 8}
 FROZEN = SKILL_ROOT / "tests" / "frozen"
 

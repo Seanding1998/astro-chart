@@ -815,7 +815,10 @@ def _parse_review(text: str) -> dict | None:
         body = body[:nxt]
     out: dict = {"verdict": "", "final_status": "", "reviewed_at": "", "findings": [],
                  "remediated": [], "sections": text.count(REVIEW_HEADING),
-                 "raw": body.strip()}
+                 "raw": body.strip(), "scalar_errors": []}
+    for key in ("verdict", "final_status", "reviewer", "reviewed_at", "confirmation"):
+        if len(re.findall(r"^-\s*" + key + r"\s*[:：]", body, re.M)) > 1:
+            out["scalar_errors"].append(f"审查字段 {key} 重复：禁止首次或末次覆盖")
     m = re.search(r"^-\s*verdict\s*[:：]\s*(.*)$", body, re.M)
     if m:
         out["verdict"] = m.group(1).strip().strip("`")
@@ -1117,6 +1120,8 @@ def build_from_dir(outdir: str | Path, *, title: str = "", subtitle: str = "") -
             "declared": _parse_appendix_declared(appendix_text),
             "generation": data.get("generation") or {},
             "revision": data.get("revision") or {},
+            "content_contract": data.get("content_contract"),
+            "content_source": {k: data.get(k) for k in ("params", "classical", "timing", "range", "timing_evidence")},
         },
         "natal": _natal_block(data, chart=chart),
         "transit": _transit_block(data),
@@ -1268,6 +1273,8 @@ def _review_state(review: dict | None) -> str:
     """原始独立结论和执行者修正声明不能混为一次通过。"""
     if not isinstance(review, dict) or not review.get("verdict") or review.get("verdict") in ("未审查", "—", "-"):
         return "待审查"
+    if review.get("scalar_errors"):
+        return "未通过"
     verdict = str(review.get("verdict", "")).strip()
     final = str(review.get("final_status", "")).strip()
     valid = lambda x: bool(re.fullmatch(r"PASS(?:[（(]有保留[）)])?", x))
@@ -1409,7 +1416,7 @@ def _review_record_diagnostics(review: dict | None) -> list[str]:
     if not isinstance(review, dict):
         return []
     _ids, finding_errs = _finding_ids(review)
-    return finding_errs + _confirmation_diagnostics(review)
+    return list(review.get("scalar_errors") or []) + finding_errs + _confirmation_diagnostics(review)
 
 
 def _validate_review(rd: dict, *, stage: str = "delivery") -> tuple[list[str], list[str]]:
@@ -1507,6 +1514,8 @@ def review_source_errors(rd: dict, outdir: str | Path) -> list[str]:
     if src is None or not isinstance(derived, dict):
         return [f"审查记录与源记录不一致：{fname}/报告数据.json 有一侧缺独立审查结论——"
                 "请用 `generate_report.py --republish-layers` 重建，禁止手改报告数据.json"]
+    if src.get("scalar_errors"):
+        return src["scalar_errors"]
     a, b = _review_record_norm(src), _review_record_norm(derived)
     diffs = [k for k in a if a[k] != b[k]]
     if diffs:
@@ -1514,6 +1523,32 @@ def review_source_errors(rd: dict, outdir: str | Path) -> list[str]:
                 "`generate_report.py --republish-layers` 从 07 重建报告数据，"
                 "禁止手改报告数据.json/HTML"]
     return []
+
+
+def _review_panel_tokens(html: str) -> list:
+    """提取实际面板的结构及文本；拒绝缺失和重复面板。"""
+    from html.parser import HTMLParser
+    class PanelParser(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.depth = 0
+            self.tokens = []
+        def handle_starttag(self, tag, attrs):
+            classes = dict(attrs).get("class", "").split()
+            if self.depth or "review-summary" in classes:
+                self.tokens.append(("start", tag))
+                if tag not in ("br", "hr", "img", "input", "meta", "link"):
+                    self.depth += 1
+        def handle_endtag(self, tag):
+            if self.depth:
+                self.tokens.append(("end", tag))
+                self.depth -= 1
+        def handle_data(self, data):
+            if self.depth and data.strip():
+                self.tokens.append(("text", re.sub(r"\s+", " ", data.strip())))
+    parser = PanelParser()
+    parser.feed(html)
+    return parser.tokens
 
 
 def html_review_errors(rd: dict, html: str | None) -> list[str]:
@@ -1533,13 +1568,12 @@ def html_review_errors(rd: dict, html: str | None) -> list[str]:
                       f"「{state}」不一致——HTML 是陈旧/手改副本，请重建")
     if "独立审查原始结论" not in html:
         errors.append("report.html 缺少独立审查面板——HTML 是陈旧/手改副本")
-    conf = review.get("confirmation")
-    if state == "已通过" and isinstance(conf, dict):
-        for token in (str(conf.get("reviewer") or "").strip(),
-                      str(conf.get("confirmed_at") or "").strip()):
-            if token and token not in html:
-                errors.append("report.html 审查面板缺少确认记录的 reviewer/confirmed_at"
-                              "（派生 HTML 与报告数据不一致）")
+    # 对整个审查面板按 DOM 顺序比较，包含身份、有效状态及逐项确认证据。
+    # 不在整页搜索 token，避免别处的身份或历史 PASS 掩盖当前面板篡改。
+    panels = _review_panel_tokens(html)
+    expected = _review_panel_tokens(_review_panel(rd))
+    if panels != expected:
+        errors.append("report.html 独立审查面板与源记录不一致（有效状态/确认项目/证据/身份）")
     return errors
 
 
@@ -1588,6 +1622,13 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
     """
     errors: list[str] = []
     warnings: list[str] = []
+    version = str(rd.get("skill_version") or "0").split(".")
+    modern_contract = tuple(int(x) for x in version[:2] if x.isdigit()) >= (1, 28)
+    if (rd.get("meta") or {}).get("content_contract") is not None or (modern_contract and rd.get("kind") in ("chart", "forecast")):
+        from lib.content_contract import validate_report_content
+        if (rd.get("meta") or {}).get("content_contract") is None:
+            return ["v1.28 新报告缺判断链，禁止降级为旧报告兼容路径"], []
+        return validate_report_content(rd)
     md = (rd.get("md_full") or {}).get("06") or ""
     if not md:
         return errors, warnings
@@ -1895,6 +1936,12 @@ def validate(rd: dict, *, html: str | None = None, strict_look: bool = True, sta
     if html is not None:
         stats = selector_stats(html)
         errors += _html_anchor_errors(html)
+        if (rd.get("meta") or {}).get("content_contract"):
+            # 06 是唯一文字权威，实际 HTML 必须消费同一正文。
+            content = (rd.get("md_full") or {}).get("06", "")
+            expected_content = md_to_html(strip_scaffold(content), skip_title="断语与解读")
+            if expected_content and expected_content not in html:
+                errors.append("HTML 解读正文与 06 不一致，请统一重建")
         e_rev = html_review_errors(rd, html)
         if stage == "delivery":
             errors += e_rev
@@ -2214,6 +2261,8 @@ def render_html(rd: dict) -> str:
             f'<div class="verdict-box">{md_to_html(strip_scaffold(md_full[k]), skip_title=titles.get(k))}</div></section>'
             for k in verdict_keys)
         verdict_html = f'<div id="sec-verdict">{inner}</div>'
+        if not (meta.get("content_contract")):
+            verdict_html = '<p class="section-note">判断链未记录（旧报告兼容；不表示内容已通过）</p>' + verdict_html
 
     steps_html = ""
     for k in other_keys:
@@ -2347,6 +2396,14 @@ def stale_steps(rd: dict, outdir: str | Path) -> list[str]:
     """
     d = Path(outdir)
     out: list[str] = []
+    if (rd.get("meta") or {}).get("content_contract"):
+        data = json.loads(_read(d / DATA_FILE))
+        meta = rd.get("meta") or {}
+        if meta.get("content_contract") != data.get("content_contract"):
+            out.append("判断链与 chart-data.json 不同步")
+        expected_source = {k: data.get(k) for k in ("params", "classical", "timing", "range", "timing_evidence")}
+        if meta.get("content_source") != expected_source:
+            out.append("判断链事实源与 chart-data.json 不同步")
     digest = rd.get("md_digest") or {}
     full = rd.get("md_full") or {}
     for key in sorted(set(digest) | set(full)):
@@ -2440,6 +2497,12 @@ def republish(outdir: str | Path, *, validate_look: bool = True) -> dict:
     d = Path(outdir)
     data_path = d / DATA_FILE
     data = json.loads(_read(data_path))
+    # 完成内容写入后，重发布也刷新单文件报告的同源解读，避免另存一份过期文字。
+    name = ((data.get("params") or {}).get("birth") or {}).get("name", "")
+    full = d / ("完整报告.md" if data.get("kind") == "forecast" else f"{name}_report.md")
+    marker = "\n<!-- v128统一解读 -->"
+    if data.get("content_contract") and full.is_file() and marker in _read(full):
+        full.write_text(_read(full).split(marker, 1)[0] + marker + "\n" + _read(d / STEP06_FILE), encoding="utf-8")
     files = data.setdefault("files", {})
     changed: list[str] = []
     for name in list(files):

@@ -1,26 +1,7 @@
-"""断语层：把盘面事实按 `references/09` 的**五段式**落成具体断语。
+"""本命主题底稿：盘面事实、盘内资源、关系条件、时间背景与规则分支。
 
-## 为什么要有这一层
-
-用户 2026-10-03 的批评：「我之前看了你生成的报告，根本不配叫报告，里面只有星盘信息，
-没有任何断语。」——事实层（星体/宫位/相位/宫主星）不是报告，**断语**才是。
-
-本模块照 `references/09` 第四节的三条硬规矩办：
-
-1. **五段式**（§4.0）：P1 取用神 → P2 盘面事实 → P3 判断（含强度）→ P4 应期（给区间）→
-   P5 依据与反证。「缺任何一段即为失败模式」。
-2. **只引引擎真有的字段**（§4.1⑦ 的「引擎现实」等警示）：每条 P2 都必须能在报告 /
-   `_params.json` 里逐字找到；不引没印出来的东西。
-3. **可证伪**：P5 必须写「若出现…则本条改为…」——反证条件来自 §4.1–4.8 各模板第 ⑦ 行。
-
-## 口径
-
-- 「有力/无力」用**可核对的加法**：本质尊贵分（庙 5/旺 4/三分 3/界 2/面 1，陷 −5/落 −4）
-  ＋ 角宫 +2 / 续宫 +1 ＋ 逆行 −2 ＋ 燃烧 −2 ＋ 光束内 −1。给出分项，读者可自己复核。
-- 「成 / 不成 / 成而有损 / 需条件」照 §3.4 的四条路径（合相、三合六合、刑冲、光之传递），
-  并按「凶相＋接纳＝成而有损」改写。
-- 应期**必须给区间**（§4.0 P4），且尽量两套技法叠加（主星限/月限、法达、太阳弧、ZR）——
-  单技法只作「参考信号」，不单独下结论。
+评分不是人生结果。具体事项须有对象、目标、期限及受支持的方法；本模块只生成本命主题。
+现实核验项及判断链由 content_contract 统一提供，LLM 负责有依据的完整解读。
 """
 from __future__ import annotations
 
@@ -466,7 +447,7 @@ def _reading(subject, topic: Topic, states: list[tuple[str, dict, str]],
     if st["retro"]:
         cond.append("逆行，传统上提示此领域可能需要**反复调整、回头检视**；不能据此推定实际进度落后")
     if st["harm"]:
-        cond.append(f"处于{st['harm'][0]}位，底色吃力（越早独立面对越明显）")
+        cond.append(f"处于{st['harm'][0]}位，盘内状态受限，需结合支持条件解释")
     if any("燃烧" in t for t in st["tags"]):
         cond.append("燃烧，容易被更强势的力量压住")
     if st["levels_cn"]:
@@ -567,7 +548,7 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     _facts = _classical_facts(subject, frame=fr)
     if (_facts.get("void") or {}).get("is_void_of_course") and any(p == "Moon" for p, _ in chief):
         v.p2.append("月亮空亡：出生时月亮在离开当前星座前不再与其他古典行星形成入相主相位 →"
-                    "「事情悬而未决、开始的事难有结果」（references/08 §9.3；作旁证，不单独成结论）")
+                    "「持续性需结合其他支持判断」（references/08 §9.3；作旁证，不单独成结论）")
     asp = _aspect_between(subject, asc_ruler, chief[0][0], frame=fr) if chief else None
     _shared_here = bool(chief) and asc_ruler == chief[0][0]
     if asp and not _shared_here:
@@ -639,45 +620,16 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     # 两宫共主（1 宫头与本题宫头同主）→ 上面的 `asp` 是「同一颗星自比」，必然 None
     shared_ruler = bool(chief) and asc_ruler == chief[0][0]
 
-    if self_topic:
-        # 「自身」这条线没有第二个象征星可比，只按宫主星自身状态断（别拿它跟自己比相位）
-        pair_verdict, why = "本条按宫主自身状态断", "自身的象征星就是上升宫主，不存在「两者接触」问题"
-    elif path in ("合", "合相"):
-        pair_verdict, why = "成（合相，按 Lilly 的「合到精准即算」）", "两象征星以合相趋向一体"
-    elif path in ("三合", "六合"):
-        pair_verdict = "成" if main_total >= STRONG_AT else "成（需要条件）"
-        why = f"存在吉相关系（不自动等于入相或将会成事），主象征星强度 {main_total:+d}（{_grade(main_total)}）"
-    elif path in ("刑", "冲"):
-        if has_rec:
-            pair_verdict, why = "成而有损", "刑冲本主不成，但双方有接纳 → 按「凶相＋互容」改写为成事带代价"
-        else:
-            pair_verdict, why = "不成", "刑冲且无接纳（Lilly：「刑相成事我极少见到」）"
-    elif shared_ruler and len(chief) > 1:
-        # v1.6.0（独立终审 S2）：两宫共主（如 1 宫头与 6 宫头同由金星主管）时，
-        # 「问事人象征星 vs 主象征星」是拿同一颗星自比 → 必然无相位。
-        # `references/09` 要求显式声明该判据失效，**不许据此降级**。
-        pair_verdict, why = ("判据不适用",
-                             "本题主象征星就是上升宫主（角色重合）——按 `references/09` "
-                             "须声明「无接触机制」判据失效，本项不下调")
-    elif path is None and len(chief) > 1:
-        pair_verdict, why = ("无成事机制",
-                             "问事人象征星（上升宫主）与本题主象征星之间无相位——"
-                             "没有接触管道，接纳也只是「认识但不来往」")
-    else:
-        pair_verdict, why = "需条件", "盘面未给出明确的合/三合/六合或刑冲路径"
-    if states and states[0][1]["retro"] and pair_verdict.startswith("成") and not self_topic:
-        pair_verdict, why = "成而迟/反复", why + "；主象征星逆行 → 过程中有反复与延迟"
-
-    if not self_topic:
-        dimension = {"wealth":"收入与积累", "career":"发展动力与代价", "love":"关系支持与磨合",
-                     "health":"体质与消耗", "study":"学习资源与投入", "family":"家庭支持与责任",
-                     "children":"养育投入与支持", "friends":"人际支持", "relocation":"迁移条件",
-                     "journey":"出行条件", "litigation":"争议处理倾向", "lost":"财物管理与寻回倾向"}.get(topic.key, topic.name)
-        relation = ("角色重合，相位接触判据不适用" if shared_ruler else
-                    "关系有摩擦、需协调" if path in ("刑","冲") else
-                    "存在支持关系" if path in ("合","合相","三合","六合") else "缺少直接相位支持")
-        pair_verdict = f"{dimension}：{_grade(main_total)}；{relation}"
-        why = "宽泛主题只描述资源、阻力与关系条件，不由本命相位裁定某次事件成败"
+    dimension = {"self":"表达方式与行动条件", "wealth":"收入与积累", "career":"发展动力与代价",
+                 "love":"吸引、相处与承诺", "health":"体质与消耗", "study":"学习资源与投入",
+                 "family":"家庭支持与责任", "children":"养育投入与支持", "friends":"人际支持",
+                 "relocation":"迁移条件", "journey":"出行条件", "litigation":"争议处理倾向",
+                 "lost":"财物管理"}.get(topic.key, topic.name)
+    relation = ("角色重合，相位接触判据不适用" if shared_ruler else
+                "关系有摩擦、需协调" if path in ("刑", "冲") else
+                "存在支持关系" if path in ("合", "合相", "三合", "六合") else "缺少直接相位支持")
+    pair_verdict = f"{dimension}：盘内资源{_grade(main_total)}；{relation}"
+    why = "盘内刻度仅描述象征星状态；关系方向、资源与现实条件须分别解释，不裁定单次事件结果"
     v.p3 = pair_verdict
     v.strength = _grade(main_total)
     v.reading = _reading(subject, topic, states, recs,
@@ -692,17 +644,15 @@ def build_topic(subject, topic: Topic, *, start_year: int | None = None,
     # ── P4 应期（必须给区间；尽量两套技法叠加）──
     v.p4 = _timing_lines(subject, topic, start_year=start_year, end_year=end_year, frame=fr)
 
-    # ── P5 反证条件（照各模板第 ⑦ 行）──
+    # 固定盘面条件是规则分支，不是现实反证。逐项标出当前是否触发。
     trig = _triggered(subject, topic, states, path, has_rec, asc_ruler, chief, frame=fr)
-    for cond, _ in trig:
-        v.p5_falsify.append(f"⚠ **已触发**：出现「{_COND_CN.get(cond, cond)}」→ 本条要按此改写")
     known = {c for c, _ in trig}
-    for cond, rewrite in topic.falsify:
-        if cond in known:
-            # v1.8.6：带上**条件键**，让「人话层是否体现该改判」的判据能用确定的词表（见 FALSIFY_KEYWORDS）
-            v.p5_falsify.append(f"（已触发〔{cond}〕）{rewrite}")
-        else:
-            v.p5_falsify.append(f"若出现「{_COND_CN.get(cond, cond)}」则改判为「{rewrite}」")
+    for cond, _rewrite in topic.falsify:
+        supported = {"ruler_retrograde", "ruler_harm", "ruler_combust", "ruler_in_loss_houses",
+                     "no_contact", "square_with_reception", "asc_ruler_retrograde", "asc_ruler_harm", "asc_ruler_combust"}
+        state = ("已触发" if cond in known else "未触发") if cond in supported else "未计算"
+        v.p5_falsify.append(f"规则分支〔{cond}〕：{_COND_CN.get(cond, cond)}；本盘{state}。"
+                            "只调整解释权重，实际结果尚未核验。")
     v.triggered = [c for c, _ in trig]
     return v
 
@@ -811,7 +761,7 @@ def _triggered(subject, topic: Topic, states, path, has_rec, asc_ruler, chief,
         out.append(("ruler_combust", ""))
     if st["house"] in (6, 8, 12):
         out.append(("ruler_in_loss_houses", ""))
-    if path is None and chief:
+    if path is None and chief and asc_ruler != chief[0][0]:
         out.append(("no_contact", ""))
     if path in ("刑", "冲") and has_rec:
         out.append(("square_with_reception", ""))
@@ -995,28 +945,13 @@ PLAIN_TOPICS: frozenset[str] = frozenset(
 
 #: 改写要求（脚本只陈述**必须包含什么**，不提供句子——句子是解读，属 LLM）
 PLAIN_REQUIREMENTS: tuple[str, ...] = (
-    "按「一句话结论 → 凭什么 → 什么时候 → 怎么做 → 适用范围与相反条件」五件套写，3–5 段，普通人能读懂",
-    "**固定行动段**：每卡必须有一段以 `**能做的方向**：` 开头、下面**每行一条**短建议（≥2 条）；"
-    "行动段只放做法，**不要混入不确定/撤回**——那些另起 `**适用范围与相反条件**：` 段",
-    "**重点加粗**：每张卡至少 3 处 `**…**`，落在①一句话结论、②关键盘面依据（星/宫/相位/尊贵）、"
-    "③可用时间窗或撤回条件；只加粗关键词/短句，不要把整段加粗（判据会提醒少于 3 处）",
-    "**判断对象明确**：解释本主题的资源、阻力与关系条件；保留强度与反证，不把宽泛领域写成单次事件成败",
-    "**时间精度**：年度背景与切片信号分别说明，未算精确重叠起止不得称行动窗口",
-    "**不丢已触发的改判**：P5 里凡标「（已触发〔条件键〕）」的改写结论，人话层必须体现（不得写与它相反的话；判据按 `FALSIFY_KEYWORDS` 查关键词，不必照抄原句）",
-    "**不丢转介提示**：底稿里有「持牌…专业人士」句时，人话层必须保留同义提醒",
-    "术语解释**不写进正文括号**：正文只在术语首次出现处标 `[n]`（如「尊贵[1]」），卡片末尾另起一行 `**注释**`，"
-    "下面逐条列 `- [n] 术语：一句白话`（IEEE 式参考文献）；同一术语全卡只标一次；括号只留给非解释性补充（日期/数值/并列项）。"
-    "**必须说明的行话**：互容／接纳／主星限／月限／法达／太阳弧／黄道释放／主限／次限／"
-    "容许度／三分性／埃及界／入相／出相／劫夺／精准成相／共主／尊贵。判据会报「括号夹注」与「未按注释说明」",
-    "不做行为指令（不说「必须/千万别」）、不渲染恐惧、不给具体事件定论",
-    "**范围与相反条件**：引用集中敏感性实算，不重复固定十五分钟撤回模板",
-    "可复核性：紧随其后的「底稿」就是证据来源；愿意另附一段「证据」更好，但不强制",
-    "**风格与禁语（v1.8.1 定稿，照用户认可的样式）**：像跟本人说话，短句、直给、具体——"
-    "① 不写元话语：不解释自己在干什么、不写「白话就是」「（是方向，不是命令）」「本文按…规则」；"
-    "② 不引用内部流程：不出现「底稿」「判据」「本库的层级规则」「成色」这类词；"
-    "③ 不做抽象铺垫（「性质上更像…而不是…」），直接给结论与事实；"
-    "④ 能上具体说法就别用抽象名词（「过手财、钱刚捂热又得花出去」优于「先到手又出去的节奏」）；"
-    "⑤ 可用日常比喻，但不得改变事实；⑥ 不用「综上所述/值得一提的是/从这个角度看」这类填充",
+    "先归并依据写三条全盘主线，再展开十三主题，最后整理逐年变化；同源依据不算独立支持",
+    "正文按主题判断、关键依据与机制、适用条件及实际观察组织；不设统一字数、建议条数或加粗次数",
+    "直接写成立的结论，避免以不能判、本工具不证明等纠错说明开头；保留传统术语",
+    "正文结论逐项登记到 content_contract；实际经历只引用用户明确给出的材料，无材料标尚未核验",
+    "已触发的规则分支留在证据区；不得照抄规则分支为实际经历或未来事件",
+    "主星限年/月属同一技法；太阳弧年度切片不生成行动窗口，跨层精度保持一致",
+    "宫制、敏感性、术语及专业边界集中说明；建议必须回应本卡机制，无信息增量可不写",
 )
 
 #: 术语对照（脚本给材料，LLM 改写时用；也是「不许直接抛行话」的执行依据）
@@ -1069,7 +1004,7 @@ def render(verdicts: list[Verdict], *, markdown: bool = True) -> list[str]:
             L += [f"**成色**：{v.p3}（强度：{v.strength}）"
                   + (f"（锚点 {amap['P3']}）" if amap.get("P3") else ""), ""]
             blocks = [("P1 取用神", v.p1), ("P2 盘面事实", v.p2),
-                      ("P4 应期（区间）", v.p4), ("P5 依据与反证", v.p5_basis + v.p5_falsify)]
+                      ("P4 应期（区间）", v.p4), ("P5 依据与规则分支", v.p5_basis + v.p5_falsify)]
             for title, items in blocks:
                 key = title.split(" ")[0]
                 anchor = amap.get(key)

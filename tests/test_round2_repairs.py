@@ -76,8 +76,9 @@ def test_html_review_errors_badge_mismatch_and_valid():
     rd = {"meta": {"review": review}}
     bad = ('<span class="badge badge-review">终审：已通过</span>'
            '<p>独立审查原始结论：FAIL</p>')
+    # 新契约要求完整面板同源；旧桩只含标题，不能作为有效面板。
     good = ('<span class="badge badge-review-pending">终审：待确认修正</span>'
-            '<p>独立审查原始结论：FAIL</p><p>有效状态：待确认修正</p>')
+            + rr._review_panel(rd))
     assert rr.html_review_errors(rd, bad)
     assert rr.html_review_errors(rd, good) == []
 

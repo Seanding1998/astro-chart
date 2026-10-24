@@ -499,8 +499,8 @@ def report_section(subject, *, start_year: int | None = None,
             f"  范围：{start_year}–{end_year}（应期用主星限/月限/太阳弧叠加，年度叠加不等于精确行动窗口）"
             if start_year is not None and end_year is not None
             else "  本命盘（应期见 `forecast.py` 的流年产物）"]
-    return head + [x.replace("**", "") for x in
-                   narrative(subject, start_year=start_year, end_year=end_year)]
+    # 单文件报告不再另行推导人生结论；完成改写后由 06 同源写入。
+    return head + ["  主题证据及解读统一见 06；完整解读尚未填写。"]
 
 
 def verdict_body(subject, *, start_year: int | None = None,
@@ -530,12 +530,8 @@ def verdict_body(subject, *, start_year: int | None = None,
              f"> **本版出断语的主题共 {len(vd.TOPICS)} 个**：{_scope}。"
              "本报告只对上列主题展开，不据此裁定某次具体事件成败。",
              # v1.8.6（子代理实跑 C1）：同一结论在三处出现，得说清读哪份
-             "> 同一结论在本产物里出现三次：**本节人话层**（给人读的权威版本）、"
-             "下面复核区的五段式底稿（机器可核对）、`完整报告.md` 尾部的【断语】汇总（同源）。"
-             "引用以**人话层**为准。", ""]
-            + _render_verdicts(subject, start_year=start_year, end_year=end_year)
-            + [f"## 复核（评分与依据 · 五段式底稿）", ""]
-            + narrative(subject, start_year=start_year, end_year=end_year))
+             "> 各主题的盘面依据及规则分支在折叠证据区。", ""]
+            + _render_verdicts(subject, start_year=start_year, end_year=end_year))
 
 
 def _render_verdicts(subject, *, start_year=None, end_year=None) -> list[str]:

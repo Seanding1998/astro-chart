@@ -367,3 +367,11 @@ v1.27 修复契约（本节补充）：宽泛领域按资源、阻力和关系�
 主星限与月限属于同一技法，太阳弧年度切片仅为年度背景；未算精确重叠起止，不得称整年行动窗口。
 出生时间影响以三个场景敏感性结果为准；±15分钟不是用户提供的误差，不要求各卡重复固定撤回词。
 交付阶段审查失败关闭；执行者 final_status 只是修正声明，初审 FAIL 后须同一独立审查者逐项确认。
+
+
+## v1.28 内容契约维护矩阵
+
+content_contract.py ↔ SKILL/06/09/runbook ↔ test_content_contract.py；修改正文规则须同步样例及语义验收。
+compose_interpretation.py 统一生成总论/卡片/年度；report_render/product_check 共用确定性校验。
+新接口仅给单盘 chart/forecast，合盘沿用原契约。旧报告缺字段只记未记录，不自动声明稳定或通过。
+本轮未授权 commit/push：所有改动完成后记录代码指纹冻结，再审阅基线差异；不得修改 tests/frozen。

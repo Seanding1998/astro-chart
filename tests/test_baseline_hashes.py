@@ -128,7 +128,7 @@ def test_report_html_meets_look_criteria(chart_out):
 def test_step_06_and_07_content_invariants(chart_out):
     """`06` / `07` 的内容不变量：断语要素、审查落盘槽位、不出现已删协议。"""
     s06 = (chart_out / "06-断语与解读.md").read_text(encoding="utf-8")
-    for mark in ("**断语**", "P1 取用神", "P2 盘面事实", "P5 依据与反证"):
+    for mark in ("**断语**", "P1 取用神", "P2 盘面事实", "P5 依据与规则分支"):
         assert mark in s06, f"06 缺断语要素 {mark}"
     # 06 的自述只能有一种口径（F-22）——v1.8.1 起口径改成「底稿脚本生成、解读按流程补齐」
     assert "本节**底稿由脚本生成**" in s06

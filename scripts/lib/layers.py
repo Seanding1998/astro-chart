@@ -873,6 +873,9 @@ def write_layered(outdir: str | Path, *, kind: str, version: str, command: str,
         result = (sensitivity.compute(data["params"]) if (data.get("params") or {}).get("birth", {}).get("utc_datetime")
                   else {"status":"not_computed","note":"缺出生参数，未计算"})
         data["birth_time_sensitivity"] = result
+        from lib import content_contract
+        if tuple(int(x) for x in version.split(".")[:2] if x.isdigit()) >= (1, 28):
+            data["content_contract"] = content_contract.build(data)
         data["timing_evidence"] = {"status":"annual_samples_only", "precise_overlap_computed":False,
                                    "note":"主星限与月限属同一技法；太阳弧仅为年度切片，不据此计算整年行动窗口"}
         provenance_path=outdir / "_provenance.json"
@@ -885,6 +888,9 @@ def write_layered(outdir: str | Path, *, kind: str, version: str, command: str,
         provenance_path.write_text(json.dumps(provenance,ensure_ascii=False,indent=2),encoding="utf-8")
         if "01" in steps:
             steps={**steps,"01":{**steps["01"],"body":steps["01"]["body"]+["",sensitivity.markdown(result)]}}
+    if data.get("content_contract") and "06" in steps:
+        from lib import content_contract
+        steps = {**steps, "06": {**steps["06"], "body": content_contract.preface(data["content_contract"]) + steps["06"]["body"]}}
     entries: list[dict] = []
     payload: list[tuple[str, str, str]] = []
     titles = STEP_TITLES_BY_KIND.get(kind, STEP_TITLES)

@@ -214,7 +214,7 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
             # 否则报告又退回「只有星盘信息」——这是用户点名的失败模式。
             # 合盘的分步号是 01–05、断语档在 `04-断语与解读.md`，且尚未自动化（由上面的
             # 「空骨架」警告覆盖），所以这里只对 chart/forecast 判死。
-            for mark in ("**断语**", "P1 取用神", "P2 盘面事实", "P5 依据与反证", "成色"):
+            for mark in ("**断语**", "P1 取用神", "P2 盘面事实", "P5 依据与", "成色"):
                 if mark not in t:
                     rep.bad(f"{f} 缺断语要素: {mark}（报告不许只有星盘信息）")
 
@@ -268,7 +268,8 @@ def _check_layered(d: Path, rep: Report, kind: str) -> None:
                     rep.bad(f"{REPORT_FILE} 缺顶层域: {dom}")
             if not (rdata.get("md_digest") or rdata.get("md_full")):
                 rep.bad(f"{REPORT_FILE} 既没有 `md_digest` 也没有 `md_full`（正文与哈希都缺）")
-            rv = validate_report(rdata, html=None, strict_look=False, stage=rep.stage)
+            rv = validate_report(rdata, html=_read(hp) if hp.is_file() else None,
+                                 strict_look=False, stage=rep.stage)
             for e in rv["errors"]:
                 rep.bad(f"{REPORT_FILE} 校验未过: {e}")
             for w in rv["warnings"]:

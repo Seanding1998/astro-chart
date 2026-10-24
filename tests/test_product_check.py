@@ -280,6 +280,54 @@ def test_delivery_consistency_passes_after_clean_rebuild(tmp_path):
     assert rep.ok, rep.problems
 
 
+@pytest.mark.parametrize("stage", ["draft", "delivery"])
+def test_standalone_product_check_blocks_broken_html_anchor(tmp_path, stage):
+    """A3：单独产物闸门也消费 HTML 锚点判据。"""
+    d = make_forecast_dir(tmp_path)
+    _make_pass_review(d)
+    hp = d / "report.html"
+    hp.write_text(hp.read_text(encoding="utf-8").replace(
+        "</body>", '<a href="#v128_missing_target">测试链接</a></body>'), encoding="utf-8")
+    rep = product_check.check_products(d, stage=stage)
+    assert not rep.ok
+    assert any("v128_missing_target" in problem for problem in rep.problems)
+
+
+def test_conflicting_verdict_blocks_both_delivery_gates(tmp_path):
+    """A2：冲突源重发布后两道闸门均不得取首条 PASS 放行。"""
+    from lib import report_render as rr
+    d=make_forecast_dir(tmp_path)
+    _make_pass_review(d)
+    p=d/'07-独立校验.md'
+    p.write_text(p.read_text(encoding='utf-8').replace('- verdict: PASS', '- verdict: PASS\n- verdict: FAIL'),encoding='utf-8')
+    rr.republish(d)
+    rd=rr.load_report(d)
+    assert rr.validate(rd,html=(d/'report.html').read_text(encoding='utf-8'),stage='delivery')['errors']
+    assert any('重复' in x for x in product_check.check_products(d,stage='delivery').problems)
+
+
+def test_confirmation_item_tamper_blocks_both_delivery_gates(tmp_path):
+    """A1：同源有效夹具通过后，仅篡改确认项必须在两道闸门阻断。"""
+    from lib import report_render as rr
+    d=make_forecast_dir(tmp_path)
+    _make_pass_review(d)
+    p=d/'07-独立校验.md'
+    text=p.read_text(encoding='utf-8').replace('- verdict: PASS','- verdict: FAIL')
+    text=text.replace('- findings: 无','- findings: F1 S2 测试问题')
+    text=text.replace('- remediated: 无','- remediated: F1 测试修复')
+    conf={'status':'PASS','reviewer':'独立审查者（测试夹具）','confirmed_at':'2026-10-23T13:00:00+08:00',
+          'items':[{'id':'F1','status':'PASS','evidence':'仅测试证据'}]}
+    text=text.replace('- final_status: PASS', '- final_status: PASS\n- confirmation: '+json.dumps(conf,ensure_ascii=False))
+    p.write_text(text,encoding='utf-8')
+    rr.republish(d)
+    assert product_check.check_products(d,stage='delivery').ok
+    hp=d/'report.html'
+    hp.write_text(hp.read_text(encoding='utf-8').replace('F1：PASS','F1：FAIL'),encoding='utf-8')
+    rd=rr.load_report(d)
+    assert rr.validate(rd,html=hp.read_text(encoding='utf-8'),stage='delivery')['errors']
+    assert any('面板' in x for x in product_check.check_products(d,stage='delivery').problems)
+
+
 def test_delivery_blocks_json_only_review_tamper(tmp_path):
     """N2：只改报告数据.json 的 review（07 仍是未审查）必须阻断。"""
     d = make_forecast_dir(tmp_path)
