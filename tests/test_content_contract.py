@@ -264,7 +264,9 @@ def test_synthesis_trace_plan_is_pointer_validated_not_keyword_gated(source):
 
 
 def test_year_technique_pointer_must_match_technique_year_and_precision(source):
-    source['timing']['solar_arc_by_year']=[{'year':2026,'hits':[]},{'year':2025,'hits':[]}]
+    source['timing']['solar_arc']=[{'year':2026,'directed':'Moon','natal':'Venus','aspect':'sextile','orb':0.2},
+                                    {'year':2025,'directed':'Moon','natal':'Venus','aspect':'sextile','orb':0.3}]
+    source['timing']['solar_arc_by_year']={'2026':28.23}
     source['timing']['not_computed']={'solar_arc':[{'year':2026}]}
     source['skill_version']='1.28.1'
     source['timing']['profection'][0].update({'house':1,'lord_cn':'火星'})
@@ -282,18 +284,21 @@ def test_year_technique_pointer_must_match_technique_year_and_precision(source):
               'cards':[{'topic':topic,'supporting':['P'],'challenging':[],'reason':'结合相关联系与主题宫位。'}
                        for topic in topics],
           'year_techniques':[{'year':2026,'technique':'solar_arc','decision':'adopted',
-                              'evidence':['#/timing/solar_arc_by_year/0'],'reason':'该年资料用于年度背景比较。',
+                              'evidence':['#/timing/solar_arc/0'],'reason':'该年资料用于年度背景比较。',
                               'precision':'annual_background'}]}
     rd['meta']['content_contract']['synthesis_plan']=plan
     rd['meta']['content_contract']['loaded_rules']=[{'path':'references/09-断语模板与判断流程.md',
                                                      'section':'第一节','quote':'模板是**检查清单，不是填空作文**。'}]
     assert cc.validate_report_content(rd)[0] == []
+    # 真实年度角度可被读取，但没有推进接触时不能冒充主题证据。
+    plan['year_techniques'][0]['evidence']=['#/timing/solar_arc_by_year/2026']
+    assert any('旋转弧值不构成接触证据' in e for e in cc.validate_report_content(rd)[0])
     # 伪路径中虽然含有 solar_arc 字样，仍不能冒充已计算的太阳弧节点。
     plan['year_techniques'][0]['evidence']=['#/timing/not_computed/solar_arc/0']
     assert any('年度技法指针' in e for e in cc.validate_report_content(rd)[0])
-    plan['year_techniques'][0]['evidence']=['#/timing/solar_arc_by_year/1']
+    plan['year_techniques'][0]['evidence']=['#/timing/solar_arc/1']
     assert any('年度技法指针' in e for e in cc.validate_report_content(rd)[0])
-    plan['year_techniques'][0]['evidence']=['#/timing/solar_arc_by_year/0']
+    plan['year_techniques'][0]['evidence']=['#/timing/solar_arc/0']
     plan['year_techniques'][0]['precision']='exact_window'
     assert any('不得提升' in e for e in cc.validate_report_content(rd)[0])
     # 其他年度技法同样只接受明确的计算路径前缀。

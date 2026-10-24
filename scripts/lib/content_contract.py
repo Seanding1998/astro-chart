@@ -435,6 +435,15 @@ def _validate_synthesis_plan(plan, source, indexed, wanted):
                 errors.append('采用的年度技法必须附计算结果指针')
             elif any(not _valid_year_ref(source, ref, year, technique) for ref in refs):
                 errors.append('年度技法指针缺失、技法类别不符或不覆盖所登记年份')
+            elif technique == 'solar_arc' and row.get('decision') == 'adopted':
+                # 年度旋转弧值只是计算量，不能替代实际推进星与本命点的接触。
+                contacts = [pointer(source, ref) for ref in refs]
+                if not any(isinstance(item, dict)
+                           and all(isinstance(item.get(key), str) and item[key]
+                                   for key in ('directed', 'natal', 'aspect'))
+                           and isinstance(item.get('orb'), (int, float))
+                           for item in contacts):
+                    errors.append('采用太阳弧作年度主题依据须引用实际接触，旋转弧值不构成接触证据')
         if not all(coverage.values()):
             errors.append('年度技法取舍记录未逐年覆盖计算范围')
     return errors
