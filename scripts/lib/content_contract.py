@@ -66,7 +66,12 @@ def build(data):
                        'reality_status': 'not_checked', 'user_evidence': [],
                        'time_precision': 'annual_background', 'status': 'draft'})
     # 审查状态仅取真实 07 记录，不另设会与审查面板漂移的第二状态。
-    return {'version': '1.28', 'chains': chains, 'synthesis': [], 'years': []}
+    return {'version': '1.28', 'chains': chains, 'synthesis': [], 'years': [],
+            # 新生成稿要求年化宫主按“该宫行+该星”留证；旧契约缺此标记时仍可读取。
+            'profection_evidence_version': 1,
+            # 这是写作规划槽位，不含评分；逐条人工填写理由后才进入验收。
+            'synthesis_plan': {'version': '1', 'candidates': [], 'synthesis': [],
+                               'cards': [], 'year_techniques': []}}
 
 
 def preface(contract):
@@ -83,6 +88,15 @@ def preface(contract):
 
 def norm(text):
     return re.sub(r'[\s*`]', '', text)
+
+
+def _leading_year(text):
+    """只读正文开头的年度标签，不把后文提到的生日/跨年年份混作主年份。"""
+    if not isinstance(text, str):
+        return None
+    head = re.sub(r'^[\s>#\-【\[（(]+', '', text).lstrip('*`')
+    match = re.match(r'((?:19|20)\d{2})(?=\s*(?:年|年度|[-/.：:｜|]))', head)
+    return int(match.group(1)) if match else None
 
 
 def validate_report_content(rd):
@@ -103,6 +117,9 @@ def _validate_report_content(rd):
     if not isinstance(contract, dict) or contract.get('version') != '1.28':
         return ['判断链契约类型或版本错误'], []
     source = meta.get('content_source') or {}
+    version_text = str(source.get('skill_version') or rd.get('skill_version') or '0')
+    version_match = re.match(r'^(\d+)\.(\d+)\.(\d+)', version_text)
+    new_version = bool(version_match and tuple(map(int, version_match.groups())) >= (1, 28, 1))
     expected = build(source)
     chains = contract.get('chains')
     if not isinstance(chains, list) or len(chains) != len(TOPICS):
@@ -171,6 +188,12 @@ def _validate_report_content(rd):
         for y in years:
             if not y.get('text') or norm(y['text']) not in norm(blocks.get('年度主线', '')):
                 errors.append('年度主线登记与正文不一致')
+            if new_version:
+                heading_year = _leading_year(y.get('text', ''))
+                if heading_year is None:
+                    errors.append('年度主线缺结构化开头主年份标签')
+                elif heading_year != y.get('year'):
+                    errors.append('年度主线开头主年份标签与登记年份不一致')
             if y.get('precision') != 'annual_background':
                 errors.append('年度主线时间精度越界')
             for ref in y.get('evidence', []):
@@ -201,17 +224,220 @@ def _validate_report_content(rd):
                             pointer(source, ref)
                         except (KeyError, IndexError, TypeError, ValueError):
                             errors.append('年度主线引用不存在的本命事实')
+                profection_refs = []
                 for ref in y.get('evidence', []):
                     item = pointer(source, ref)
                     lord = item.get('lord_cn') if isinstance(item, dict) else None
+                    is_profection = ref.startswith('#/timing/profection/')
+                    if is_profection:
+                        house_ok = isinstance(item, dict) and isinstance(item.get('house'), int) and 1 <= item['house'] <= 12
+                        lord_ok = isinstance(item, dict) and isinstance(item.get('lord_cn'), str) and bool(item['lord_cn'].strip())
+                        if new_version and not (house_ok and lord_ok):
+                            errors.append('年度主线年化宫主证据缺合法 house/lord_cn')
+                        if (house_ok and lord_ok and
+                                (contract.get('profection_evidence_version') == 1 or new_version)):
+                            profection_refs.append((ref, item))
                     linked_lords = {fact['value'].get('name_cn')
                                     for key in claims for fact in indexed[key]['evidence']
                                     if isinstance(fact.get('value'), dict)}
                     if lord and lord not in linked_lords:
                         errors.append('年度主线未关联年主星的本命事实')
+                if profection_refs:
+                    expected_proof = []
+                    for _, item in profection_refs:
+                        expected_proof.extend(_profection_role_refs(source, item))
+                    expected_proof = list(dict.fromkeys(expected_proof))
+                    supplied = y.get('profection_evidence')
+                    if (not expected_proof or not isinstance(supplied, list)
+                            or not all(isinstance(ref, str) for ref in supplied)
+                            or not set(expected_proof) <= set(supplied)):
+                        errors.append('年度主线宫主角色证据未精确对应年化宫行及行星')
+                    else:
+                        for ref in supplied:
+                            try:
+                                pointer(source, ref)
+                            except (KeyError, IndexError, TypeError, ValueError):
+                                errors.append('年度主线宫主角色证据引用不存在')
             if any(token in y.get('text', '') for token in ('可以动手的窗口', '全年最佳', '缺第三套')):
                 errors.append('年度主线将背景升级为行动窗口或重复计数')
+    plan = contract.get('synthesis_plan')
+    if isinstance(plan, dict) and any(plan.get(k) for k in ('candidates', 'synthesis', 'cards', 'year_techniques')):
+        errors.extend(_validate_synthesis_plan(plan, source, indexed, wanted))
+    new_written = bool(new_version
+                       and all(indexed[k].get('status') == 'written' for k in indexed))
+    if new_written:
+        if not (isinstance(plan, dict) and all(plan.get(k) for k in ('candidates', 'synthesis', 'cards'))
+                and isinstance(plan.get('year_techniques'), list)):
+            errors.append('v1.28.1 完整正文必须填写可追溯综合计划')
+        if not isinstance(contract.get('loaded_rules'), list) or not contract['loaded_rules']:
+            errors.append('v1.28.1 完整正文必须登记本次实际加载的规则引用')
     return errors, warnings
+
+
+def _profection_role_refs(source, item):
+    """取年化宫位对应的整行宫主记录及其实际行星事实指针。"""
+    house, lord_cn = item.get('house'), item.get('lord_cn')
+    rulers = ((source.get('classical') or {}).get('house_rulers') or [])
+    planets = ((source.get('params') or {}).get('planets') or {})
+    for i, row in enumerate(rulers):
+        if row.get('house') != house or row.get('classical_cn') != lord_cn:
+            continue
+        for key, planet in planets.items():
+            if planet.get('name') == row.get('classical') and planet.get('name_cn') == lord_cn:
+                return [f'#/classical/house_rulers/{i}', f'#/params/planets/{key}']
+    return []
+
+
+def _valid_year_ref(source, ref, year, technique):
+    """只接受指向所选技法实际计算结果且日期/年份覆盖目标年的引用。"""
+    if not isinstance(ref, str) or not ref.startswith('#/'):
+        return False
+    try:
+        item = pointer(source, ref)
+    except (KeyError, IndexError, TypeError, ValueError):
+        return False
+    path = ref.lower()
+    categories = {
+        'tertiary_progression': ('#/tertiary/',),
+        'firdaria': ('#/timing/firdaria/',),
+        'solar_arc': ('#/timing/solar_arc/', '#/timing/solar_arc_by_year/'),
+        'solar_return': ('#/solar_returns/',),
+        'lunar_return': ('#/lunar_returns/',),
+        'transit': ('#/transit/', '#/transits/', '#/timing/transit/'),
+    }
+    # 技法名称必须是根级计算路径前缀，防止伪造字段或深层同名字段被当成证据。
+    if not any(path.startswith(prefix) for prefix in categories[technique]):
+        return False
+    if isinstance(item, dict):
+        if technique == 'firdaria':
+            # 法达 JSON 行可能按主/次限区间去重；行内 year 只是抽样标识。
+            for first_key, last_key in (('major_start', 'major_end'), ('sub_start', 'sub_end')):
+                start, end = item.get(first_key), item.get(last_key)
+                if (isinstance(start, str) and isinstance(end, str)
+                        and start[:4].isdigit() and end[:4].isdigit()
+                        and int(start[:4]) <= int(year) <= int(end[:4])):
+                    return True
+            return False
+        for key in ('year', 'target_year', 'calendar_year'):
+            if item.get(key) is not None:
+                return str(item[key]) == str(year)
+        start = next((item.get(key) for key in ('year_start', 'start')
+                      if isinstance(item.get(key), str) and item[key][:4].isdigit()), None)
+        end = next((item.get(key) for key in ('year_end', 'end')
+                    if isinstance(item.get(key), str) and item[key][:4].isdigit()), None)
+        if start or end:
+            first, last = int((start or end)[:4]), int((end or start)[:4])
+            return first <= int(year) <= last
+        for key in ('date', 'datetime'):
+            value = item.get(key)
+            if isinstance(value, str) and len(value) >= 4 and value[:4].isdigit():
+                return value[:4] == str(year)
+    # 年度映射的值有时本身是数字/表格；年份须由 JSON Pointer 的键显式给出。
+    return str(year) in ref.split('/')
+
+
+def _validate_synthesis_plan(plan, source, indexed, wanted):
+    """综合计划只校验证据可追溯及人工理由完整，不对理由做关键词或分数替代。"""
+    errors = []
+    if not isinstance(plan, dict) or plan.get('version') != '1':
+        return ['综合计划结构或版本错误']
+    candidates = plan.get('candidates')
+    if not isinstance(candidates, list):
+        return ['综合计划候选结构列表无效']
+    ids = set()
+    candidate_topics = {}
+    for candidate in candidates:
+        if not isinstance(candidate, dict) or not isinstance(candidate.get('id'), str) or candidate['id'] in ids:
+            errors.append('综合计划候选编号缺失或重复')
+            continue
+        ids.add(candidate['id'])
+        if candidate.get('decision') not in ('adopted', 'deweighted') or not candidate.get('reason', '').strip():
+            errors.append('综合计划候选须记录采用状态及人工理由')
+        topics = candidate.get('topics')
+        if not isinstance(topics, list) or not topics or not set(topics) <= set(indexed):
+            errors.append('综合计划候选主题关联无效')
+        else:
+            candidate_topics[candidate['id']] = set(topics)
+        evidence = candidate.get('evidence')
+        if not isinstance(evidence, list) or not evidence:
+            errors.append('综合计划候选缺真实结构指针')
+            continue
+        for fact in evidence:
+            ref = fact.get('ref') if isinstance(fact, dict) else None
+            if not isinstance(ref, str) or not ref.startswith(('#/aspects/', '#/patterns/', '#/classical/receptions/', '#/params/planets/', '#/classical/house_rulers/')):
+                errors.append('综合计划候选引用范围不是已计算相位、格局、接纳、宫主行或行星事实')
+                continue
+            try:
+                actual = pointer(source, ref)
+                if actual != fact.get('value'):
+                    errors.append('综合计划候选事实快照与本次计算不一致')
+                if isinstance(actual, dict) and {actual.get('p1'), actual.get('p2')} <= {'Ascendant', 'Midheaven', 'Descendant', 'Imum Coeli'}:
+                    errors.append('综合计划不得把四轴之间机械相位列为候选结构')
+            except (KeyError, IndexError, TypeError, ValueError):
+                errors.append('综合计划候选引用不存在')
+    for field, expected_count, label in (('synthesis', 3, '三条总论'), ('cards', len(indexed), '十三主题卡')):
+        rows = plan.get(field)
+        if not isinstance(rows, list) or len(rows) != expected_count:
+            errors.append(f'综合计划未覆盖{label}')
+            continue
+        seen = set()
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get('reason'), str) or not row['reason'].strip():
+                errors.append(f'综合计划{label}缺人工综合理由')
+                continue
+            key = row.get('index') if field == 'synthesis' else row.get('topic')
+            if key in seen:
+                errors.append(f'综合计划{label}存在重复项')
+            seen.add(key)
+            row_refs = []
+            ref_fields = ('evidence_ids',) if field == 'synthesis' else ('supporting', 'challenging')
+            for refs_field in ref_fields:
+                vals = row.get(refs_field, [])
+                if not isinstance(vals, list) or not set(vals) <= ids:
+                    errors.append(f'综合计划{label}引用未知候选')
+                elif field == 'cards' and any(key not in candidate_topics.get(cid, set()) for cid in vals):
+                    errors.append('综合计划主题卡关联了其他主题的结构证据')
+                else:
+                    row_refs.extend(vals)
+            if not row_refs:
+                errors.append(f'综合计划{label}缺少支持判断的结构指针')
+            if field == 'synthesis':
+                claims = row.get('claims')
+                if not isinstance(claims, list) or not claims or not set(claims) <= set(indexed):
+                    errors.append('综合计划总论缺少主题关联')
+                elif any(not candidate_topics.get(cid, set()).intersection(claims)
+                         for cid in row.get('evidence_ids', []) if cid in ids):
+                    errors.append('综合计划总论引用的结构未关联所述主题')
+        if field == 'synthesis' and seen != {1, 2, 3}:
+            errors.append('综合计划三条总论编号必须为 1 至 3')
+        if field == 'cards' and seen != set(indexed):
+            errors.append('综合计划主题卡须恰好覆盖十三主题')
+    techniques = plan.get('year_techniques')
+    if not isinstance(techniques, list):
+        errors.append('年度技法取舍记录无效')
+    else:
+        coverage = {y: False for y in wanted}
+        for row in techniques:
+            if not isinstance(row, dict):
+                errors.append('年度技法取舍项结构无效')
+                continue
+            year, technique = row.get('year'), row.get('technique')
+            refs = row.get('evidence', [])
+            if year not in coverage or technique not in ('tertiary_progression', 'firdaria', 'solar_arc', 'solar_return', 'lunar_return', 'transit'):
+                errors.append('年度技法取舍项年份或技法未知')
+                continue
+            coverage[year] = True
+            if row.get('decision') not in ('adopted', 'not_adopted') or not isinstance(row.get('reason'), str) or not row['reason'].strip():
+                errors.append('年度技法取舍须记录采用状态及人工理由')
+            if row.get('precision') != 'annual_background':
+                errors.append('年度技法取舍不得提升为月/日/事件精度')
+            if not isinstance(refs, list) or (row.get('decision') == 'adopted' and not refs):
+                errors.append('采用的年度技法必须附计算结果指针')
+            elif any(not _valid_year_ref(source, ref, year, technique) for ref in refs):
+                errors.append('年度技法指针缺失、技法类别不符或不覆盖所登记年份')
+        if not all(coverage.values()):
+            errors.append('年度技法取舍记录未逐年覆盖计算范围')
+    return errors
 
 
 def compose(data, original, payload):
@@ -233,10 +459,31 @@ def compose(data, original, payload):
         if n != 1:
             raise ValueError('主题缺失：' + chain['topic'])
     contract['synthesis'] = payload['synthesis']
-    contract['years'] = payload['years']
+    contract['years'] = copy.deepcopy(payload['years'])
+    # 新写入稿补齐年化宫位的精确角色证据；明确提供的错误指针保留并由校验阻断。
+    contract['profection_evidence_version'] = 1
+    for year_row in contract['years']:
+        # 新写作层补充结构化主年份标签；若已有年份但不符则保留原文交给验收阻断。
+        if (year_row.get('year') is not None and isinstance(year_row.get('text'), str)
+                and year_row['text'].strip() and _leading_year(year_row['text']) is None):
+            year_row['text'] = f"{year_row['year']}年：{year_row['text']}"
+        proof = []
+        for ref in year_row.get('evidence', []):
+            if ref.startswith('#/timing/profection/'):
+                try:
+                    item = pointer(data, ref)
+                    if isinstance(item, dict) and item.get('house') and item.get('lord_cn'):
+                        proof.extend(_profection_role_refs(data, item))
+                except (KeyError, IndexError, TypeError, ValueError):
+                    pass
+        proof = list(dict.fromkeys(proof))
+        if proof and 'profection_evidence' not in year_row:
+            year_row['profection_evidence'] = proof
+    if payload.get('synthesis_plan') is not None:
+        contract['synthesis_plan'] = copy.deepcopy(payload['synthesis_plan'])
     for heading, body in (
         ('全盘总论', '\n\n'.join(line['text'] for line in payload['synthesis'])),
-        ('年度主线', '\n\n'.join(y['text'] for y in payload['years']))):
+        ('年度主线', '\n\n'.join(y['text'] for y in contract['years']))):
         original = re.sub(r'^### ' + heading + r'\n.*?(?=^### |\Z)', '', original, flags=re.M | re.S)
         insertion = f'### {heading}\n\n{body}\n\n'
         if heading == '全盘总论':

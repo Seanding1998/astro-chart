@@ -983,8 +983,8 @@ def _plain_slot(v: Verdict, *, markdown: bool = True, first: bool = True) -> lis
     head = (f"**AI解读**：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）" if markdown
             else "AI解读：⛔ 待 LLM 改写（脚本只给底稿与要求，见下）")
     # 写作指令保留在 skill/runbook，不进入报告正文。
-    out = [head, "", "#### 底稿（脚本生成：判据、强度算式与锚点，供改写与复核）" if markdown
-           else "【底稿（脚本生成：判据、强度算式与锚点，供改写与复核）】", ""]
+    out = [head, "", "#### 底稿（盘面事实、强度算式与规则依据）" if markdown
+           else "【底稿（盘面事实、强度算式与规则依据）】", ""]
     return out
 
 

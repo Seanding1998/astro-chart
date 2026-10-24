@@ -317,13 +317,14 @@ def _extract_eng_info(md: str, *, skip_title: str | None = None) -> tuple[str, l
             i += 1
             continue
         # ③ 断语模板索引固定宽度块：分隔线 + 【断语模板索引…】
-        if set(ln.strip()) == {"-"} and i + 1 < len(lines) and "【断语模板索引" in lines[i + 1]:
+        if (set(ln.strip()) == {"-"} and i + 1 < len(lines)
+                and any(label in lines[i + 1] for label in ("【断语模板索引", "【主题依据索引"))):
             k = i
             block = []
             while k < len(lines) and lines[k].strip():
                 block.append(lines[k])
                 k += 1
-            add("draft", "断语模板索引（本盘的关键点）", "\n".join(block))
+            add("draft", "主题依据索引（本盘的关键点）", "\n".join(block))
             i = k
             continue
         # ④ 评分块：══ 主题 · 吉凶 ══ …（到下一个标题或下一个评分块）
@@ -1121,7 +1122,7 @@ def build_from_dir(outdir: str | Path, *, title: str = "", subtitle: str = "") -
             "generation": data.get("generation") or {},
             "revision": data.get("revision") or {},
             "content_contract": data.get("content_contract"),
-            "content_source": {k: data.get(k) for k in ("params", "classical", "timing", "range", "timing_evidence")},
+            "content_source": {k: data.get(k) for k in ("params", "classical", "timing", "range", "timing_evidence", "aspects", "patterns", "solar_returns", "lunar_returns", "tertiary", "skill_version")},
         },
         "natal": _natal_block(data, chart=chart),
         "transit": _transit_block(data),
@@ -2226,7 +2227,8 @@ def render_html(rd: dict) -> str:
         nav.append('<a class="toc-link" href="#sec-verdict">断语</a>')
     for k in other_keys:
         nav.append(f'<a class="toc-link" href="#step-{k}">{_esc(titles.get(k, k))}</a>')
-    nav.append('<a class="toc-link" href="#sec-risk">风险与反证</a>')
+    if any("反证" in md_full[k] for k in order):
+        nav.append('<a class="toc-link" href="#sec-risk">风险与反证</a>')
     nav.append('<a class="toc-link" href="#sec-review">独立审查结论</a>')
     if guide_keys:
         nav.append('<a class="toc-link" href="#sec-guide">继续深测</a>')
@@ -2401,9 +2403,11 @@ def stale_steps(rd: dict, outdir: str | Path) -> list[str]:
         meta = rd.get("meta") or {}
         if meta.get("content_contract") != data.get("content_contract"):
             out.append("判断链与 chart-data.json 不同步")
-        expected_source = {k: data.get(k) for k in ("params", "classical", "timing", "range", "timing_evidence")}
+        expected_source = {k: data.get(k) for k in (meta.get("content_source") or {})}
         if meta.get("content_source") != expected_source:
             out.append("判断链事实源与 chart-data.json 不同步")
+        from lib import reading_sources
+        out.extend(reading_sources.validate(data, _read(d / STEP06_FILE), d))
     digest = rd.get("md_digest") or {}
     full = rd.get("md_full") or {}
     for key in sorted(set(digest) | set(full)):
@@ -2483,6 +2487,11 @@ def _rewrite_toc_rows(toc: str, files: dict) -> tuple[str, list[str]]:
             changed.append(f"{name}: {old_lines}→{new_lines} 行，生成者 {old_gen}→{new_gen}")
         cells[3] = f" {new_lines} "
         cells[4] = f" {new_gen} "
+        if info.get("references") and len(cells) > 6:
+            refs = "、".join(f"`{ref}`" for ref in info["references"])
+            if cells[5].strip() != refs:
+                changed.append(f"{name}: 同步实际规则加载清单")
+            cells[5] = f" {refs} "
         out.append("|".join(cells))
     return "\n".join(out) + ("\n" if toc.endswith("\n") else ""), changed
 

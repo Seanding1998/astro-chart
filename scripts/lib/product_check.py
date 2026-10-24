@@ -491,7 +491,7 @@ def _check_forecast(d: Path, rep: Report) -> None:
     # 1b) v1.2.0 古典技法段（forecast 用【】标题）
     wanted = CLASSICAL_SECTIONS_FORECAST
     for sec in wanted:
-        if sec not in text:
+        if sec not in text and sec.replace("断语模板索引（模板全文见", "主题依据索引（规则详见") not in text:
             rep.bad(f"完整报告.md 缺古典技法段: {sec}")
     for mark in CLASSICAL_METHOD_MARKS:
         if mark not in text:
@@ -630,7 +630,7 @@ def _check_chart(d: Path, rep: Report) -> None:
         # v1.2.0 古典技法段（chart 用纯文本标题；本命盘无流年范围，故不含应期节点段）
         text = _read(report_path)
         for sec in CLASSICAL_SECTIONS_CHART:
-            if sec not in text:
+            if sec not in text and sec.replace("断语模板索引（模板全文见", "主题依据索引（规则详见") not in text:
                 rep.bad(f"{report_path.name} 缺古典技法段: {sec}")
         for mark in CLASSICAL_METHOD_MARKS:
             if mark not in text:

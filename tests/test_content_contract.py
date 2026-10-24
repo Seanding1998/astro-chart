@@ -9,9 +9,10 @@ from lib import content_contract as cc, report_render as rr
 @pytest.fixture
 def source():
     return {'params': {'config': {'tradition': 'dual'}, 'planets': {
-        'mars': {'name': 'Mars', 'retrograde': True, 'absolute_degree': 135.28}}},
-        'classical': {'house_rulers': [{'house': h, 'classical': 'Mars', 'ruler_house': 11}
-                                      for h in range(1, 13)]},
+        'mars': {'name': 'Mars', 'name_cn': '火星', 'retrograde': True, 'absolute_degree': 135.28}}},
+        'aspects': [{'aspect': 'square', 'p1': 'Mars', 'p2': 'Saturn'}],
+        'patterns': [], 'classical': {'house_rulers': [{'house': h, 'classical': 'Mars', 'classical_cn': '火星', 'ruler_house': 11}
+                                      for h in range(1, 13)], 'receptions': {'mutual': []}},
         'timing': {'profection': [{'year': 2026}]},
         'range': {'start_year': 2026, 'end_year': 2026}}
 
@@ -77,6 +78,17 @@ def test_old_missing_vs_new_missing_contract(source):
     assert rr._validate_plain_layer(new)[0]
 
 
+def test_v1281_complete_content_requires_plan_and_loaded_rules_but_v1280_stays_readable(source):
+    source['skill_version']='1.28.1'
+    rd=written(source)
+    errors=cc.validate_report_content(rd)[0]
+    assert any('综合计划' in e for e in errors)
+    assert any('规则引用' in e for e in errors)
+    source['skill_version']='1.28.0'
+    legacy=written(source)
+    assert not any('综合计划' in e or '规则引用' in e for e in cc.validate_report_content(legacy)[0])
+
+
 @pytest.mark.parametrize('field', ['verdict','final_status','reviewer','reviewed_at','confirmation'])
 def test_duplicate_review_scalars_fail_closed(field):
     text='## 独立审查结论\n- verdict: PASS\n- reviewer: 甲\n- reviewed_at: 2026-10-23T12:00:00+08:00\n'
@@ -130,16 +142,201 @@ def test_annual_timing_evidence_cannot_replace_natal_facts(source, field):
     assert any('年度主线' in e for e in cc.validate_report_content(rd)[0])
 
 
+def zhang_annual_source():
+    """张盘 H4/H5 同为土星，复现仅凭同名星借用错宫角色的漏洞。"""
+    planets = {'saturn': {'name': 'Saturn', 'name_cn': '土星', 'absolute_degree': 20.0}}
+    rulers = [
+        {'house': h, 'classical': 'Saturn' if h in (4, 5) else 'Mars',
+         'classical_cn': '土星' if h in (4, 5) else '火星', 'ruler_house': 7}
+        for h in range(1, 13)
+    ]
+    return {'params': {'config': {'tradition': 'dual'}, 'planets': planets},
+            'classical': {'house_rulers': rulers},
+            'timing': {'profection': [
+                {'year': 2026, 'house': 4, 'lord_cn': '土星', 'year_start': '2026-02-14', 'year_end': '2027-02-14'},
+                {'year': 2027, 'house': 5, 'lord_cn': '土星', 'year_start': '2027-02-14', 'year_end': '2028-02-14'},
+            ]}, 'range': {'start_year': 2026, 'end_year': 2027}}
+
+
+def test_profection_role_requires_exact_house_ruler_row_and_planet(source):
+    data = zhang_annual_source()
+    rd = written(data)
+    contract = rd['meta']['content_contract']
+    assert contract['profection_evidence_version'] == 1
+    # 模拟 H5 只因 H4 的 Saturn 在家宅链中出现而被错误接受。
+    contract['years'] = [
+        {'year': 2026, 'text': '2026年核对家庭结构。', 'precision': 'annual_background',
+         'evidence': ['#/timing/profection/0'], 'claims': ['family'],
+         'natal_evidence': [f['ref'] for f in next(x for x in contract['chains'] if x['id']=='family')['evidence']],
+         'profection_evidence': ['#/classical/house_rulers/3', '#/params/planets/saturn']},
+        {'year': 2027, 'text': '2027年核对子女投入。', 'precision': 'annual_background',
+         'evidence': ['#/timing/profection/1'], 'claims': ['family'],
+         'natal_evidence': [f['ref'] for f in next(x for x in contract['chains'] if x['id']=='family')['evidence']],
+         # 错用 H4 行，尽管 H4/H5 都是土星，也必须阻断。
+         'profection_evidence': ['#/classical/house_rulers/3', '#/params/planets/saturn']},
+    ]
+    rd['md_full']['06'] = rd['md_full']['06'].replace('2026年核对资源分配。', '2026年核对家庭结构。')
+    rd['md_full']['06'] += '\n2027年核对子女投入。\n'
+    errors, _ = cc.validate_report_content(rd)
+    assert any('宫主角色' in e for e in errors)
+    rd['meta']['content_source']['skill_version']='1.28.1'
+    contract.pop('profection_evidence_version')
+    assert any('宫主角色' in e for e in cc.validate_report_content(rd)[0])
+    # v1.28 历史报告不含新字段时仍能读取；下一次 compose 会升级到显式角色校验。
+    for row in contract['years']:
+        row.pop('profection_evidence')
+    rd['meta']['content_source']['skill_version']='1.28.0'
+    assert not any('宫主角色' in e for e in cc.validate_report_content(rd)[0])
+
+
+def test_v1281_profection_requires_legal_house_and_lord_even_if_marker_removed(source):
+    data=zhang_annual_source()
+    data['skill_version']='1.28.1'
+    data['range']['end_year']=2026
+    rd=written(data)
+    rd['meta']['content_contract'].pop('profection_evidence_version')
+    rd['meta']['content_contract']['years'][0]['profection_evidence']=['#/classical/house_rulers/3','#/params/planets/saturn']
+    data['timing']['profection'][0].pop('house')
+    data['timing']['profection'][0].pop('lord_cn')
+    errors=cc.validate_report_content(rd)[0]
+    assert any('缺合法 house/lord_cn' in e for e in errors),errors
+
+
+def test_v1281_year_heading_detects_drift_but_allows_later_birthday_year(source):
+    source['skill_version']='1.28.1'
+    rd=written(source)
+    text='2027年按生日切换，之后仍参考2028年起止日。'
+    row=rd['meta']['content_contract']['years'][0]
+    row['text']=text
+    rd['md_full']['06']=rd['md_full']['06'].replace('2026年核对资源分配。',text)
+    assert any('开头主年份标签' in e for e in cc.validate_report_content(rd)[0])
+    row['text']='2026年按生日切换，之后仍参考2027年起止日。'
+    rd['md_full']['06']=rd['md_full']['06'].replace(text,row['text'])
+    assert not any('开头主年份标签' in e for e in cc.validate_report_content(rd)[0])
+
+
+def test_old_compose_payload_is_enriched_with_exact_profection_role(source):
+    data = zhang_annual_source()
+    rd=written(data)
+    contract=rd['meta']['content_contract']
+    contract['years'] = [
+                   {'year': 2026, 'text': '2026年核对家庭结构。', 'precision': 'annual_background',
+                    'evidence': ['#/timing/profection/0'], 'claims': ['family'],
+                    'natal_evidence': [f['ref'] for f in next(x for x in contract['chains'] if x['id']=='family')['evidence']]},
+                   {'year': 2027, 'text': '2027年核对子女投入。', 'precision': 'annual_background',
+                    'evidence': ['#/timing/profection/1'], 'claims': ['family'],
+                    'natal_evidence': [f['ref'] for f in next(x for x in contract['chains'] if x['id']=='family')['evidence']]},
+               ]
+    cards=rd['md_full']['06'].split('### 自身与性情',1)[1].split('### 年度主线',1)[0]
+    syn='\n\n'.join(x['text'] for x in contract['synthesis'])
+    rd['md_full']['06']='## 正文\n\n### 全盘总论\n\n'+syn+'\n\n### 自身与性情'+cards
+    rd['md_full']['06']+='\n\n### 年度主线\n\n2026年核对家庭结构。\n\n2027年核对子女投入。\n'
+    data['content_contract']=contract
+    payload={'cards':{},'synthesis':contract['synthesis'],'years':contract['years']}
+    for ch in contract['chains']:
+        payload['cards'][ch['id']]={k:ch[k] for k in ('conclusion','scope','counter_condition')}
+        payload['cards'][ch['id']]['body']='\n\n'.join(payload['cards'][ch['id']].values())
+    _, _ = cc.compose(data,rd['md_full']['06'],payload)
+    enriched = cc.compose(data,rd['md_full']['06'],payload)[0]
+    assert enriched['years'][0]['profection_evidence'] == ['#/classical/house_rulers/3','#/params/planets/saturn']
+    assert enriched['years'][1]['profection_evidence'] == ['#/classical/house_rulers/4','#/params/planets/saturn']
+    # 新规则要求正确证据存在，不要求删去其他有用且可解析的本命证据。
+    enriched['years'][1]['profection_evidence'].append('#/classical/house_rulers/0')
+    rd['meta']['content_contract'] = enriched
+    assert cc.validate_report_content(rd)[0] == []
+
+
+def test_synthesis_trace_plan_is_pointer_validated_not_keyword_gated(source):
+    rd=written(source)
+    topics=('self','wealth','career','love','health','study','family','children','friends','relocation','journey','litigation','lost')
+    plan={'version':'1','candidates':[{'id':'C1','evidence':[{'ref':'#/aspects/0','value':{'aspect':'square','p1':'Mars','p2':'Saturn'}}],
+                                      'decision':'adopted','reason':'该联系直接牵动主题判断。','topics':list(topics)}],
+          'synthesis':[{'index':i,'evidence_ids':['C1'],'claims':['career'],'reason':'支持与压力依具体主题解释。'} for i in range(1,4)],
+          'cards':[{'topic':k,'supporting':['C1'],'challenging':[],'reason':'结合该结构及其限制解释。'} for k in topics],
+          'year_techniques':[{'year':2026,'technique':'solar_arc','decision':'not_adopted','evidence':[],'reason':'本段聚焦年度主限，太阳弧未提供独立主题增量。','precision':'annual_background'}]}
+    rd['meta']['content_contract']['synthesis_plan']=plan
+    assert cc.validate_report_content(rd)[0] == []
+    # 同义改写人工理由不依赖关键词；事实指针快照仍须与原始数据相符。
+    rd['meta']['content_contract']['synthesis_plan']['candidates'][0]['reason']='把此联系放入主题脉络一起判断。'
+    assert cc.validate_report_content(rd)[0] == []
+    rd['meta']['content_contract']['synthesis_plan']['candidates'][0]['evidence'][0]['value']['p2']='Moon'
+    assert any('综合计划' in e for e in cc.validate_report_content(rd)[0])
+
+
+def test_year_technique_pointer_must_match_technique_year_and_precision(source):
+    source['timing']['solar_arc_by_year']=[{'year':2026,'hits':[]},{'year':2025,'hits':[]}]
+    source['timing']['not_computed']={'solar_arc':[{'year':2026}]}
+    source['skill_version']='1.28.1'
+    source['timing']['profection'][0].update({'house':1,'lord_cn':'火星'})
+    rd=written(source)
+    year_row=rd['meta']['content_contract']['years'][0]
+    year_row['claims']=['self']
+    year_row['natal_evidence']=[f['ref'] for f in next(
+        x for x in rd['meta']['content_contract']['chains'] if x['id']=='self')['evidence']]
+    year_row['profection_evidence']=[
+        '#/classical/house_rulers/0','#/params/planets/mars']
+    topics=('self','wealth','career','love','health','study','family','children','friends','relocation','journey','litigation','lost')
+    plan={'version':'1','candidates':[{'id':'P','evidence':[{'ref':'#/aspects/0','value':source['aspects'][0]}],
+                                       'decision':'adopted','reason':'该相位进入主题比较。','topics':list(topics)}],
+          'synthesis':[{'index':i,'evidence_ids':['P'],'claims':['career'],'reason':'按职业议题组织证据。'} for i in range(1,4)],
+              'cards':[{'topic':topic,'supporting':['P'],'challenging':[],'reason':'结合相关联系与主题宫位。'}
+                       for topic in topics],
+          'year_techniques':[{'year':2026,'technique':'solar_arc','decision':'adopted',
+                              'evidence':['#/timing/solar_arc_by_year/0'],'reason':'该年资料用于年度背景比较。',
+                              'precision':'annual_background'}]}
+    rd['meta']['content_contract']['synthesis_plan']=plan
+    rd['meta']['content_contract']['loaded_rules']=[{'path':'references/09-断语模板与判断流程.md',
+                                                     'section':'第一节','quote':'模板是**检查清单，不是填空作文**。'}]
+    assert cc.validate_report_content(rd)[0] == []
+    # 伪路径中虽然含有 solar_arc 字样，仍不能冒充已计算的太阳弧节点。
+    plan['year_techniques'][0]['evidence']=['#/timing/not_computed/solar_arc/0']
+    assert any('年度技法指针' in e for e in cc.validate_report_content(rd)[0])
+    plan['year_techniques'][0]['evidence']=['#/timing/solar_arc_by_year/1']
+    assert any('年度技法指针' in e for e in cc.validate_report_content(rd)[0])
+    plan['year_techniques'][0]['evidence']=['#/timing/solar_arc_by_year/0']
+    plan['year_techniques'][0]['precision']='exact_window'
+    assert any('不得提升' in e for e in cc.validate_report_content(rd)[0])
+    # 其他年度技法同样只接受明确的计算路径前缀。
+    source['timing']['not_computed']['firdaria']=[{'year':2026}]
+    plan['year_techniques'].append({'year':2026,'technique':'firdaria','decision':'adopted',
+                                    'evidence':['#/timing/not_computed/firdaria/0'],
+                                    'reason':'此项仅用于检验路径来源。','precision':'annual_background'})
+    assert any('年度技法指针' in e for e in cc.validate_report_content(rd)[0])
+
+
+def test_synthesis_plan_excludes_mechanical_axis_pair(source):
+    source['aspects'][0]={'aspect':'square','p1':'Ascendant','p2':'Midheaven'}
+    rd=written(source)
+    rd['meta']['content_contract']['synthesis_plan']={
+        'version':'1','candidates':[{'id':'axis','evidence':[{'ref':'#/aspects/0','value':source['aspects'][0]}],
+                                     'decision':'adopted','reason':'手动候选理由。','topics':['career']}],
+        'synthesis':[{'index':i,'evidence_ids':['axis'],'claims':['career'],'reason':'职业主题综合理由。'} for i in range(1,4)],
+        'cards':[{'topic':t,'supporting':['axis'],'challenging':[],'reason':'主题综合理由。'}
+                 for t in ('self','wealth','career','love','health','study','family','children','friends','relocation','journey','litigation','lost')],
+        'year_techniques':[{'year':2026,'technique':'solar_arc','decision':'not_adopted','evidence':[],
+                            'reason':'此年不引入该技法。','precision':'annual_background'}]}
+    assert any('四轴之间机械相位' in e for e in cc.validate_report_content(rd)[0])
+
+
+def test_firdaria_period_reference_uses_real_interval_not_sample_year(source):
+    source['timing']['firdaria']=[{'year':2027,'major_start':'2016-01-30','major_end':'2029-01-29',
+                                   'sub_start':'2027-03-22','sub_end':'2029-01-29'}]
+    assert cc._valid_year_ref(source,'#/timing/firdaria/0',2028,'firdaria')
+    assert not cc._valid_year_ref(source,'#/timing/firdaria/0',2031,'firdaria')
+
+
 def test_compose_clears_unfinished_engineering_instructions(source):
     rd=written(source)
     c=rd['meta']['content_contract']
-    payload={'cards':{},'synthesis':c['synthesis'],'years':c['years']}
+    payload={'cards':{},'synthesis':c['synthesis'],'years':copy.deepcopy(c['years'])}
+    payload['years'][0]['text']='家宅主题需要结合支持与责任判断。'
     for ch in c['chains']:
         body='\n\n'.join(ch[k] for k in ('conclusion','scope','counter_condition'))
         payload['cards'][ch['id']]={**{k:ch[k] for k in ('conclusion','scope','counter_condition')},'body':body}
     md='门禁自检：底稿已生成；解读与 references 摘录由交付流程补齐\n\n## 正文\n'+rd['md_full']['06']
     source['content_contract']=cc.build(source)
     contract,text=cc.compose(source,md,payload)
+    assert contract['years'][0]['text'].startswith('2026年：')
     assert '按交付流程补齐' not in text and '摘录由交付流程补齐' not in text
     assert '实际内容验收见 07' in text
     source['content_contract']=contract
@@ -167,6 +364,15 @@ def test_completed_chart_cli_preserves_product_contract(tmp_path, tradition):
         payload['cards'][ch['id']]={'conclusion':conclusion,'scope':scope,'counter_condition':counter,
                                    'body':'\n\n'.join((conclusion,scope,counter))}
     payload['synthesis']=[{'text':f'主线{i}：资源安排与责任条件。','claims':['wealth','career']} for i in range(3)]
+    topics=[ch['id'] for ch in data['content_contract']['chains']]
+    candidate={'id':'C1','evidence':[{'ref':'#/aspects/0','value':data['aspects'][0]}],
+               'decision':'adopted','reason':'把真实相位纳入主题综合，权重由人工判断。','topics':topics}
+    payload['loaded_rules']=[{'path':'references/09-断语模板与判断流程.md','section':'第一节',
+                              'quote':'模板是**检查清单，不是填空作文**。'}]
+    payload['synthesis_plan']={'version':'1','candidates':[candidate],
+        'synthesis':[{'index':i,'claims':['career','wealth'],'evidence_ids':['C1'],'reason':'按议题联系整理支持与压力。'} for i in range(1,4)],
+        'cards':[{'topic':t,'supporting':['C1'],'challenging':[],'reason':'结合实际依据与适用范围。'} for t in topics],
+        'year_techniques':[]}
     p=tmp_path/'解读输入.json';p.write_text(json.dumps(payload,ensure_ascii=False),encoding='utf-8')
     result=run(['scripts/compose_interpretation.py','--outdir',str(d),'--from',str(p)])
     assert result.returncode == 0,result.stdout[-1500:]+result.stderr[-1500:]

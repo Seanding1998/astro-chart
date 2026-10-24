@@ -19,7 +19,7 @@ CHARTS = {n: BASELINE / "charts" / n / f"{n}_params.json"
           for n in ("本人", "叶", "张")}
 SECTION_RULERS = "宫主星与接纳互容（古典技法）"
 SECTION_TIMING = "应期节点（主星限·月限·法达·太阳弧·ZR·主限）"
-SECTION_TEMPLATE = "断语模板索引"
+SECTION_TEMPLATE = "主题依据索引"
 #: v1.8.0：格局段也是**追加**的新段落（插在本命段之后、古典技法段之前）
 SECTION_PATTERNS = "格局（引擎检测"
 

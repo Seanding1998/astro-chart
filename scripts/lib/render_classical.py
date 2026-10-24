@@ -19,7 +19,7 @@ from lib.report import pad
 RULE_CHAR = "-"
 TITLE_HOUSE = "宫主星与接纳互容（古典技法）"
 TITLE_TIMING = "应期节点（主星限·月限·法达·太阳弧·ZR·主限）"
-TITLE_TEMPLATE = "断语模板索引（模板全文见 references/09）"
+TITLE_TEMPLATE = "主题依据索引（规则详见 references/09）"
 #: v1.12.0：把 references/11–14 里「只有判据、没有字段」的几项接上引擎后新增的两段
 TITLE_JUDGE = "古典判定（得宗派·生命主·气质）"
 TITLE_STRUCTURE = "古典判定（围攻·传光·东西方与速度·月亮空亡）"
@@ -272,7 +272,7 @@ def template_index_block(subject, start_year: int | None = None, *,
     """本盘适用的断语模板索引：只给「该看哪些点」，规则全文见 references/09。"""
     rulers = {r["house"]: r for r in dignity.house_rulers(subject)}
     L = _head(TITLE_TEMPLATE, width, bracket, ANCHOR_TEMPLATE)
-    L.append("  用法：下面是**本盘的关键点**；模板规则、成败判据、反证条件见 references/09")
+    L.append("  下表汇总本盘各主题的宫主与落宫；解释规则与适用条件见 references/09")
     ti_rows = []
     for name, houses, why in TEMPLATE_KEYS:
         parts = []
