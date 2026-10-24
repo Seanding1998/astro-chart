@@ -12,6 +12,8 @@
 
 ## 1. 先读哪三行
 
+v1.28.2 增加读者注释连接：同步 `content_contract.py`、`references/15` 第六节、P11 和跑单手册。检查正文引用与通用/卡末注释一一对应，保持旧报告兼容；不得用固定注释数量或编号齐全替代解释质量验收。
+
 v1.28.1 的内容机制修复须同时核对 `content_contract.py` 的结构取舍/年度角色证据、
 `reading_sources.py` 的真实规则摘录与目录登记，以及 `references/15-全盘综合与年度取舍.md`。
 确定性校验与独立解释质量审查分别记录；已生成卡片数量不作为解释充分性的判据。
@@ -67,6 +69,7 @@ astro-chart/
 
 | 改了 | 必须同步 | 怎么验证 |
 |---|---|---|
+| 正文与读者注释契约 | `content_contract.py`、`references/15` 第六节、`references/06` 与 `09`、P11、跑单手册 | 注释结构/渲染/旧报告回归，实际阅读正文与注释，再跑发布闸门 |
 | `SKILL.md` frontmatter `metadata.version` | `CHANGELOG.md` 顶部条目、`README.md`「当前版本」、`git tag` | `check_release_consistency.py` |
 | 任何**文档里写死的数字**（阈值/分块/容许度/引擎版本/星历字节数/orb 实测值/一致性项数） | 对应代码常量（`selfcheck` / `ephemeris` / `contexts` / `requirements.txt` / 基线 fixture） | `check_release_consistency.py` |
 | `references/` 领域知识文件的增删改名 | `SKILL.md` 第 5 层的加载路由表 | `check_release_consistency.py` |

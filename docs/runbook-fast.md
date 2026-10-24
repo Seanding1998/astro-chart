@@ -259,3 +259,8 @@ venv/Scripts/python.exe scripts/product_check.py "<产物目录>"               
 
 
 审查记录须有稳定 `reviewer` 与带时区 `reviewed_at`；confirmation.reviewer 必须与原reviewer相同，confirmed_at为合法带时区ISO时间且不早于初审。文本字段只作过程留痕，不替代真实独立审查授权。
+
+
+## 读者注释分层（v1.28.2）
+
+生成解读前加载 `references/15-全盘综合与年度取舍.md` 第六节。在写入输入登记 `reader_notes.glossary` 与 `reader_notes.cards`，使用中文主题名；通用术语用 [G1] 引用，卡内特殊口径用 [1] 引用。无需注释时显式空登记，不硬凑数量。正文先说机制与判断，不堆角距对账或纠错句；关键条件仍在正文。先用 compose 的 --check 验证连接，再实际写入并审阅 06/完整报告/HTML；人工另核必要解释是否遗漏、注释是否准确以及正文是否自然，不能用编号齐全代替内容验收。

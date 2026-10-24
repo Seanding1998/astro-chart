@@ -8,7 +8,7 @@ license: AGPL-3.0
 
 metadata:
 
-  version: "1.28.1"
+  version: "1.28.2"
 
   category: astrology
 
@@ -1086,7 +1086,7 @@ venv/Scripts/python.exe scripts/release_check.py             # 发布前全量
 
 正文直接陈述成立的判断；不以“不能判”“本工具不证明”等纠错说明开头。
 不固定字数、建议条数、小标题和加粗次数；资料不足时允许短卡。建议须对应具体机制。
-术语、专业边界、宫制与敏感性集中说明，证据及内部字段留在折叠区。
+通用术语、专业边界及敏感性集中说明；影响具体判断的口径差异用正文编号与卡末注释解释，完整证据及内部字段留在折叠区。正文/注释分层与 reader_notes 契约见 `references/15-全盘综合与年度取舍.md` 第六节。
 主星限年/月为同一技法，太阳弧仅为年度切片；未算重叠区间不得称精确行动窗口。
 
 新报告通过 `scripts/compose_interpretation.py --outdir <目录> --from <内容JSON> --check`

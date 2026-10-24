@@ -76,6 +76,10 @@ def test_old_missing_vs_new_missing_contract(source):
     assert '未记录' in cc.validate_report_content(old)[1][0]
     new={'kind':'chart','skill_version':'1.28.0','md_full':{'06':''}}
     assert rr._validate_plain_layer(new)[0]
+    # 即使顶层版本被删，事实快照的新版本也不能走旧报告兼容路径。
+    snapshot_only = {'kind': 'forecast', 'meta': {'content_source': {'skill_version': '1.28.2'}},
+                     'md_full': {'06': ''}}
+    assert rr._validate_plain_layer(snapshot_only)[0]
 
 
 def test_v1281_complete_content_requires_plan_and_loaded_rules_but_v1280_stays_readable(source):
@@ -87,6 +91,94 @@ def test_v1281_complete_content_requires_plan_and_loaded_rules_but_v1280_stays_r
     source['skill_version']='1.28.0'
     legacy=written(source)
     assert not any('综合计划' in e or '规则引用' in e for e in cc.validate_report_content(legacy)[0])
+
+
+def test_reader_notes_optional_for_v1281_and_required_for_v1282_complete_body(source):
+    source['skill_version'] = '1.28.1'
+    old = written(source)
+    old['meta']['content_source']['skill_version'] = '1.28.1'
+    assert not any('reader_notes' in e for e in cc.validate_report_content(old)[0])
+    # 即使旧产物快照仍写 1.28.1，新源码报告版本也必须触发登记门禁。
+    old['skill_version'] = '1.28.2'
+    errors = cc.validate_report_content(old)[0]
+    assert any('必须显式登记 reader_notes' in e for e in errors)
+
+
+def test_compose_renders_structured_notes_and_allows_free_wording(source):
+    rd = written(source)
+    data = copy.deepcopy(source)
+    data['skill_version'] = '1.28.0'  # 此用例只隔离注释行为，不重复 1.28.1 写作计划门禁。
+    data['content_contract'] = copy.deepcopy(rd['meta']['content_contract'])
+    cards = {}
+    first_topic = data['content_contract']['chains'][0]['topic']
+    second_topic = data['content_contract']['chains'][1]['topic']
+    for chain in data['content_contract']['chains']:
+        body = '\n\n'.join(chain[k] for k in ('conclusion', 'scope', 'counter_condition'))
+        if chain['topic'] == first_topic:
+            body += ' [1] [G1]'
+        if chain['topic'] == second_topic:
+            body += ' [1]'
+        cards[chain['id']] = {k: chain[k] for k in ('conclusion', 'scope', 'counter_condition')}
+        cards[chain['id']]['body'] = body
+    payload = {'cards': cards, 'synthesis': copy.deepcopy(rd['meta']['content_contract']['synthesis']),
+               'years': copy.deepcopy(rd['meta']['content_contract']['years']),
+               'reader_notes': {
+                   'glossary': [{'id': 'G1', 'text': '这里用自己的话解释术语，表达不受固定句式限制。'}],
+                   'cards': {first_topic: [{'id': '1', 'text': '此编号只属于本卡。'}],
+                             second_topic: [{'id': '1', 'text': '另一张卡可以重复局部编号。'}]}}}
+    contract, rendered = cc.compose(data, '## 正文\n\n' + rd['md_full']['06'], payload)
+    assert contract['reader_notes'] == payload['reader_notes']
+    assert '**注释**\n\n[1] 此编号只属于本卡。' in rendered
+    assert '[1] 另一张卡可以重复局部编号。' in rendered
+    assert '### 全局术语注释\n\n[G1] 这里用自己的话解释术语，表达不受固定句式限制。' in rendered
+    result = {'skill_version': '1.28.0', 'meta': {'content_contract': contract, 'content_source': data},
+              'md_full': {'06': rendered}}
+    assert cc.validate_report_content(result) == ([], [])
+    tampered = copy.deepcopy(result)
+    tampered['md_full']['06'] = tampered['md_full']['06'].replace('此编号只属于本卡。', '只改了06，没有同步结构记录。')
+    assert any('渲染与结构化记录不一致' in error for error in cc.validate_report_content(tampered)[0])
+
+
+def test_compose_requires_explicit_new_version_notes_and_rejects_malformed_payload(source):
+    rd = written(source)
+    data = copy.deepcopy(source)
+    data['skill_version'] = '1.28.2'
+    data['content_contract'] = copy.deepcopy(rd['meta']['content_contract'])
+    payload = {'cards': {}, 'synthesis': [], 'years': []}
+    with pytest.raises(ValueError, match='显式提供 payload.reader_notes'):
+        cc.compose(data, rd['md_full']['06'], payload)
+    payload['reader_notes'] = {'glossary': [{'id': 'G1', 'text': None}], 'cards': {}}
+    with pytest.raises(ValueError, match='畸形记录'):
+        cc.compose(data, rd['md_full']['06'], payload)
+
+
+@pytest.mark.parametrize('mutator, message', [
+    (lambda notes: notes['glossary'].append({'id': 'G1', 'text': '重复编号'}), '编号重复'),
+    (lambda notes: notes['glossary'].append({'id': 'G2', 'text': '未引用'}), '未被正文引用'),
+    (lambda notes: notes['glossary'].append({'id': 'G2', 'text': ''}), '不能为空'),
+    (lambda notes: notes['cards'].__setitem__('不存在的主题', []), '未知中文主题名'),
+])
+def test_reader_notes_reject_malformed_or_unused_records(source, mutator, message):
+    rd = written(source)
+    notes = {'glossary': [{'id': 'G1', 'text': '术语解释'}], 'cards': {}}
+    rd['md_full']['06'] += '\n### 全局术语注释\n\n[G1] 术语解释\n'
+    mutator(notes)
+    errors = cc._reader_note_contract_errors(notes, rd['md_full']['06'], rd['meta']['content_contract']['chains'])
+    assert any(message in error for error in errors), errors
+
+
+def test_reader_notes_reject_dangling_and_wrong_scope_citations(source):
+    rd = written(source)
+    chains = rd['meta']['content_contract']['chains']
+    md = rd['md_full']['06'].replace('#### 底稿', '[G9] [9]\n\n#### 底稿', 1)
+    errors = cc._reader_note_contract_errors({'glossary': [], 'cards': {}}, md, chains)
+    assert any('未登记的全局术语注释' in error for error in errors), errors
+    assert any('未登记的局部注释' in error for error in errors), errors
+
+    # 数字卡内编号跑到总论正文时，不得借 glossary 的全局作用域解释。
+    md = md.replace('### 全盘总论\n', '### 全盘总论\n\n[9]\n')
+    errors = cc._reader_note_contract_errors({'glossary': [], 'cards': {}}, md, chains)
+    assert any('出现在卡片正文以外' in error for error in errors), errors
 
 
 @pytest.mark.parametrize('field', ['verdict','final_status','reviewer','reviewed_at','confirmation'])
@@ -361,7 +453,7 @@ def test_completed_chart_cli_preserves_product_contract(tmp_path, tradition):
                ['--tradition',tradition,'--outdir',str(d)])
     assert result.returncode == 0,result.stderr[-1500:]
     data=json.loads((d/'chart-data.json').read_text(encoding='utf-8'))
-    payload={'cards':{},'synthesis':[],'years':[]}
+    payload={'cards':{},'synthesis':[],'years':[], 'reader_notes': {'glossary': [], 'cards': {}}}
     for ch in data['content_contract']['chains']:
         conclusion=ch['object']+'须结合资源与实际投入判断。'
         scope='本段只描述该主题的本命条件。'

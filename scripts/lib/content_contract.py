@@ -83,11 +83,106 @@ def preface(contract):
             '出生时间的分析场景与实际结果集中见本命盘敏感性分析。现实经历尚未核验。', '',
             '主星限的年层与月限属同一技法；接纳表示传统上的支持关系，相位表示联系。'
             '入相、出相说明几何误差的变化；太阳弧年度切片只作背景。'
-            '健康、财务、法律专题的现实决定分别依据医生、财务专业人士及律师意见。', '']
+            '健康、财务、法律专题的现实决定分别依据医生、财务专业人士及律师意见。'
+            '全局术语注释集中列于文末，卡片注释仅在正文引用时出现在对应卡片末尾。', '']
 
 
 def norm(text):
     return re.sub(r'[\s*`]', '', text)
+
+
+def _reader_note_refs(text):
+    """提取正文中的全局术语和卡片局部编号。"""
+    return re.findall(r'(?<!\\)\[(G\d+|\d+)\]', text or '')
+
+
+def _reader_note_contract_errors(reader_notes, md, chains, required=False):
+    """检查注释契约与 06 渲染是否一致，不评估注释语义。"""
+    if reader_notes is None:
+        return ['v1.28.2 完整正文必须显式登记 reader_notes'] if required else []
+    if not isinstance(reader_notes, dict) or set(reader_notes) != {'glossary', 'cards'}:
+        return ['reader_notes 必须包含 glossary 列表与 cards 映射']
+    glossary, cards = reader_notes.get('glossary'), reader_notes.get('cards')
+    if not isinstance(glossary, list) or not isinstance(cards, dict):
+        return ['reader_notes 的 glossary/cards 类型错误']
+    errors, glossary_rows, card_rows = [], {}, {}
+    topics = {c.get('topic') for c in chains if isinstance(c, dict)}
+    if any(not isinstance(key, str) or key not in topics for key in cards):
+        errors.append('reader_notes.cards 含未知中文主题名')
+
+    def rows(values, pattern, label):
+        result = {}
+        if not isinstance(values, list):
+            errors.append(f'{label} 必须是列表')
+            return result
+        for item in values:
+            if not isinstance(item, dict) or set(item) != {'id', 'text'}:
+                errors.append(f'{label} 含畸形注释记录')
+                continue
+            note_id, text = item.get('id'), item.get('text')
+            if not isinstance(note_id, str) or not re.fullmatch(pattern, note_id):
+                errors.append(f'{label} 注释编号格式错误')
+            elif not isinstance(text, str) or not text.strip():
+                errors.append(f'{label} 注释内容不能为空')
+            elif note_id in result:
+                errors.append(f'{label} 注释编号重复：{note_id}')
+            else:
+                result[note_id] = text.strip()
+        return result
+
+    glossary_rows = rows(glossary, r'G[1-9]\d*', 'reader_notes.glossary')
+    for topic, values in cards.items():
+        card_rows[topic] = rows(values, r'[1-9]\d*', f'reader_notes.cards.{topic}')
+
+    # 去掉已渲染的全局注释区，防止注释自身形成虚假的正文引用。
+    clean_md = re.sub(r'^### 全局术语注释\n.*\Z', '', md or '', flags=re.M | re.S)
+    card_bodies, outside = {}, clean_md
+    for chain in chains:
+        topic = chain.get('topic') if isinstance(chain, dict) else None
+        if not topic:
+            continue
+        match = re.search(r'^### ' + re.escape(topic) + r'\n(.*?)(?=^### |\Z)', clean_md, re.M | re.S)
+        section = match.group(1) if match else ''
+        body = section.split('#### 底稿', 1)[0]
+        body = re.split(r'^\*\*注释\*\*\s*$', body, maxsplit=1, flags=re.M)[0]
+        card_bodies[topic] = body
+        outside = re.sub(r'^### ' + re.escape(topic) + r'\n.*?(?=^### |\Z)', '', outside, flags=re.M | re.S)
+    # 全局术语引用只认阅读正文，不让底稿或注释内容自引通过。
+    outside_body = re.sub(r'^#### 底稿\n.*?(?=^### |\Z)', '', outside, flags=re.M | re.S)
+    glossary_refs = set(re.findall(r'(?<!\\)\[(G\d+)\]', outside_body))
+    for body in card_bodies.values():
+        glossary_refs.update(ref for ref in _reader_note_refs(body) if ref.startswith('G'))
+    for ref in glossary_refs - set(glossary_rows):
+        errors.append(f'正文引用未登记的全局术语注释：[{ref}]')
+    for ref in set(glossary_rows) - glossary_refs:
+        errors.append(f'全局术语注释未被正文引用：{ref}')
+    if any(not ref.startswith('G') for ref in _reader_note_refs(outside)):
+        errors.append('卡片局部注释编号出现在卡片正文以外')
+    for topic, body in card_bodies.items():
+        refs = {ref for ref in _reader_note_refs(body) if not ref.startswith('G')}
+        registered = card_rows.get(topic, {})
+        for ref in refs - set(registered):
+            errors.append(f'{topic} 卡引用未登记的局部注释：[{ref}]')
+        for ref in set(registered) - refs:
+            errors.append(f'{topic} 卡局部注释未被正文引用：{ref}')
+
+    # 对比实际 06 的注释区，防止只修改正文文件或只改结构化 JSON。
+    for topic, body in card_bodies.items():
+        refs = set(_reader_note_refs(body))
+        used = [f'[{n}] {text}' for n, text in card_rows.get(topic, {}).items()
+                if n in refs]
+        match = re.search(r'^### ' + re.escape(topic) + r'\n(.*?)(?=^### |\Z)', md or '', re.M | re.S)
+        section = match.group(1).split('#### 底稿', 1)[0] if match else ''
+        note = re.search(r'^\*\*注释\*\*\s*\n(.*)\Z', section, re.M | re.S)
+        actual = [line.strip() for line in note.group(1).splitlines() if line.strip()] if note else []
+        if actual != used:
+            errors.append(f'{topic} 卡注释渲染与结构化记录不一致')
+    expected_glossary = [f'[{n}] {text}' for n, text in glossary_rows.items() if n in glossary_refs]
+    note = re.search(r'^### 全局术语注释\n(.*)\Z', md or '', re.M | re.S)
+    actual_glossary = [line.strip() for line in note.group(1).splitlines() if line.strip()] if note else []
+    if actual_glossary != expected_glossary:
+        errors.append('全局术语注释渲染与结构化记录不一致')
+    return errors
 
 
 def _leading_year(text):
@@ -117,8 +212,12 @@ def _validate_report_content(rd):
     if not isinstance(contract, dict) or contract.get('version') != '1.28':
         return ['判断链契约类型或版本错误'], []
     source = meta.get('content_source') or {}
-    version_text = str(source.get('skill_version') or rd.get('skill_version') or '0')
-    version_match = re.match(r'^(\d+)\.(\d+)\.(\d+)', version_text)
+    # 取报告与来源版本中较新者，防止旧快照或旧报告字段隐去新契约门禁。
+    version_matches = [match for value in (rd.get('skill_version'), source.get('skill_version'))
+                       if (match := re.match(r'^(\d+)\.(\d+)\.(\d+)', str(value or '0')))]
+    versions = [tuple(map(int, match.groups())) for match in version_matches]
+    version_match = max(version_matches, key=lambda match: tuple(map(int, match.groups()))) if versions else None
+    version_text = '.'.join(map(str, max(versions))) if versions else '0'
     new_version = bool(version_match and tuple(map(int, version_match.groups())) >= (1, 28, 1))
     expected = build(source)
     chains = contract.get('chains')
@@ -271,6 +370,10 @@ def _validate_report_content(rd):
             errors.append('v1.28.1 完整正文必须填写可追溯综合计划')
         if not isinstance(contract.get('loaded_rules'), list) or not contract['loaded_rules']:
             errors.append('v1.28.1 完整正文必须登记本次实际加载的规则引用')
+    notes_required = bool(new_written and version_match
+                          and tuple(map(int, version_match.groups())) >= (1, 28, 2))
+    errors.extend(_reader_note_contract_errors(contract.get('reader_notes'), md, chains,
+                                                required=notes_required))
     return errors, warnings
 
 
@@ -453,6 +556,32 @@ def compose(data, original, payload):
     """事务前先构造并校验内存结果；生成文字仅以 06 为权威。"""
     contract = copy.deepcopy(data['content_contract'])
     contract.pop('content_review', None)
+    current_version = re.match(r'^(\d+)\.(\d+)\.(\d+)', str(data.get('skill_version') or '0'))
+    current_is_new = bool(current_version and tuple(map(int, current_version.groups())) >= (1, 28, 2))
+    if current_is_new and 'reader_notes' not in payload:
+        raise ValueError('v1.28.2 新生成正文必须显式提供 payload.reader_notes')
+    reader_notes = copy.deepcopy(payload.get('reader_notes'))
+    if current_is_new and reader_notes is None:
+        raise ValueError('v1.28.2 新生成正文的 payload.reader_notes 不能为 null')
+    if reader_notes is not None:
+        # 在渲染前拦住畸形容器和记录，避免属性错误泄漏成 CLI traceback。
+        if (not isinstance(reader_notes, dict) or set(reader_notes) != {'glossary', 'cards'}
+                or not isinstance(reader_notes.get('glossary'), list)
+                or not isinstance(reader_notes.get('cards'), dict)):
+            raise ValueError('reader_notes 必须包含 glossary 列表与 cards 映射')
+        rows_to_check = [('reader_notes.glossary', reader_notes['glossary'])]
+        rows_to_check.extend((f'reader_notes.cards.{topic}', rows)
+                             for topic, rows in reader_notes['cards'].items())
+        for label, rows in rows_to_check:
+            if not isinstance(rows, list):
+                raise ValueError(f'{label} 必须是列表')
+            if any(not isinstance(row, dict) or set(row) != {'id', 'text'}
+                   or not isinstance(row.get('id'), str)
+                   or not isinstance(row.get('text'), str) or not row['text'].strip()
+                   for row in rows):
+                raise ValueError(f'{label} 含畸形记录或空内容')
+    if reader_notes is not None:
+        contract['reader_notes'] = reader_notes
     cards = payload['cards']
     for chain in contract['chains']:
         card = cards[chain['id']]
@@ -490,6 +619,24 @@ def compose(data, original, payload):
             year_row['profection_evidence'] = proof
     if payload.get('synthesis_plan') is not None:
         contract['synthesis_plan'] = copy.deepcopy(payload['synthesis_plan'])
+    # 清除上次 compose 自动生成的注释区，保证重复 compose 幂等。
+    original = re.sub(r'^### 全局术语注释\n.*\Z', '', original, flags=re.M | re.S).rstrip() + '\n'
+    original = re.sub(r'\n\*\*注释\*\*\s*\n.*?(?=\n#### 底稿)', '', original, flags=re.S)
+    if reader_notes is not None:
+        # 仅对正文实际引用的卡片注释生成展示内容；契约校验会阻断悬空和未使用记录。
+        for chain in contract['chains']:
+            pattern = r'(^### ' + re.escape(chain['topic']) + r'\n)(.*?)(?=^### |\Z)'
+            def add_card_notes(match):
+                body = match[2].split('#### 底稿', 1)
+                if len(body) != 2:
+                    return match[0]
+                refs = set(_reader_note_refs(body[0]))
+                notes = reader_notes.get('cards', {}).get(chain['topic'], [])
+                rendered = [f"[{row['id']}] {row['text'].strip()}" for row in notes
+                            if isinstance(row, dict) and row.get('id') in refs]
+                marker = '\n\n**注释**\n\n' + '\n\n'.join(rendered) if rendered else ''
+                return match[1] + body[0] + marker + '\n\n#### 底稿' + body[1]
+            original = re.sub(pattern, add_card_notes, original, count=1, flags=re.M | re.S)
     for heading, body in (
         ('全盘总论', '\n\n'.join(line['text'] for line in payload['synthesis'])),
         ('年度主线', '\n\n'.join(y['text'] for y in contract['years']))):
@@ -499,6 +646,20 @@ def compose(data, original, payload):
             original = re.sub(r'(?m)^## 正文\n+', lambda _: '## 正文\n\n'+insertion, original, count=1)
         elif payload['years']:
             original = original.rstrip() + '\n\n' + insertion
+    if reader_notes is not None:
+        # 全局术语集中放在全文末尾，避免年度段替换时吞掉渲染内容。
+        glossary = reader_notes.get('glossary', [])
+        refs = set(_reader_note_refs(original))
+        rendered = [f"[{row['id']}] {row['text'].strip()}" for row in glossary
+                    if isinstance(row, dict) and row.get('id') in refs]
+        if rendered:
+            original = original.rstrip() + '\n\n### 全局术语注释\n\n' + '\n\n'.join(rendered) + '\n'
+        # 首次阅读就交代两类编号的位置；重复写入先移除旧说明，避免叠加。
+        note_guide = '文中 [G编号] 对应本节末尾的全局术语注释；[数字] 对应所在主题卡末的注释。'
+        original = original.replace(note_guide + '\n\n', '')
+        if rendered or any(reader_notes.get('cards', {}).values()):
+            original = re.sub(r'(?m)^### 阅读口径\n+',
+                              lambda _: '### 阅读口径\n\n' + note_guide + '\n\n', original, count=1)
     # 完成稿不能在折叠工程信息里仍声称尚未写作或要求继续摘录。
     original = original.replace('解读与 references 摘录按交付流程补齐', '解读已按判断链写入，规则引用已核对')
     original = original.replace('已加载 references：无（脚本不加载解读知识）；本步 references 路由如下：',
@@ -507,7 +668,8 @@ def compose(data, original, payload):
                                 '判断链事实与规则引用：见 chart-data.json#/content_contract；独立审查见 07')
     original = original.replace('门禁自检：底稿已生成；解读与 references 摘录由交付流程补齐',
                                 '门禁自检：解读已写入；自动检查只核结构和引用，实际内容验收见 07')
-    rd = {'meta': {'content_contract': contract, 'content_source': data}, 'md_full': {'06': original}}
+    rd = {'skill_version': data.get('skill_version', '0'),
+          'meta': {'content_contract': contract, 'content_source': data}, 'md_full': {'06': original}}
     errors, warnings = validate_report_content(rd)
     if errors or any('⛔' in w for w in warnings):
         raise ValueError('\n'.join(errors + warnings))

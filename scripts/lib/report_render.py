@@ -1623,8 +1623,11 @@ def _validate_plain_layer(rd: dict) -> tuple[list[str], list[str]]:
     """
     errors: list[str] = []
     warnings: list[str] = []
-    version = str(rd.get("skill_version") or "0").split(".")
-    modern_contract = tuple(int(x) for x in version[:2] if x.isdigit()) >= (1, 28)
+    # 来源快照也带版本，删去顶层版本不能把新稿降级为旧报告读取路径。
+    source_version = ((rd.get("meta") or {}).get("content_source") or {}).get("skill_version")
+    versions = [tuple(int(x) for x in str(v or "0").split(".")[:2] if x.isdigit())
+                for v in (rd.get("skill_version"), source_version)]
+    modern_contract = max(versions) >= (1, 28)
     if (rd.get("meta") or {}).get("content_contract") is not None or (modern_contract and rd.get("kind") in ("chart", "forecast")):
         from lib.content_contract import validate_report_content
         if (rd.get("meta") or {}).get("content_contract") is None:
